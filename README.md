@@ -1,0 +1,85 @@
+# PoE2 Wanted-Uniques Bot
+
+A Discord bot for a Path of Exile 2 private league. Players paste their Path of Building
+builds. The bot keeps one shared list of every unique people still need, so everyone knows
+what to pick up and who to hand it to. It also makes a loot-filter snippet that highlights
+those uniques' base types.
+
+The bot is only online while the computer running it is on.
+
+## One-time setup
+
+### 1. Create the bot in Discord
+
+1. Go to <https://discord.com/developers/applications> → **New Application**, and name it.
+2. Open **Bot** on the left. Click **Reset Token** and copy the token. It's a password, so
+   never share it.
+3. On the same page, turn on **Server Members Intent**. The bot needs it to show
+   players' names.
+4. Open **OAuth2 → URL Generator**:
+   - Under Scopes, tick `bot` and `applications.commands`.
+   - Under Bot Permissions, tick **View Channels**, **Send Messages**, **Attach Files**
+     and **Read Message History**.
+   - Open the generated URL and add the bot to your server.
+
+### 2. Get your server id
+
+In Discord, go to **User Settings → Advanced** and turn on **Developer Mode**. Then
+right-click your server icon and choose **Copy Server ID**.
+
+### 3. Configure
+
+Copy `.env.example` to `.env`, then fill in `DISCORD_TOKEN` and `GUILD_ID`.
+
+### 4. Install
+
+You need Python 3.12. In PowerShell, from this folder:
+
+```powershell
+python -m venv .venv
+```
+
+```powershell
+.venv\Scripts\pip install -r requirements.txt
+```
+
+If installing fails with odd "module not found" errors, the folder path is probably too long
+for Windows. Move the project somewhere short, like `C:\poe2bot`, and try again.
+
+## Running it
+
+```powershell
+.venv\Scripts\python bot.py
+```
+
+Leave that window open. Closing it, or pressing Ctrl+C, stops the bot.
+
+The first time, an admin runs `/setup channel` and picks the channel where the list should
+live. A dedicated channel like `#wanted-uniques` works best.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/build add <link or code> [name]` | Adds a build from a pobb.in, poe.ninja or pastebin link, or a pasted PoB code. The bot picks up uniques from every gear set in the build. If you reuse one of your build names, it replaces that build. |
+| `/build remove <build>` | Removes one of your builds. Admins can remove anyone's. |
+| `/build list [player]` | Shows a player's builds and their uniques (✅ = found). |
+| `/found <unique>` | Marks a unique as obtained. It stays found, even for builds you add later. |
+| `/unfound <unique>` | Undoes a `/found`. |
+| `/filter` | Downloads the loot-filter snippet. |
+| `/setup channel <channel>` | Admins only. Sets where the list lives. |
+
+Maxroll guides: open the build in Maxroll's planner, export it to Path of Building, then
+paste that code.
+
+## Loot filter
+
+Run `/filter`, open the downloaded file, and paste its contents at the **very top** of your
+`.filter` file. PoE2 filters can't target a unique by name, only by base type, so other
+uniques on the same base will light up too. Re-download it when the list changes.
+
+## Running the tests
+
+```powershell
+.venv\Scripts\python -m pytest
+```
