@@ -129,11 +129,15 @@ async def fetch_catalog(session) -> list[CatalogEntry]:
         if len(batch) < _PAGE:
             break
         offset += _PAGE
-    entries = parse_cargo_rows(rows)
+    rows = [r for r in rows if isinstance(r, dict) and isinstance(r.get("title"), dict)]
+    try:
+        entries = parse_cargo_rows(rows)
+        icons = _icons(rows)
+    except (AttributeError, KeyError, TypeError, IndexError) as e:
+        raise CatalogError(f"wiki returned malformed rows: {e}") from e
     if not entries:
         raise CatalogError("wiki returned no uniques")
 
-    icons = _icons(rows)
     titles = sorted(set(icons.values()))
     urls: dict[str, str] = {}
     for i in range(0, len(titles), _IMG_BATCH):
@@ -141,5 +145,8 @@ async def fetch_catalog(session) -> list[CatalogEntry]:
             "action": "query", "format": "json", "prop": "imageinfo", "iiprop": "url",
             "titles": "|".join(titles[i:i + _IMG_BATCH]),
         })
-        urls.update(parse_imageinfo(data))
+        try:
+            urls.update(parse_imageinfo(data))
+        except (AttributeError, KeyError, TypeError, IndexError) as e:
+            raise CatalogError(f"wiki returned malformed image data: {e}") from e
     return [replace(e, image_url=urls.get(icons.get(e.name.lower(), ""), "")) for e in entries]

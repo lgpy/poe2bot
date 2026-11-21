@@ -125,6 +125,21 @@ def test_catalog_roundtrip_and_search_order(db):
     assert db.catalog_get("Trenchtimbre") is None
 
 
+def test_curly_apostrophes_match(db):
+    db.replace_catalog(CATALOG)
+    assert db.catalog_get("Ventor’s Gamble") == CATALOG[1]
+    assert db.catalog_search("ventor’s") == ["Ventor's Gamble"]
+
+
+def test_old_build_named_wishlist_is_not_taken_over(db):
+    db.upsert_build(A, "Wishlist", "https://pobb.in/x", [HH])
+    db.wishlist_add(A, CATALOG[1])
+    names = sorted(b.name for b in db.list_builds(A))
+    assert len(names) == 2
+    db.wishlist_remove(A, "Ventor's Gamble")
+    assert needs_of(db, A) == {"Headhunter": 1}
+
+
 def test_catalog_age(db):
     assert db.catalog_age_days() is None
     db.replace_catalog(CATALOG)

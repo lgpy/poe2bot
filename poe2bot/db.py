@@ -48,7 +48,13 @@ CREATE TABLE IF NOT EXISTS uniques (
 """
 
 WISHLIST = "Wishlist"
+WISHLIST_SOURCE = "(wishlist)"
 _CATALOG_KEY = "catalog_updated_at"
+
+
+def _key(name: str) -> str:
+    """Catalog lookup key: case-insensitive, and phone keyboards' curly apostrophes count as straight."""
+    return name.strip().lower().replace("’", "'").replace("‘", "'")
 
 
 @dataclass(frozen=True)
@@ -210,7 +216,7 @@ class Database:
             self._conn.executemany(
                 "INSERT OR REPLACE INTO uniques (key, name, base, item_class, slot, image_url, wiki_url) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                [(e.name.lower(), e.name, e.base, e.item_class, e.slot, e.image_url, e.wiki_url) for e in entries],
+                [(_key(e.name), e.name, e.base, e.item_class, e.slot, e.image_url, e.wiki_url) for e in entries],
             )
             self._conn.execute(
                 "INSERT INTO settings (key, value) VALUES (?, ?) "
@@ -236,15 +242,18 @@ class Database:
     def catalog_get(self, name: str) -> CatalogEntry | None:
         row = self._conn.execute(
             "SELECT name, base, item_class, slot, image_url, wiki_url FROM uniques WHERE key = ?",
-            (name.strip().lower(),),
+            (_key(name),),
         ).fetchone()
         return CatalogEntry(*row) if row else None
 
+    def catalog_count(self) -> int:
+        return self._conn.execute("SELECT COUNT(*) FROM uniques").fetchone()[0]
+
     def catalog_search(self, text: str, limit: int = 25) -> list[str]:
-        q = text.strip().lower()
-        names = [r[0] for r in self._conn.execute("SELECT name FROM uniques")]
-        prefix = sorted((n for n in names if n.lower().startswith(q)), key=str.lower)
-        inner = sorted((n for n in names if q in n.lower() and not n.lower().startswith(q)), key=str.lower)
+        q = _key(text)
+        rows = list(self._conn.execute("SELECT key, name FROM uniques"))
+        prefix = sorted((n for k, n in rows if k.startswith(q)), key=str.lower)
+        inner = sorted((n for k, n in rows if q in k and not k.startswith(q)), key=str.lower)
         return (prefix + inner)[:limit]
 
     def _fill_from_catalog(self, u: UniqueNeed) -> UniqueNeed:
@@ -258,7 +267,7 @@ class Database:
     # --- wishlist ---------------------------------------------------------
     def _wishlist_id(self, owner_id: int) -> int | None:
         row = self._conn.execute(
-            "SELECT id FROM builds WHERE owner_id = ? AND lower(name) = lower(?)", (owner_id, WISHLIST)
+            "SELECT id FROM builds WHERE owner_id = ? AND source = ?", (owner_id, WISHLIST_SOURCE)
         ).fetchone()
         return row[0] if row else None
 
@@ -266,9 +275,11 @@ class Database:
         with self._conn:
             bid = self._wishlist_id(owner_id)
             if bid is None:
+                # An older build may already use the name "Wishlist"; don't take it over.
+                name = WISHLIST if not self.build_exists(owner_id, WISHLIST) else f"{WISHLIST} (by name)"
                 bid = self._conn.execute(
-                    "INSERT INTO builds (owner_id, name, source, added_at) VALUES (?, ?, '(wishlist)', ?)",
-                    (owner_id, WISHLIST, _now()),
+                    "INSERT INTO builds (owner_id, name, source, added_at) VALUES (?, ?, ?, ?)",
+                    (owner_id, name, WISHLIST_SOURCE, _now()),
                 ).lastrowid
             row = self._conn.execute(
                 "SELECT rowid, count FROM wanted WHERE build_id = ? AND lower(name) = lower(?)", (bid, entry.name)
@@ -301,6 +312,15 @@ class Database:
                 if not left:
                     self._conn.execute("DELETE FROM builds WHERE id = ?", (bid,))
             return max(new, 0)
+
+    def other_builds_want(self, owner_id: int, name: str) -> int:
+        """Highest count of this unique across the player's builds, excluding the Wishlist."""
+        row = self._conn.execute(
+            "SELECT MAX(w.count) FROM wanted w JOIN builds b ON b.id = w.build_id "
+            "WHERE b.owner_id = ? AND b.source != ? AND lower(w.name) = lower(?)",
+            (owner_id, WISHLIST_SOURCE, name),
+        ).fetchone()
+        return row[0] or 0
 
     def wishlist_items(self, owner_id: int) -> list[str]:
         bid = self._wishlist_id(owner_id)

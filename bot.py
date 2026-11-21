@@ -1,12 +1,11 @@
 """Start the PoE2 wanted-uniques bot:  python bot.py"""
 from __future__ import annotations
 
-import asyncio
 import logging
 
 import aiohttp
 import discord
-from discord.ext import commands
+from discord.ext import commands, tasks
 
 from poe2bot.catalog import CatalogError
 from poe2bot.cogs.wishlist import refresh_catalog
@@ -38,13 +37,21 @@ class Poe2Bot(commands.Bot):
         self.tree.copy_global_to(guild=guild)
         synced = await self.tree.sync(guild=guild)
         log.info("Synced %d commands to server %s", len(synced), self.cfg.guild_id)
-        self._catalog_task = asyncio.create_task(self._refresh_catalog_quietly())
+        self.catalog_loop.start()
 
-    async def _refresh_catalog_quietly(self) -> None:
+    @tasks.loop(hours=24)
+    async def catalog_loop(self) -> None:
+        """Daily check; only actually downloads when the catalog is over a week old (or empty)."""
         try:
             await refresh_catalog(self)
         except CatalogError as e:
             log.warning("Couldn't refresh the unique list from the wiki (%s); keeping the existing one.", e)
+        except Exception:
+            log.exception("Unexpected error refreshing the unique list; keeping the existing one.")
+
+    @catalog_loop.before_loop
+    async def _before_catalog_loop(self) -> None:
+        await self.wait_until_ready()
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s", self.user)

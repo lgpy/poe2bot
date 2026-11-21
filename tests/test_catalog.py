@@ -90,6 +90,15 @@ def test_fetch_catalog_pages_and_fills_images():
     assert (t.base, t.slot, t.image_url) == ("Spiked Club", "Weapon", "https://img/Trenchtimbre.png")
 
 
+def test_fetch_catalog_malformed_rows_raise_catalog_error():
+    with pytest.raises(CatalogError):
+        asyncio.run(fetch_catalog(_Session([_Resp(200, {"cargoquery": ["not a dict", 5]})])))
+    good = {"cargoquery": [row("Headhunter", "Heavy Belt", "Belt")]}
+    bad_info = {"query": {"pages": {"1": {"imageinfo": [{"url": "x"}]}}}}  # no title
+    with pytest.raises(CatalogError):
+        asyncio.run(fetch_catalog(_Session([_Resp(200, good), _Resp(200, bad_info)])))
+
+
 def test_fetch_catalog_error_raises():
     with pytest.raises(CatalogError):
         asyncio.run(fetch_catalog(_Session([_Resp(500, {})])))

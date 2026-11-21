@@ -239,7 +239,7 @@ def test_want_unknown_refused(tmp_path):
 def test_want_then_unwant(tmp_path):
     bot = wish_bot(tmp_path)
     inter = call(Wishlist.want, bot, unique="headhunter")
-    assert "Added **Headhunter** to your wishlist (want 1)" in inter.response.sent[-1]
+    assert "Added **Headhunter** to your wishlist — the list shows you wanting 1." in inter.response.sent[-1]
     assert [n.name for n in bot.db.remaining_needs()] == ["Headhunter"]
     inter = call(Wishlist.unwant, bot, unique="Headhunter")
     assert bot.db.remaining_needs() == []
@@ -279,6 +279,50 @@ def test_unique_embed_fields(tmp_path):
     asyncio.run(Wishlist.unique.callback(Wishlist(bot), inter, name="headhunter"))
     fields = {f.name: f.value for f in inter.response.embeds[-1].fields}
     assert fields["Wanted by"] == "5 ×2, 6"
+
+
+def test_want_reply_is_honest_when_already_found(tmp_path):
+    bot = wish_bot(tmp_path)
+    bot.db.upsert_build(7, "Main", "s", [UniqueNeed("Headhunter", "Heavy Belt", "Belt", 1)])
+    bot.db.mark_found(7, "Headhunter")
+    inter = call(Wishlist.want, bot, unique="Headhunter")
+    assert "already marked it found" in inter.response.sent[-1]
+
+
+def test_want_reply_is_honest_when_build_already_wants_it(tmp_path):
+    bot = wish_bot(tmp_path)
+    bot.db.upsert_build(7, "Main", "s", [UniqueNeed("Headhunter", "Heavy Belt", "Belt", 2)])
+    inter = call(Wishlist.want, bot, unique="Headhunter")
+    assert "the list shows you wanting 2" in inter.response.sent[-1]
+    assert "already wants" in inter.response.sent[-1]
+
+
+def test_refresh_catalog_redraws_list(tmp_path, monkeypatch):
+    from poe2bot.cogs import wishlist as wl
+
+    async def fake_fetch(session):
+        return [HH_ENTRY] * 1 + [CatalogEntry(f"U{i}", "B", "Ring", "Ring", "", "") for i in range(300)]
+
+    monkeypatch.setattr(wl, "fetch_catalog", fake_fetch)
+    bot = wish_bot(tmp_path, catalog=False)
+    assert asyncio.run(wl.refresh_catalog(bot)) == 301
+    assert bot.list_service.refreshes == 1
+
+
+def test_refresh_catalog_rejects_suspiciously_small_result(tmp_path, monkeypatch):
+    import pytest as _pytest
+    from poe2bot.catalog import CatalogError
+    from poe2bot.cogs import wishlist as wl
+
+    async def tiny(session):
+        return [HH_ENTRY]
+
+    monkeypatch.setattr(wl, "fetch_catalog", tiny)
+    bot = wish_bot(tmp_path)  # has a 1-entry catalog already
+    bot.db.replace_catalog([CatalogEntry(f"U{i}", "B", "Ring", "Ring", "", "") for i in range(400)])
+    with _pytest.raises(CatalogError):
+        asyncio.run(wl.refresh_catalog(bot, force=True))
+    assert bot.db.catalog_get("U399") is not None
 
 
 def test_catalog_empty_message(tmp_path):

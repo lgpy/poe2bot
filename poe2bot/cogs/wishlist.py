@@ -12,6 +12,7 @@ from poe2bot.catalog import CatalogError, fetch_catalog
 log = logging.getLogger(__name__)
 NOT_LOADED = "The unique list hasn't loaded yet — an admin can run /setup refresh-uniques."
 CATALOG_MAX_AGE_DAYS = 7
+MIN_CATALOG_SIZE = 200  # PoE2 has ~480 uniques; far fewer means the wiki answered with partial data
 
 
 def unknown(name: str) -> str:
@@ -25,8 +26,12 @@ async def refresh_catalog(bot, force: bool = False) -> int | None:
     if not force and age is not None and age < CATALOG_MAX_AGE_DAYS:
         return None
     entries = await fetch_catalog(bot.http_session)
+    existing = bot.db.catalog_count()
+    if len(entries) < MIN_CATALOG_SIZE or len(entries) < existing // 2:
+        raise CatalogError(f"wiki returned only {len(entries)} uniques (had {existing}); looks incomplete")
     bot.db.replace_catalog(entries)
     log.info("Loaded %d uniques from the PoE2 wiki", len(entries))
+    await bot.list_service.refresh()  # show bases that were just filled in
     return len(entries)
 
 
@@ -50,10 +55,17 @@ class Wishlist(commands.Cog):
         if entry is None:
             await interaction.response.send_message(unknown(unique), ephemeral=True)
             return
-        count = self.bot.db.wishlist_add(interaction.user.id, entry)
-        await interaction.response.send_message(
-            f"Added **{entry.name}** to your wishlist (want {count}).", ephemeral=True
-        )
+        db, uid = self.bot.db, interaction.user.id
+        count = db.wishlist_add(uid, entry)
+        showing = next((r for o, r in db.wanters(entry.name) if o == uid), 0)
+        if showing == 0:
+            msg = (f"Added **{entry.name}** to your wishlist, but you've already marked it found, "
+                   "so it isn't on the list. Use /unfound if you need another.")
+        else:
+            msg = f"Added **{entry.name}** to your wishlist — the list shows you wanting {showing}."
+            if db.other_builds_want(uid, entry.name) >= count:
+                msg += " One of your builds already wants it, so the list counts the bigger number, not both."
+        await interaction.response.send_message(msg, ephemeral=True)
         await self.bot.list_service.refresh()
 
     @want.autocomplete("unique")
