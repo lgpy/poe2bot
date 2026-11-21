@@ -1,4 +1,4 @@
-mod config;
+﻿use poe2bot::config;
 
 fn main() {
     match config::load_config() {

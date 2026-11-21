@@ -28,8 +28,16 @@ where
         .parse::<u64>()
         .map_err(|_| "GUILD_ID must be a number (your Discord server id).".to_string())?;
     let db_path = get("DB_PATH").unwrap_or_default().trim().to_string();
-    let db_path = if db_path.is_empty() { "poe2bot.db".to_string() } else { db_path };
-    Ok(Config { token, guild_id, db_path })
+    let db_path = if db_path.is_empty() {
+        "poe2bot.db".to_string()
+    } else {
+        db_path
+    };
+    Ok(Config {
+        token,
+        guild_id,
+        db_path,
+    })
 }
 
 /// Load `.env` (if present), then parse the process environment.
@@ -55,7 +63,10 @@ mod tests {
     fn missing_token() {
         assert_eq!(
             cfg(&[("GUILD_ID", "1")]),
-            Err("Missing DISCORD_TOKEN. Copy .env.example to .env and fill in DISCORD_TOKEN.".to_string())
+            Err(
+                "Missing DISCORD_TOKEN. Copy .env.example to .env and fill in DISCORD_TOKEN."
+                    .to_string()
+            )
         );
     }
 
@@ -63,7 +74,10 @@ mod tests {
     fn blank_token_counts_as_missing() {
         assert_eq!(
             cfg(&[("DISCORD_TOKEN", "   "), ("GUILD_ID", "1")]),
-            Err("Missing DISCORD_TOKEN. Copy .env.example to .env and fill in DISCORD_TOKEN.".to_string())
+            Err(
+                "Missing DISCORD_TOKEN. Copy .env.example to .env and fill in DISCORD_TOKEN."
+                    .to_string()
+            )
         );
     }
 
@@ -88,13 +102,22 @@ mod tests {
         let c = cfg(&[("DISCORD_TOKEN", " tok "), ("GUILD_ID", " 42 ")]).unwrap();
         assert_eq!(
             c,
-            Config { token: "tok".into(), guild_id: 42, db_path: "poe2bot.db".into() }
+            Config {
+                token: "tok".into(),
+                guild_id: 42,
+                db_path: "poe2bot.db".into()
+            }
         );
     }
 
     #[test]
     fn custom_db_path() {
-        let c = cfg(&[("DISCORD_TOKEN", "t"), ("GUILD_ID", "1"), ("DB_PATH", " x.db ")]).unwrap();
+        let c = cfg(&[
+            ("DISCORD_TOKEN", "t"),
+            ("GUILD_ID", "1"),
+            ("DB_PATH", " x.db "),
+        ])
+        .unwrap();
         assert_eq!(c.db_path, "x.db");
         let c = cfg(&[("DISCORD_TOKEN", "t"), ("GUILD_ID", "1"), ("DB_PATH", "  ")]).unwrap();
         assert_eq!(c.db_path, "poe2bot.db");
