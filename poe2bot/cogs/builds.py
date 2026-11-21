@@ -9,6 +9,9 @@ from poe2bot.pob import PobError, UniqueNeed, parse_pob
 from poe2bot.sources import fetch_code, parse_source
 
 
+MAX_ATTACHMENT_BYTES = 1_000_000
+
+
 def fit(lines: list[str], limit: int = 1900) -> str:
     """Join lines, cutting off with '…and N more' so a reply never exceeds Discord's limit."""
     out: list[str] = []
@@ -42,16 +45,34 @@ class Builds(commands.Cog):
     def _found_lower(self, user_id: int) -> dict[str, int]:
         return {k.lower(): v for k, v in self.bot.db.found_counts(user_id).items()}
 
-    @build.command(name="add", description="Add a build from a Path of Building link or code")
+    @build.command(name="add", description="Add a build from a Path of Building link, code, or .txt file")
     @app_commands.describe(
         link_or_code="pobb.in / poe.ninja / pastebin link, or a pasted PoB code",
+        file="For big builds: a .txt file containing the PoB code",
         name="Optional name; reusing one of your build names replaces that build",
     )
-    async def add(self, interaction: discord.Interaction, link_or_code: str, name: str | None = None) -> None:
+    async def add(
+        self,
+        interaction: discord.Interaction,
+        link_or_code: str | None = None,
+        file: discord.Attachment | None = None,
+        name: str | None = None,
+    ) -> None:
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
-            ref = parse_source(link_or_code)
-            code = await fetch_code(ref, self.bot.http_session)
+            if file is not None:
+                if file.size > MAX_ATTACHMENT_BYTES:
+                    raise PobError("That file is too large to be a PoB code.")
+                code = (await file.read()).decode("utf-8", errors="replace")
+                source = f"(file: {file.filename})"
+            elif link_or_code and link_or_code.strip():
+                ref = parse_source(link_or_code)
+                code = await fetch_code(ref, self.bot.http_session)
+                source = link_or_code.strip()
+            else:
+                raise PobError(
+                    "Give me a pobb.in / poe.ninja / pastebin link, a PoB code, or attach the code as a .txt file."
+                )
             parsed = parse_pob(code)
         except PobError as e:
             await interaction.followup.send(str(e), ephemeral=True)
@@ -61,12 +82,14 @@ class Builds(commands.Cog):
         uid = interaction.user.id
         build_name = (name or parsed.default_name).strip()[:100] or "Unnamed build"
         replaced = db.build_exists(uid, build_name)
-        db.upsert_build(uid, build_name, link_or_code.strip(), parsed.uniques)
+        db.upsert_build(uid, build_name, source, parsed.uniques)
 
         if not parsed.uniques:
-            await interaction.followup.send(
-                "No uniques found in that build — nothing added to the list.", ephemeral=True
-            )
+            msg = f"Saved **{build_name}**, but it has no uniques — nothing added to the list."
+            if replaced:
+                msg += " (replaced your previous build with this name)"
+            await interaction.followup.send(msg, ephemeral=True)
+            await self.bot.list_service.refresh()
             return
         found = self._found_lower(uid)
         header = f"Added **{build_name}** — {len(parsed.uniques)} uniques:"

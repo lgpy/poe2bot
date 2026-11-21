@@ -68,6 +68,21 @@ def test_fetch_ok_and_code_passthrough():
     assert asyncio.run(fetch_code(SourceRef("code", "abc"), _Session())) == "abc"
 
 
+class _BinaryResp(_Resp):
+    async def text(self):
+        raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "bad")
+
+
+def test_fetch_binary_body_raises_poberror():
+    ref = SourceRef("url", "https://pobb.in/x/raw")
+    with pytest.raises(PobError, match="Couldn't fetch that link"):
+        asyncio.run(fetch_code(ref, _Session(_BinaryResp(200))))
+
+
+def test_link_with_query_or_fragment():
+    assert parse_source("https://pobb.in/AbC123xyz?ref=reddit#top") == SourceRef("url", "https://pobb.in/AbC123xyz/raw")
+
+
 def test_fetch_http_error_raises_poberror():
     ref = SourceRef("url", "https://pobb.in/x/raw")
     with pytest.raises(PobError, match="Couldn't fetch that link"):

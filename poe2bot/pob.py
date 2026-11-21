@@ -57,7 +57,9 @@ def normalize_slot(pob_slot: str) -> str:
 
 
 def _clean_code(code: str) -> str:
-    s = re.sub(r"```[A-Za-z0-9_-]*[ \t]*\r?\n", "", code)
+    # Only strip known fence language tags: a PoB code is itself [A-Za-z0-9_-]+ and
+    # would otherwise be mistaken for one when the fence opens on the same line.
+    s = re.sub(r"```(?:text|txt|xml|pob)?(?=[ \t]*\r?\n)", "", code, flags=re.I)
     s = s.replace("`", "")
     s = re.sub(r"\s+", "", s)
     return s.replace("+", "-").replace("/", "_")

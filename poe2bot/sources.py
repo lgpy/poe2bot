@@ -37,6 +37,7 @@ def parse_source(text: str) -> SourceRef:
     )
     if not looks_like_url:
         return SourceRef("code", text)
+    s = re.split(r"[?#]", s, maxsplit=1)[0]
     for pattern, raw in _RULES:
         m = pattern.match(s)
         if m:
@@ -54,5 +55,5 @@ async def fetch_code(ref: SourceRef, session: aiohttp.ClientSession) -> str:
             return await resp.text()
     except PobError:
         raise
-    except (aiohttp.ClientError, asyncio.TimeoutError):
+    except (aiohttp.ClientError, asyncio.TimeoutError, UnicodeDecodeError):
         raise PobError(_FETCH_FAILED)

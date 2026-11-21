@@ -57,6 +57,13 @@ def test_empty():
     ]
 
 
+def test_limit_counts_utf16_units():
+    # Discord measures length in UTF-16 code units; emoji are 2 units each.
+    needs = [Need(1, f"🔥🔥🔥 Unique {i:03d}", "Base", "Ring", 1) for i in range(200)]
+    for c in render_list(aggregate(needs), name_of, limit=2000):
+        assert len(c.encode("utf-16-le")) // 2 <= 2000
+
+
 def test_splits_on_line_boundaries():
     needs = [Need(1 + i % 3, f"Unique Number {i:03d}", "Some Long Base Type", "Ring", 1) for i in range(300)]
     chunks = render_list(aggregate(needs), name_of, limit=2000)

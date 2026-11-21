@@ -95,6 +95,18 @@ def test_tolerates_discord_formatting():
         assert parse_pob(wrapped).uniques[0].name == "Headhunter"
 
 
+def test_unpadded_code_fenced_on_same_line():
+    xml = build_xml(item(1, "UNIQUE", "Headhunter", "Heavy Belt"), '<ItemSet id="1"><Slot name="Belt" itemId="1"/></ItemSet>')
+    # find a variant whose code needs no '=' padding
+    for pad in range(6):
+        code = encode(xml + " " * pad)
+        if not code.endswith("="):
+            break
+    assert not code.endswith("=")
+    for wrapped in (f"```{code}\n```", f"```{code}```", f"```xml\n{code}\n```", f"```txt\n{code}```"):
+        assert parse_pob(wrapped).uniques[0].name == "Headhunter", wrapped[:12]
+
+
 def test_garbage_raises():
     not_zlib = base64.urlsafe_b64encode(b"definitely not zlib data").decode()
     not_pob = encode("<html><body>hi</body></html>")

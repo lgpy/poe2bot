@@ -37,6 +37,11 @@ def aggregate(needs: list[Need]) -> list[WantedLine]:
     return lines
 
 
+def _units(s: str) -> int:
+    """Length as Discord counts it (UTF-16 code units)."""
+    return len(s.encode("utf-16-le")) // 2
+
+
 def _plural(n: int, word: str) -> str:
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
 
@@ -58,12 +63,14 @@ def render_list(lines: list[WantedLine], name_of: Callable[[int], str], limit: i
     buf: list[str] = []
     size = 0
     for ln in out:
-        line = ln[: limit]  # a single absurdly long line is truncated rather than breaking the split
-        extra = len(line) + (1 if buf else 0)
+        line = ln
+        while _units(line) > limit:  # a single absurdly long line is truncated rather than breaking the split
+            line = line[:-1]
+        extra = _units(line) + (1 if buf else 0)
         if buf and size + extra > limit:
             chunks.append("\n".join(buf).strip("\n"))
             buf, size = [], 0
-            extra = len(line)
+            extra = _units(line)
         if not buf and line == "":
             continue
         buf.append(line)

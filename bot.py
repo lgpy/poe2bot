@@ -9,6 +9,7 @@ from discord.ext import commands
 
 from poe2bot.config import Config, load_config
 from poe2bot.db import Database
+from poe2bot.errors import on_app_command_error
 from poe2bot.list_service import ListService
 
 EXTENSIONS = ("poe2bot.cogs.builds", "poe2bot.cogs.found", "poe2bot.cogs.admin")
@@ -29,6 +30,7 @@ class Poe2Bot(commands.Bot):
         self.http_session = aiohttp.ClientSession(headers={"User-Agent": "poe2-wanted-uniques-bot"})
         for ext in EXTENSIONS:
             await self.load_extension(ext)
+        self.tree.on_error = on_app_command_error
         guild = discord.Object(id=self.cfg.guild_id)
         self.tree.copy_global_to(guild=guild)
         synced = await self.tree.sync(guild=guild)

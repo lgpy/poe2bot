@@ -70,14 +70,17 @@ class ListService:
         channel = await self._channel()
         if channel is None:
             return
-        chunks = render_list(aggregate(self.db.remaining_needs()), self.name_of)
+        chunks = render_list(aggregate(self.db.remaining_needs()), self.name_of, limit=1900)
 
         msgs: list[discord.Message] = []
-        try:
-            for mid in self.message_ids():
+        missing = False
+        for mid in self.message_ids():
+            try:
                 msgs.append(await channel.fetch_message(mid))
-        except discord.NotFound:
-            # One of our messages was deleted: repost the whole list so order stays right.
+            except discord.NotFound:
+                missing = True
+        if missing:
+            # One of our messages was deleted: remove every survivor and repost so order stays right.
             for m in msgs:
                 try:
                     await m.delete()
