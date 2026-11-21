@@ -97,6 +97,23 @@ def test_sync_replaces_only_when_images_change(tmp_path):
     assert added == 0  # same images -> left alone
 
 
+def test_class_icons_uploaded_when_files_exist(tmp_path, monkeypatch):
+    from poe2bot import classes, icons
+    from poe2bot.roster import render_roster
+    png = next(iter(ICON_FILES.values())).read_bytes()
+    (tmp_path / "monk.png").write_bytes(png)
+    monkeypatch.setattr(icons, "CLASS_ASSETS", tmp_path)
+    guild = FakeGuild()
+    try:
+        asyncio.run(ensure_icons(guild))
+        assert "poe2_class_monk" in guild.created and "poe2_class_witch" not in guild.created
+        assert classes.class_icon("Monk").startswith("<:poe2_class_monk:")
+        out = render_roster([(1, "Ice Strike", "Monk", "Invoker")], lambda i: "Jess")[0]
+        assert f"{classes.class_icon('Monk')} **Monk** — 1 player" in out
+    finally:
+        classes.set_class_icons({})
+
+
 def test_assets_fingerprint_is_stable():
     from poe2bot.icons import assets_fingerprint
     assert assets_fingerprint() == assets_fingerprint() and len(assets_fingerprint()) >= 8

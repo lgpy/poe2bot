@@ -18,6 +18,19 @@ CLASSES: dict[str, list[str]] = {
     "Monk": ["Martial Artist", "Invoker", "Acolyte of Chayula"],
 }
 
+# Class icons uploaded to the server as custom emojis ("<:name:id>"); filled in by icons.ensure_icons.
+_ICONS: dict[str, str] = {}
+
+
+def set_class_icons(mapping: dict[str, str]) -> None:
+    _ICONS.clear()
+    _ICONS.update(mapping)
+
+
+def class_icon(class_name: str) -> str:
+    return _ICONS.get(class_name, "")
+
+
 _CLASS_OF = {asc.lower(): cls for cls, ascs in CLASSES.items() for asc in ascs}
 
 

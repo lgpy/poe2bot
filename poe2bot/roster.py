@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Callable
 
+from poe2bot.classes import class_icon
 from poe2bot.text import split_messages, wrap_items
 
 NO_ASC = "No ascendancy yet"
@@ -42,7 +43,8 @@ def render_roster(rows: list[tuple[int, str, str, str]], name_of: Callable[[int]
         return players([e for entries in tree[cls].values() for e in entries])
 
     for cls in sorted(tree, key=lambda c: (-class_players(c), c)):
-        out += ["", f"**{cls}** — {_plural(class_players(cls), 'player')}"]
+        label = f"{class_icon(cls)} **{cls}**" if class_icon(cls) else f"**{cls}**"
+        out += ["", f"{label} — {_plural(class_players(cls), 'player')}"]
         ascs = tree[cls]
         for asc in sorted(ascs, key=lambda a: (-players(ascs[a]), a == NO_ASC, a)):
             entries = sorted(ascs[asc], key=lambda e: (name_of(e[0]).lower(), e[1].lower()))

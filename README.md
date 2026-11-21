@@ -102,6 +102,11 @@ taken from [poe2db](https://poe2db.tw), with the Runes of Aldur league icon from
   emojis, and deletes emojis for mechanics that were removed from the list.
 - **Fallback:** until the icons are uploaded, plain emojis are shown instead.
 
+### Class icons
+Put a PNG for each class in `poe2bot/assets/classes/`, named after the class (`monk.png`,
+`witch.png` and so on). Then restart the bot. It uploads them as emojis and shows them next to
+each class in `/builds`.
+
 ### Changing the mechanics list
 The mechanics offered by `/farming` are in `poe2bot/mechanics.py`. Edit that list when the
 league changes, then restart the bot.

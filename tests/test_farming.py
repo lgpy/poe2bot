@@ -16,7 +16,7 @@ def test_every_mechanic_has_an_icon():
 def test_exact_format_sorted_by_popularity_then_list_order():
     rows = [(1, "Ritual"), (2, "Breach"), (3, "Breach"), (4, "Breach"), (4, "Delirium"), (1, "Delirium")]
     assert render_farms(rows, name_of) == [
-        "🌾 **FARMING** — 4 players\n"
+        "**FARMING** — 4 players\n"
         f"\n{ICONS['Breach']} **Breach** (3): Jess, Mako, Tal\n"
         f"{ICONS['Delirium']} **Delirium** (2): Jess, Wanners\n"
         f"{ICONS['Ritual']} **Ritual** (1): Wanners"

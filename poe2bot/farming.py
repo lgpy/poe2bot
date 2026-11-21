@@ -20,7 +20,7 @@ def render_farms(rows: list[tuple[int, str]], name_of: Callable[[int], str], lim
     for owner, mech in rows:
         by_mech[mech].add(owner)
     players = {o for o, _ in rows}
-    out = [f"🌾 **FARMING** — {len(players)} player{'s' if len(players) != 1 else ''}", ""]
+    out = [f"**FARMING** — {len(players)} player{'s' if len(players) != 1 else ''}", ""]
     for mech in sorted(by_mech, key=lambda m: (-len(by_mech[m]), _index(m), m)):
         names = sorted((name_of(o) for o in by_mech[mech]), key=str.lower)
         label = f"{icon(mech)} **{mech}**" if icon(mech) else f"**{mech}**"
