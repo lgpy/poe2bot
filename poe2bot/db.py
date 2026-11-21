@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from poe2bot.catalog import CatalogEntry
+from poe2bot.mechanics import MECHANICS
 from poe2bot.pob import SLOT_ORDER, UniqueNeed
 
 _SCHEMA = """
@@ -36,6 +37,11 @@ CREATE TABLE IF NOT EXISTS found (
     PRIMARY KEY (owner_id, key)
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS farms (
+    owner_id INTEGER NOT NULL,
+    mechanic TEXT NOT NULL,
+    PRIMARY KEY (owner_id, mechanic)
+);
 CREATE TABLE IF NOT EXISTS uniques (
     key TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -188,11 +194,32 @@ class Database:
         )]
 
     def owners(self) -> set[int]:
-        return {r[0] for r in self._conn.execute("SELECT DISTINCT owner_id FROM builds")}
+        """Everyone with builds or farms."""
+        return {r[0] for r in self._conn.execute(
+            "SELECT owner_id FROM builds UNION SELECT owner_id FROM farms"
+        )}
 
     def remove_owner_builds(self, owner_id: int) -> int:
+        """Remove everything a player registered (builds and farms)."""
         with self._conn:
+            self._conn.execute("DELETE FROM farms WHERE owner_id = ?", (owner_id,))
             return self._conn.execute("DELETE FROM builds WHERE owner_id = ?", (owner_id,)).rowcount
+
+    # --- farms --------------------------------------------------------------
+    def set_farms(self, owner_id: int, mechanics: list[str]) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM farms WHERE owner_id = ?", (owner_id,))
+            self._conn.executemany(
+                "INSERT OR IGNORE INTO farms (owner_id, mechanic) VALUES (?, ?)",
+                [(owner_id, m) for m in mechanics],
+            )
+
+    def farms_of(self, owner_id: int) -> list[str]:
+        rows = [r[0] for r in self._conn.execute("SELECT mechanic FROM farms WHERE owner_id = ?", (owner_id,))]
+        return sorted(rows, key=_mechanic_index)
+
+    def all_farms(self) -> list[tuple[int, str]]:
+        return [tuple(r) for r in self._conn.execute("SELECT owner_id, mechanic FROM farms")]
 
     def build_core(self, build_id: int) -> set[str]:
         """lower(name) of the build's uniques marked build-enabling."""
@@ -453,6 +480,10 @@ class Database:
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (key, value),
             )
+
+
+def _mechanic_index(m: str) -> int:
+    return MECHANICS.index(m) if m in MECHANICS else len(MECHANICS)
 
 
 def _slot_index(slot: str) -> int:

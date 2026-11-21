@@ -312,6 +312,24 @@ def test_roster_has_class_and_skips_wishlist(db):
     assert sorted(db.roster()) == [(A, "Ice Strike", "Monk", "Invoker"), (B, "Old", "", "")]
 
 
+def test_farms_set_and_list(db):
+    assert db.farms_of(A) == []
+    db.set_farms(A, ["Breach", "Ritual"])
+    db.set_farms(B, ["Breach"])
+    assert db.farms_of(A) == ["Breach", "Ritual"]
+    db.set_farms(A, ["Delirium"])  # replaces, doesn't add
+    assert sorted(db.all_farms()) == [(A, "Delirium"), (B, "Breach")]
+    db.set_farms(A, [])
+    assert db.farms_of(A) == []
+
+
+def test_owners_include_farmers_and_removal_clears_farms(db):
+    db.set_farms(A, ["Breach"])
+    assert A in db.owners()
+    db.remove_owner_builds(A)
+    assert db.farms_of(A) == []
+
+
 def test_owners(db):
     db.upsert_build(A, "a", "s", [HH])
     db.upsert_build(B, "b", "s", [HH])
