@@ -1,4 +1,4 @@
-"""/farming add|stop (what you're farming) and /farms (what the whole server is farming)."""
+"""/farming (set what you're farming) and /farms (what the whole server is farming)."""
 from __future__ import annotations
 
 import discord
@@ -9,53 +9,49 @@ from poe2bot.farming import render_farms
 from poe2bot.mechanics import MECHANICS
 
 
-def _now_farming(farms: list[str]) -> str:
-    return f"Now you're farming: {', '.join(farms)}." if farms else "You're not farming anything right now."
+class FarmPicker(discord.ui.View):
+    """Dropdown with every mechanic; your current farms are pre-ticked."""
+
+    def __init__(self, bot, owner_id: int, current: list[str]) -> None:
+        super().__init__(timeout=15 * 60)
+        self.bot, self.owner_id = bot, owner_id
+        options = MECHANICS[:25]
+        self.select = discord.ui.Select(
+            placeholder="What are you farming right now?",
+            min_values=0,
+            max_values=len(options),
+            options=[discord.SelectOption(label=m, value=m, default=m in current) for m in options],
+        )
+        self.select.callback = self._on_select
+        self.add_item(self.select)
+
+    async def _on_select(self, interaction: discord.Interaction) -> None:
+        await self.apply(interaction, list(self.select.values))
+
+    async def apply(self, interaction: discord.Interaction, mechanics: list[str]) -> None:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("That isn't your list — run /farming yourself.", ephemeral=True)
+            return
+        db = self.bot.db
+        db.set_farms(self.owner_id, mechanics)
+        db.touch_owner(self.owner_id)
+        now = db.farms_of(self.owner_id)
+        msg = f"Saved — you're farming: {', '.join(now)}." if now else "Saved — you're not farming anything right now."
+        await interaction.response.send_message(msg, ephemeral=True)
 
 
 class Farms(commands.Cog):
-    farming = app_commands.Group(name="farming", description="Say which mechanics you're farming")
-
     def __init__(self, bot) -> None:
         self.bot = bot
 
-    @farming.command(name="add", description="Start farming a mechanic")
-    @app_commands.describe(mechanic="Pick a mechanic")
-    @app_commands.choices(mechanic=[app_commands.Choice(name=m, value=m) for m in MECHANICS[:25]])
-    async def add(self, interaction: discord.Interaction, mechanic: str) -> None:
-        db, uid = self.bot.db, interaction.user.id
-        match = next((m for m in MECHANICS if m.lower() == mechanic.strip().lower()), None)
-        if match is None:
-            await interaction.response.send_message(
-                f"I don't know **{mechanic.strip()}**. Pick one from the list.", ephemeral=True)
-            return
-        current = db.farms_of(uid)
-        if match in current:
-            await interaction.response.send_message(
-                f"You're already farming **{match}**. {_now_farming(current)}", ephemeral=True)
-            return
-        db.set_farms(uid, current + [match])
-        db.touch_owner(uid)
-        await interaction.response.send_message(_now_farming(db.farms_of(uid)), ephemeral=True)
-
-    @farming.command(name="stop", description="Stop farming a mechanic")
-    @app_commands.describe(mechanic="One of the mechanics you're farming")
-    async def stop(self, interaction: discord.Interaction, mechanic: str) -> None:
-        db, uid = self.bot.db, interaction.user.id
-        current = db.farms_of(uid)
-        match = next((m for m in current if m.lower() == mechanic.strip().lower()), None)
-        if match is None:
-            await interaction.response.send_message(
-                f"You weren't farming **{mechanic.strip()}**. {_now_farming(current)}", ephemeral=True)
-            return
-        db.set_farms(uid, [m for m in current if m != match])
-        db.touch_owner(uid)
-        await interaction.response.send_message(_now_farming(db.farms_of(uid)), ephemeral=True)
-
-    @stop.autocomplete("mechanic")
-    async def stop_autocomplete(self, interaction: discord.Interaction, current: str):
-        mine = self.bot.db.farms_of(interaction.user.id)
-        return [app_commands.Choice(name=m, value=m) for m in mine if current.lower() in m.lower()][:25]
+    @app_commands.command(name="farming", description="Set which mechanics you're farming right now")
+    async def farming(self, interaction: discord.Interaction) -> None:
+        uid = interaction.user.id
+        current = self.bot.db.farms_of(uid)
+        intro = "Tick what you're farming now, untick what you've stopped."
+        if current:
+            intro += f" (Currently: {', '.join(current)}.)"
+        await interaction.response.send_message(intro, view=FarmPicker(self.bot, uid, current), ephemeral=True)
 
     @app_commands.command(name="farms", description="See what everyone on the server is farming")
     @app_commands.describe(public="Post it in the channel for everyone")

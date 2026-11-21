@@ -482,40 +482,46 @@ def test_build_named_wishlist_does_not_clobber_wishlist(tmp_path):
 
 # --- /farming and /farms ------------------------------------------------
 
-from poe2bot.cogs.farms import Farms  # noqa: E402
+from poe2bot.cogs.farms import FarmPicker, Farms  # noqa: E402
 
 
-def farm(cmd, bot, mechanic):
-    inter = FakeInteraction()
-    asyncio.run(cmd.callback(Farms(bot), inter, mechanic=mechanic))
-    return inter.response.sent[-1]
+class ViewResponse(FakeResponse):
+    def __init__(self):
+        super().__init__()
+        self.views, self.ephemeral = [], []
+
+    async def send_message(self, content=None, view=None, ephemeral=False, **kw):
+        self.done = True
+        self.sent.append(content)
+        self.views.append(view)
+        self.ephemeral.append(ephemeral)
 
 
-def test_farming_add_and_stop(tmp_path):
+def test_farming_picker_preselects_and_saves(tmp_path):
     db = Database(str(tmp_path / "f.db"))
+    db.set_farms(7, ["Ritual"])
     bot = CogBot(db)
-    assert "you're farming: Breach" in farm(Farms.add, bot, "Breach")
-    assert "you're farming: Breach, Delirium" in farm(Farms.add, bot, "Delirium")
-    assert "already farming **Breach**" in farm(Farms.add, bot, "Breach")
-    assert db.farms_of(7) == ["Breach", "Delirium"]
-    assert "you're farming: Delirium" in farm(Farms.stop, bot, "breach")
-    assert "weren't farming **Ritual**" in farm(Farms.stop, bot, "Ritual")
-    assert "not farming anything" in farm(Farms.stop, bot, "Delirium")
-    assert db.farms_of(7) == []
-
-
-def test_farming_add_rejects_unknown(tmp_path):
-    db = Database(str(tmp_path / "u.db"))
-    assert "Pick one from the list" in farm(Farms.add, CogBot(db), "Heist")
-    assert db.farms_of(7) == []
-
-
-def test_farming_stop_autocomplete_only_shows_yours(tmp_path):
-    db = Database(str(tmp_path / "a.db"))
-    db.set_farms(7, ["Ritual", "Abyss"])
     inter = FakeInteraction()
-    choices = asyncio.run(Farms.stop_autocomplete(Farms(CogBot(db)), inter, ""))
-    assert [c.value for c in choices] == ["Ritual", "Abyss"]
+    inter.response = ViewResponse()
+    asyncio.run(Farms.farming.callback(Farms(bot), inter))
+    view = inter.response.views[-1]
+    assert isinstance(view, FarmPicker)
+    assert {o.value for o in view.select.options if o.default} == {"Ritual"}
+    assert view.select.min_values == 0
+
+    owner = FakeInteraction()
+    asyncio.run(view.apply(owner, ["Breach", "Delirium"]))
+    assert db.farms_of(7) == ["Breach", "Delirium"]
+    assert "Breach, Delirium" in owner.response.sent[-1]
+
+    asyncio.run(view.apply(owner, []))
+    assert db.farms_of(7) == []
+    assert "not farming anything" in owner.response.sent[-1]
+
+    other = FakeInteraction()
+    other.user = type("U", (), {"id": 99})()
+    asyncio.run(view.apply(other, ["Breach"]))
+    assert db.farms_of(99) == [] and "isn't your" in other.response.sent[-1]
 
 
 def test_farms_command_public_and_private(tmp_path):
