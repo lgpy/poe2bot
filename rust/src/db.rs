@@ -178,6 +178,12 @@ impl Database {
         Ok(Self { conn })
     }
 
+    /// Raw connection, for tests elsewhere in the crate that need to age rows.
+    #[cfg(test)]
+    pub(crate) fn conn_for_tests(&self) -> &Connection {
+        &self.conn
+    }
+
     // --- builds -----------------------------------------------------------
     pub fn upsert_build(
         &self,

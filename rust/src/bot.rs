@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use poise::{CreateReply, FrameworkError};
 use serenity::all::{
-    ChunkGuildFilter, ClientBuilder, ComponentInteraction, FullEvent, GatewayIntents, GuildId,
-    Interaction,
+    ChunkGuildFilter, ClientBuilder, ComponentInteraction, ComponentInteractionDataKind,
+    CreateInteractionResponse, FullEvent, GatewayIntents, GuildId, Interaction,
 };
 
 use crate::catalog::CatalogError;
+use crate::commands::{ComponentAction, Reply, builds, farms, offered_options};
+use crate::housekeeping::{self, MemberSnapshot, SerenityDm};
 use crate::list_service::ListService;
 use crate::state::{BotData, Command, Error};
 
@@ -20,9 +22,9 @@ pub const SORRY: &str = "Something went wrong running that command \u{2014} plea
 const CATALOG_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const HOUSEKEEPING_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
-/// Every slash command the bot registers. Task 7 adds them here.
+/// Every slash command the bot registers.
 pub fn commands() -> Vec<Command> {
-    vec![]
+    crate::commands::all()
 }
 
 /// Default intents plus members (needed to show players' display names).
@@ -169,12 +171,44 @@ async fn event_handler(
     Ok(())
 }
 
-/// Persistent buttons / dropdowns (custom_id routing). Task 7 fills this in.
+/// Persistent buttons / dropdowns, routed by custom_id so they keep working after restarts.
 async fn handle_component(
-    _ctx: &serenity::all::Context,
-    _data: &BotData,
-    _component: &ComponentInteraction,
+    ctx: &serenity::all::Context,
+    data: &BotData,
+    component: &ComponentInteraction,
 ) -> Result<(), Error> {
+    let custom_id = component.data.custom_id.as_str();
+    let Some(action) = ComponentAction::parse(custom_id) else {
+        return Ok(()); // not ours
+    };
+    let invoker = component.user.id.get() as i64;
+    let values: Vec<String> = match &component.data.kind {
+        ComponentInteractionDataKind::StringSelect { values } => values.clone(),
+        _ => Vec::new(),
+    };
+    let reply = match action {
+        ComponentAction::Core { build_id, owner_id } => builds::apply_core(
+            &data.db,
+            build_id,
+            owner_id,
+            invoker,
+            &values,
+            offered_options(&component.message, custom_id),
+        )?,
+        ComponentAction::Farm { owner_id } => {
+            farms::apply_farms(&data.db, owner_id, invoker, &values)?
+        }
+        ComponentAction::Keep => Reply::private(housekeeping::keep(&data.db, invoker)?),
+    };
+    component
+        .create_response(
+            &ctx.http,
+            CreateInteractionResponse::Message(reply.interaction_message()),
+        )
+        .await?;
+    if reply.refresh_list {
+        data.refresh_list(ctx).await;
+    }
     Ok(())
 }
 
@@ -241,5 +275,17 @@ async fn catalog_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Dat
     }
 }
 
-/// Placeholder until Task 7 ports `run_housekeeping`.
-async fn housekeeping_pass(_ctx: &serenity::all::Context, _data: &Arc<crate::state::Data>) {}
+/// Drop leavers' builds, remind owners of stale builds, remove expired ones.
+async fn housekeeping_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>) {
+    let members = MemberSnapshot::from_cache(&ctx.cache, data.guild_id);
+    let dm = SerenityDm {
+        http: ctx.http.clone(),
+    };
+    match housekeeping::run_housekeeping(&data.db, members.as_ref(), &dm, || data.refresh_list(ctx))
+        .await
+    {
+        Ok(result) if result.any() => tracing::info!("Housekeeping: {result}"),
+        Ok(_) => {}
+        Err(e) => tracing::error!("Housekeeping failed: {e}"),
+    }
+}

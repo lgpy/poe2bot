@@ -1,10 +1,12 @@
 pub mod bot;
 pub mod catalog;
 pub mod classes;
+pub mod commands;
 pub mod config;
 pub mod db;
 pub mod farming;
 pub mod game_build;
+pub mod housekeeping;
 pub mod icons;
 pub mod list_service;
 pub mod lootfilter;
