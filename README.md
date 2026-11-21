@@ -66,7 +66,8 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/build list [player]` | Shows a player's builds and their uniques (✅ = found). |
 | `/found <unique>` | Marks a unique as obtained. It stays found, even for builds you add later. |
 | `/unfound <unique>` | Undoes a `/found`. |
-| `/want <unique>` | Adds a unique to your personal **Wishlist** by name. Start typing and pick a suggestion. Run it twice to want 2. |
+| `/want <unique> [core]` | Adds a unique to your personal **Wishlist** by name. Start typing and pick a suggestion. Set `core` to True if your build needs it to work. Run it twice to want 2. |
+| `/priority <unique>` | Switches one of your uniques between 🔥 build-enabling and nice to have. |
 | `/unwant <unique>` | Removes one from your Wishlist. |
 | `/unique <name>` | Looks up a unique: picture, base type, item class, who wants it, and a wiki link. |
 | `/filter` | Downloads the loot-filter snippet. |
@@ -75,6 +76,21 @@ live. A dedicated channel like `#wanted-uniques` works best.
 
 The bot gets unique names, base types and pictures from the
 [PoE2 wiki](https://www.poe2wiki.net).
+
+### Build-enabling vs nice to have
+After `/build add`, the reply has a dropdown: pick the uniques your build **needs to work**.
+Picking is optional, and anything you don't pick counts as nice to have.
+- The shared list shows 🔥 build-enabling items first, one per line with who wants them,
+  sorted by how many players want each one.
+- Nice-to-have items are packed together, one line per slot.
+- `/filter` gives build-enabling bases a loud style (beam and sound) and nice-to-have bases a
+  quieter one.
+
+### Old builds drop off
+If you haven't touched a build for 21 days, the bot DMs you a **Keep my builds** button.
+Anything you do with the bot counts as touching your builds: `/found`, `/want`, `/priority`
+and so on. Without an answer within 3 days, the build is removed from the list. Builds from
+people who leave the server are removed automatically.
 
 Discord limits a typed command option to 6000 characters, and big builds can be longer than
 that. For a big build, use a pobb.in link, or save the code to a `.txt` file and attach it

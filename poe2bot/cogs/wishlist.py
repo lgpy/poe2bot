@@ -89,6 +89,7 @@ class Wishlist(commands.Cog):
             return
         db, uid = self.bot.db, interaction.user.id
         count = db.wishlist_add(uid, entry, core=core)
+        db.touch_owner(uid)
         showing = next((r for o, r in db.wanters(entry.name) if o == uid), 0)
         if showing == 0:
             msg = (f"Added **{entry.name}** to your wishlist, but you've already marked it found, "
@@ -115,6 +116,7 @@ class Wishlist(commands.Cog):
             await interaction.response.send_message(f"**{unique.strip()}** isn't on your wishlist.", ephemeral=True)
             return
         left = self.bot.db.wishlist_remove(uid, match)
+        self.bot.db.touch_owner(uid)
         msg = f"Removed one **{match}** from your wishlist" + (f" (still want {left})." if left else ".")
         await interaction.response.send_message(msg, ephemeral=True)
         await self.bot.list_service.refresh()
@@ -128,6 +130,7 @@ class Wishlist(commands.Cog):
     @app_commands.describe(unique="A unique on your list")
     async def priority(self, interaction: discord.Interaction, unique: str) -> None:
         state = self.bot.db.toggle_core(interaction.user.id, unique)
+        self.bot.db.touch_owner(interaction.user.id)
         if state is None:
             await interaction.response.send_message(f"**{unique.strip()}** isn't on your list.", ephemeral=True)
             return

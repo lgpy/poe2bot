@@ -410,6 +410,18 @@ def test_priority_toggles(tmp_path):
     assert "isn't on your list" in inter.response.sent[-1]
 
 
+def test_activity_keeps_builds_fresh(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    bot = wish_bot(tmp_path)
+    bid = bot.db.upsert_build(7, "Main", "s", [UniqueNeed("Headhunter", "Heavy Belt", "Belt", 1)])
+    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(timespec="seconds")
+    bot.db._conn.execute("UPDATE builds SET last_active = ? WHERE id = ?", (old, bid))
+    bot.db._conn.commit()
+    assert bot.db.stale_builds(21)
+    call(Wishlist.priority, bot, unique="Headhunter")
+    assert bot.db.stale_builds(21) == []
+
+
 def test_catalog_empty_message(tmp_path):
     bot = wish_bot(tmp_path, catalog=False)
     for cmd, kw in ((Wishlist.want, {"unique": "Headhunter"}), (Wishlist.unique, {"name": "Headhunter"})):

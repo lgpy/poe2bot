@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from poe2bot.catalog import CatalogEntry
@@ -134,6 +134,47 @@ class Database:
                 "SELECT rowid, name FROM wanted WHERE build_id = ?", (build_id,)
             ).fetchall():
                 self._conn.execute("UPDATE wanted SET core = ? WHERE rowid = ?", (int(name.lower() in keys), rowid))
+
+    # --- stale builds -----------------------------------------------------
+    def _cutoff(self, days: float) -> str:
+        return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+
+    def stale_builds(self, days: float) -> list[BuildRow]:
+        """Builds untouched for `days` that haven't been warned yet."""
+        rows = self._conn.execute(
+            "SELECT id, owner_id, name, source, added_at FROM builds "
+            "WHERE warned_at IS NULL AND COALESCE(last_active, added_at) < ? ORDER BY owner_id, id",
+            (self._cutoff(days),),
+        ).fetchall()
+        return [BuildRow(*r) for r in rows]
+
+    def expired_builds(self, grace_days: float) -> list[BuildRow]:
+        """Warned builds whose owner didn't respond within the grace period."""
+        rows = self._conn.execute(
+            "SELECT id, owner_id, name, source, added_at FROM builds "
+            "WHERE warned_at IS NOT NULL AND warned_at <= ? ORDER BY owner_id, id",
+            (self._cutoff(grace_days),),
+        ).fetchall()
+        return [BuildRow(*r) for r in rows]
+
+    def mark_warned(self, build_ids: list[int]) -> None:
+        now = _now()
+        with self._conn:
+            self._conn.executemany("UPDATE builds SET warned_at = ? WHERE id = ?", [(now, i) for i in build_ids])
+
+    def touch_owner(self, owner_id: int) -> None:
+        """Player did something: all their builds count as active again."""
+        with self._conn:
+            self._conn.execute(
+                "UPDATE builds SET last_active = ?, warned_at = NULL WHERE owner_id = ?", (_now(), owner_id)
+            )
+
+    def owners(self) -> set[int]:
+        return {r[0] for r in self._conn.execute("SELECT DISTINCT owner_id FROM builds")}
+
+    def remove_owner_builds(self, owner_id: int) -> int:
+        with self._conn:
+            return self._conn.execute("DELETE FROM builds WHERE owner_id = ?", (owner_id,)).rowcount
 
     def build_core(self, build_id: int) -> set[str]:
         """lower(name) of the build's uniques marked build-enabling."""

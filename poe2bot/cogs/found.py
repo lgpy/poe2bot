@@ -29,6 +29,7 @@ class Found(commands.Cog):
             return
         display, _ = needs[key]
         self.bot.db.mark_found(uid, display, source="manual")
+        self.bot.db.touch_owner(uid)
         left = self._my_needs(uid).get(key, (display, 0))[1]
         if left:
             msg = f"Marked **{display}** found. Remaining: {left}"
@@ -53,6 +54,7 @@ class Found(commands.Cog):
             return
         display, _ = counts[key]
         left = self.bot.db.unmark_found(uid, display)
+        self.bot.db.touch_owner(uid)
         await interaction.response.send_message(
             f"Put **{display}** back on your list (found count now {left}).", ephemeral=True
         )

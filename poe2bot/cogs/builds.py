@@ -68,6 +68,7 @@ class CorePicker(discord.ui.View):
             return
         db = self.bot.db
         db.set_core(self.build_id, names)
+        db.touch_owner(self.owner_id)
         total = len(db.build_uniques(self.build_id))
         await interaction.response.send_message(
             f"Saved — {len(names)} build-enabling, {total - len(names)} nice to have. "

@@ -249,6 +249,42 @@ def test_migrates_old_database(tmp_path):
     assert db.remaining_needs() == [Need(A, "Headhunter", "Heavy Belt", "Belt", 1, False)]
 
 
+from datetime import datetime, timedelta, timezone  # noqa: E402
+
+
+def _age(db, build_id, days, column="last_active"):
+    t = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    db._conn.execute(f"UPDATE builds SET {column} = ? WHERE id = ?", (t, build_id))
+    db._conn.commit()
+
+
+def test_stale_and_expired_builds(db):
+    fresh = db.upsert_build(A, "fresh", "s", [HH])
+    old = db.upsert_build(A, "old", "s", [HH])
+    _age(db, old, 22)
+    assert [b.id for b in db.stale_builds(21)] == [old]
+    db.mark_warned([old])
+    assert db.stale_builds(21) == []  # not warned twice
+    assert db.expired_builds(3) == []
+    _age(db, old, 4, "warned_at")
+    assert [b.id for b in db.expired_builds(3)] == [old]
+    assert fresh not in [b.id for b in db.expired_builds(3)]
+
+
+def test_touch_owner_resets_clock_and_warning(db):
+    old = db.upsert_build(A, "old", "s", [HH])
+    _age(db, old, 30)
+    db.mark_warned([old])
+    db.touch_owner(A)
+    assert db.stale_builds(21) == [] and db.expired_builds(0) == []
+
+
+def test_owners(db):
+    db.upsert_build(A, "a", "s", [HH])
+    db.upsert_build(B, "b", "s", [HH])
+    assert db.owners() == {A, B}
+
+
 def test_persists_across_reopen(tmp_path):
     p = str(tmp_path / "t.db")
     Database(p).upsert_build(A, "a", "s", [HH])
