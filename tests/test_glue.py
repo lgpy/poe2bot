@@ -248,6 +248,39 @@ def test_readding_build_keeps_core_marks_and_preselects(tmp_path):
     assert defaults == {"Headhunter": False, "Ventor's Gamble": True}
 
 
+class PublicResponse(FakeResponse):
+    def __init__(self):
+        super().__init__()
+        self.ephemeral = []
+
+    async def send_message(self, content=None, ephemeral=False, **kw):
+        self.done = True
+        self.sent.append(content)
+        self.ephemeral.append(ephemeral)
+
+
+def test_add_saves_class_and_builds_command(tmp_path):
+    db = Database(str(tmp_path / "cls.db"))
+    bot = CogBot(db)
+    xml = ('<PathOfBuilding2><Build className="Monk" ascendClassName="Invoker"/><Items>'
+           '<Item id="1">Rarity: UNIQUE\nHeadhunter\nHeavy Belt\n</Item>'
+           '<ItemSet id="1"><Slot name="Belt" itemId="1"/></ItemSet></Items></PathOfBuilding2>')
+    run_add(bot, link_or_code=encode(xml), name="Ice Strike")
+    assert db.roster() == [(7, "Ice Strike", "Monk", "Invoker")]
+
+    inter = FakeInteraction()
+    inter.response = PublicResponse()
+    asyncio.run(Builds.builds.callback(Builds(bot), inter, class_name=None, public=False))
+    assert "**Monk** — 1 player" in inter.response.sent[-1]
+    assert inter.response.ephemeral[-1] is True
+
+    inter = FakeInteraction()
+    inter.response = PublicResponse()
+    asyncio.run(Builds.builds.callback(Builds(bot), inter, class_name="Witch", public=True))
+    assert inter.response.sent[-1] == "Nobody is playing **Witch** yet."
+    assert inter.response.ephemeral[-1] is False
+
+
 def test_add_needs_link_or_file(tmp_path):
     bot = CogBot(Database(str(tmp_path / "c.db")))
     inter = run_add(bot)

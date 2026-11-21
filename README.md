@@ -63,6 +63,7 @@ live. A dedicated channel like `#wanted-uniques` works best.
 |---|---|
 | `/build add <link or code> [name]` | Adds a build from a pobb.in, poe.ninja or pastebin link, or a pasted PoB code. The bot picks up uniques from every gear set in the build. If you reuse one of your build names, it replaces that build. |
 | `/build remove <build>` | Removes one of your builds. Admins can remove anyone's. |
+| `/builds [class] [public]` | Shows what everyone is playing, grouped by class and ascendancy, with how many players are on each. Pick a class to see just that one. Set `public` to True to post it in the channel. |
 | `/build list [player]` | Shows a player's builds and their uniques (✅ = found). |
 | `/found <unique>` | Marks a unique as obtained. It stays found, even for builds you add later. |
 | `/unfound <unique>` | Undoes a `/found`. |

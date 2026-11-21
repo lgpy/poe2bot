@@ -5,7 +5,9 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from poe2bot.classes import CLASSES
 from poe2bot.db import WISHLIST
+from poe2bot.roster import render_roster
 from poe2bot.game_build import looks_like_build_file, parse_build_file
 from poe2bot.pob import PobError, UniqueNeed, parse_pob
 from poe2bot.sources import fetch_code, parse_source
@@ -138,7 +140,8 @@ class Builds(commands.Cog):
         if build_name.lower() == WISHLIST.lower():
             build_name = f"{build_name} (build)"  # the Wishlist name is reserved for /want
         replaced = db.build_exists(uid, build_name)
-        build_id = db.upsert_build(uid, build_name, source, parsed.uniques)
+        build_id = db.upsert_build(uid, build_name, source, parsed.uniques,
+                                   class_name=parsed.class_name, ascendancy=parsed.ascendancy)
 
         if not parsed.uniques:
             msg = f"Saved **{build_name}**, but it has no uniques — nothing added to the list."
@@ -157,6 +160,19 @@ class Builds(commands.Cog):
         picker = CorePicker(self.bot, build_id, uid, [u.name for u in parsed.uniques], db.build_core(build_id))
         await interaction.followup.send(fit(lines), view=picker, ephemeral=True)
         await self.bot.list_service.refresh()
+
+    @app_commands.command(name="builds", description="See what everyone is playing, grouped by class")
+    @app_commands.describe(class_name="Only show one class", public="Post it in the channel for everyone")
+    @app_commands.rename(class_name="class")
+    @app_commands.choices(class_name=[app_commands.Choice(name=c, value=c) for c in CLASSES])
+    async def builds(self, interaction: discord.Interaction, class_name: str | None = None,
+                     public: bool = False) -> None:
+        chunks = render_roster(self.bot.db.roster(), self.bot.list_service.name_of, class_filter=class_name)
+        await interaction.response.send_message(chunks[0], ephemeral=not public,
+                                                allowed_mentions=discord.AllowedMentions.none())
+        for extra in chunks[1:]:
+            await interaction.followup.send(extra, ephemeral=not public,
+                                            allowed_mentions=discord.AllowedMentions.none())
 
     @build.command(name="remove", description="Remove one of your builds")
     @app_commands.describe(build="The build to remove")
