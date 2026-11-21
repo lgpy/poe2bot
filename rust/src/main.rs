@@ -1,11 +1,30 @@
-﻿use poe2bot::config;
+﻿//! Start the PoE2 wanted-uniques bot:  cargo run --release
 
-fn main() {
-    match config::load_config() {
-        Ok(cfg) => println!("Config loaded: guild {}, db {}", cfg.guild_id, cfg.db_path),
-        Err(msg) => {
-            eprintln!("{msg}");
-            std::process::exit(1);
-        }
+use std::sync::Arc;
+
+use poe2bot::db::Database;
+use poe2bot::sources::ReqwestHttp;
+use poe2bot::state::Data;
+use poe2bot::{bot, config};
+
+fn fail(msg: &str) -> ! {
+    eprintln!("{msg}");
+    std::process::exit(1);
+}
+
+#[tokio::main]
+async fn main() {
+    let cfg = config::load_config().unwrap_or_else(|msg| fail(&msg));
+    tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .init();
+    let db = Database::open(&cfg.db_path)
+        .unwrap_or_else(|e| fail(&format!("Couldn't open the database {}: {e}", cfg.db_path)));
+    let http = ReqwestHttp::new()
+        .unwrap_or_else(|e| fail(&format!("Couldn't create the HTTP client: {e}")));
+    let data = Arc::new(Data::new(db, http, cfg.guild_id));
+    if let Err(e) = bot::run(&cfg.token, data, bot::commands()).await {
+        tracing::error!("Bot stopped: {e}");
+        std::process::exit(1);
     }
 }

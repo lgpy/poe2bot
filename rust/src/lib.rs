@@ -1,13 +1,17 @@
+pub mod bot;
 pub mod catalog;
 pub mod classes;
 pub mod config;
 pub mod db;
 pub mod farming;
 pub mod game_build;
+pub mod icons;
+pub mod list_service;
 pub mod lootfilter;
 pub mod mechanics;
 pub mod pob;
 pub mod roster;
 pub mod sources;
+pub mod state;
 pub mod text;
 pub mod wanted;

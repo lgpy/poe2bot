@@ -1,0 +1,240 @@
+//! Discord wiring: the poise framework, error reply, startup, events and background loops.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use poise::{CreateReply, FrameworkError};
+use serenity::all::{
+    ChunkGuildFilter, ClientBuilder, ComponentInteraction, FullEvent, GatewayIntents, GuildId,
+    Interaction,
+};
+
+use crate::catalog::CatalogError;
+use crate::list_service::ListService;
+use crate::state::{BotData, Command, Error};
+
+/// Reply sent when a command fails, so players never see a command hang.
+pub const SORRY: &str = "Something went wrong running that command \u{2014} please try again. (The error was logged for the admin.)";
+
+const CATALOG_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+const HOUSEKEEPING_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// Every slash command the bot registers. Task 7 adds them here.
+pub fn commands() -> Vec<Command> {
+    vec![]
+}
+
+/// Default intents plus members (needed to show players' display names).
+pub fn intents() -> GatewayIntents {
+    GatewayIntents::non_privileged() | GatewayIntents::GUILD_MEMBERS
+}
+
+/// Build the framework and run the client until it stops.
+pub async fn run(token: &str, data: BotData, commands: Vec<Command>) -> Result<(), Error> {
+    let guild_id = data.guild_id;
+    if guild_id == 0 {
+        return Err("GUILD_ID must be a number (your Discord server id).".into());
+    }
+    let framework = poise::Framework::builder()
+        .options(poise::FrameworkOptions {
+            commands,
+            on_error: |e| Box::pin(on_error(e)),
+            event_handler: |fctx, event| Box::pin(event_handler(fctx, event)),
+            ..Default::default()
+        })
+        .initialize_owners(false)
+        .setup(move |ctx, _ready, framework| {
+            Box::pin(async move {
+                let cmds = &framework.options().commands;
+                poise::builtins::register_in_guild(ctx, cmds, GuildId::new(guild_id)).await?;
+                tracing::info!("Synced {} commands to server {}", cmds.len(), guild_id);
+                Ok(data)
+            })
+        })
+        .build();
+    let mut client = ClientBuilder::new(token, intents())
+        .framework(framework)
+        .await?;
+    client.start().await?;
+    Ok(())
+}
+
+fn describe(err: &FrameworkError<'_, BotData, Error>) -> String {
+    match err {
+        FrameworkError::Command { error, .. } => error.to_string(),
+        FrameworkError::CommandPanic { payload, .. } => {
+            format!("panic: {}", payload.as_deref().unwrap_or("(no message)"))
+        }
+        FrameworkError::ArgumentParse { error, input, .. } => {
+            format!("bad argument {input:?}: {error}")
+        }
+        FrameworkError::CommandStructureMismatch { description, .. } => description.to_string(),
+        _ => "command was rejected".to_string(),
+    }
+}
+
+/// Log the error and tell the player, ephemerally (poise follows up if already responded).
+async fn on_error(err: FrameworkError<'_, BotData, Error>) {
+    if let Some(ctx) = err.ctx() {
+        tracing::error!(
+            "Command failed: /{}: {}",
+            ctx.command().qualified_name,
+            describe(&err)
+        );
+        if let poise::Context::Application(a) = ctx
+            && a.interaction_type == poise::CommandInteractionType::Autocomplete
+        {
+            return; // autocomplete can't take a message
+        }
+        let reply = CreateReply::default().content(SORRY).ephemeral(true);
+        if let Err(e) = ctx.send(reply).await {
+            tracing::warn!("Couldn't send the error reply: {e}");
+        }
+        return;
+    }
+    match err {
+        FrameworkError::Setup { error, .. } => tracing::error!("Startup failed: {error}"),
+        FrameworkError::EventHandler { error, event, .. } => {
+            tracing::error!("Error handling {}: {error}", event.snake_case_name())
+        }
+        FrameworkError::UnknownInteraction { interaction, .. } => {
+            tracing::warn!("Unknown command /{}", interaction.data.name)
+        }
+        _ => tracing::warn!("Unhandled framework error"),
+    }
+}
+
+async fn event_handler(
+    fctx: poise::FrameworkContext<'_, BotData, Error>,
+    event: &FullEvent,
+) -> Result<(), Error> {
+    let ctx = fctx.serenity_context;
+    let data = fctx.user_data;
+    match event {
+        FullEvent::Ready { data_about_bot } => {
+            tracing::info!("Logged in as {}", data_about_bot.user.name);
+        }
+        // Every guild from Ready is in the cache: the discord.py `on_ready` moment.
+        FullEvent::CacheReady { .. } => {
+            if !data.loops_started.swap(true, Ordering::SeqCst) {
+                start_loops(ctx.clone(), data.clone());
+            }
+            on_ready(ctx, data).await;
+        }
+        // discord.py chunks members before on_ready; ask for the full member list if the
+        // gateway only sent part of it, and redraw the list once it has arrived.
+        FullEvent::GuildCreate { guild, .. } if guild.id.get() == data.guild_id => {
+            if (guild.member_count as usize) > guild.members.len() {
+                ctx.shard
+                    .chunk_guild(guild.id, None, false, ChunkGuildFilter::None, None);
+            }
+        }
+        FullEvent::GuildMembersChunk { chunk } if chunk.guild_id.get() == data.guild_id => {
+            if chunk.chunk_index + 1 >= chunk.chunk_count {
+                data.refresh_list(ctx).await;
+            }
+        }
+        FullEvent::MessageDelete {
+            deleted_message_id, ..
+        } => {
+            if ListService::owns_any(&data.db, &[deleted_message_id.get()]) {
+                data.refresh_list(ctx).await;
+            }
+        }
+        FullEvent::MessageDeleteBulk {
+            multiple_deleted_messages_ids,
+            ..
+        } => {
+            let ids: Vec<u64> = multiple_deleted_messages_ids
+                .iter()
+                .map(|m| m.get())
+                .collect();
+            if ListService::owns_any(&data.db, &ids) {
+                data.refresh_list(ctx).await;
+            }
+        }
+        FullEvent::InteractionCreate {
+            interaction: Interaction::Component(component),
+        } => {
+            handle_component(ctx, data, component).await?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Persistent buttons / dropdowns (custom_id routing). Task 7 fills this in.
+async fn handle_component(
+    _ctx: &serenity::all::Context,
+    _data: &BotData,
+    _component: &ComponentInteraction,
+) -> Result<(), Error> {
+    Ok(())
+}
+
+/// Sync icons, then catch the list up after downtime. Never fails startup.
+async fn on_ready(ctx: &serenity::all::Context, data: &BotData) {
+    match data.sync_icons(ctx.http.clone()).await {
+        Ok((added, problems)) => {
+            for p in problems {
+                tracing::warn!("Mechanic icons: {}", p.replace("**", ""));
+            }
+            if added > 0 {
+                tracing::info!("Uploaded {added} mechanic icons as server emojis");
+            }
+        }
+        Err(e) => tracing::error!("Couldn't set up mechanic icons; using plain emojis: {e}"),
+    }
+    data.refresh_list(ctx).await;
+}
+
+/// Daily catalog check and 6-hourly housekeeping; both run once right away, like discord.py
+/// `tasks.loop`. Each pass runs in its own task so a panic doesn't kill the loop.
+fn start_loops(ctx: serenity::all::Context, data: BotData) {
+    {
+        let ctx = ctx.clone();
+        let data = data.clone();
+        tokio::spawn(every(CATALOG_EVERY, move || {
+            let ctx = ctx.clone();
+            let data = data.clone();
+            async move { catalog_pass(&ctx, &data).await }
+        }));
+    }
+    tokio::spawn(every(HOUSEKEEPING_EVERY, move || {
+        let ctx = ctx.clone();
+        let data = data.clone();
+        async move { housekeeping_pass(&ctx, &data).await }
+    }));
+}
+
+async fn every<F, Fut>(period: Duration, mut pass: F)
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = ()> + Send + 'static,
+{
+    let mut tick = tokio::time::interval(period);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        if let Err(e) = tokio::spawn(pass()).await {
+            tracing::error!("Background task crashed: {e}");
+        }
+    }
+}
+
+/// Only actually downloads when the catalog is over a week old (or empty).
+async fn catalog_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>) {
+    match data.refresh_catalog(ctx, false).await {
+        Ok(_) => {}
+        Err(e) if e.downcast_ref::<CatalogError>().is_some() => tracing::warn!(
+            "Couldn't refresh the unique list from the wiki ({e}); keeping the existing one."
+        ),
+        Err(e) => tracing::error!(
+            "Unexpected error refreshing the unique list; keeping the existing one: {e}"
+        ),
+    }
+}
+
+/// Placeholder until Task 7 ports `run_housekeeping`.
+async fn housekeeping_pass(_ctx: &serenity::all::Context, _data: &Arc<crate::state::Data>) {}

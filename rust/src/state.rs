@@ -1,0 +1,278 @@
+//! Shared bot state (`Data`) and the catalog refresh that goes with it.
+
+use std::future::Future;
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, MutexGuard};
+
+use serenity::all::{GuildId, Http};
+
+use crate::catalog::{CatalogEntry, CatalogError, fetch_catalog};
+use crate::db::Database;
+use crate::icons::{CLASS_ASSETS, SerenityGuild, sync_icons};
+use crate::list_service::{ListService, SerenityList};
+use crate::sources::ReqwestHttp;
+
+/// Error type for commands and event handlers.
+pub type Error = Box<dyn std::error::Error + Send + Sync>;
+/// What poise stores as user data. `Arc` so background loops can hold it.
+pub type BotData = std::sync::Arc<Data>;
+/// Poise context for commands.
+pub type Context<'a> = poise::Context<'a, BotData, Error>;
+/// A poise command over our data.
+pub type Command = poise::Command<BotData, Error>;
+
+pub const CATALOG_MAX_AGE_DAYS: f64 = 7.0;
+/// PoE2 has ~480 uniques; far fewer means the wiki answered with partial data.
+pub const MIN_CATALOG_SIZE: usize = 200;
+
+/// Lock the database, recovering from a poisoned lock. Never hold the guard across `.await`.
+pub fn lock_db(db: &Mutex<Database>) -> MutexGuard<'_, Database> {
+    db.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub struct Data {
+    pub db: Mutex<Database>,
+    pub http: ReqwestHttp,
+    pub list: ListService,
+    pub guild_id: u64,
+    /// Set once the background loops have been started.
+    pub(crate) loops_started: AtomicBool,
+}
+
+impl Data {
+    pub fn new(db: Database, http: ReqwestHttp, guild_id: u64) -> Self {
+        Self {
+            db: Mutex::new(db),
+            http,
+            list: ListService::new(),
+            guild_id,
+            loops_started: AtomicBool::new(false),
+        }
+    }
+
+    /// Short-lived database access. Drop the guard before any `.await`.
+    pub fn db(&self) -> MutexGuard<'_, Database> {
+        lock_db(&self.db)
+    }
+
+    /// The real Discord side of the list for this server.
+    pub fn list_channel(&self, ctx: &serenity::all::Context) -> SerenityList {
+        SerenityList::new(ctx, self.guild_id)
+    }
+
+    /// Redraw the shared wanted list.
+    pub async fn refresh_list(&self, ctx: &serenity::all::Context) {
+        self.list.refresh(&self.db, &self.list_channel(ctx)).await;
+    }
+
+    /// Delete the current list messages (when moving the list to a new channel).
+    pub async fn clear_list(&self, ctx: &serenity::all::Context) {
+        self.list
+            .clear_messages(&self.db, &self.list_channel(ctx))
+            .await;
+    }
+
+    /// A player's display name on the server, or "(left server)".
+    pub fn name_of(&self, ctx: &serenity::all::Context, user_id: i64) -> String {
+        crate::list_service::display_name(&ctx.cache, self.guild_id, user_id)
+    }
+
+    /// Reload the catalog from the wiki when stale (or forced), then redraw the list.
+    /// Returns the count, or None if skipped. A `CatalogError` inside the error means the wiki
+    /// answered badly; the existing catalog is kept.
+    pub async fn refresh_catalog(
+        &self,
+        ctx: &serenity::all::Context,
+        force: bool,
+    ) -> Result<Option<usize>, Error> {
+        refresh_catalog(
+            &self.db,
+            || fetch_catalog(&self.http),
+            || self.refresh_list(ctx),
+            force,
+        )
+        .await
+    }
+
+    /// Upload / update the server emojis for mechanic and class icons.
+    pub async fn sync_icons(
+        &self,
+        http: std::sync::Arc<Http>,
+    ) -> Result<(usize, Vec<String>), Error> {
+        if self.guild_id == 0 {
+            return Err("GUILD_ID is 0".into());
+        }
+        let guild = SerenityGuild {
+            http,
+            guild_id: GuildId::new(self.guild_id),
+        };
+        sync_icons(&guild, &self.db, Path::new(CLASS_ASSETS)).await
+    }
+}
+
+/// Port of Python `refresh_catalog`: skip if fresh (< 7 days) unless forced; refuse a result that
+/// looks incomplete; otherwise replace the catalog and redraw the list.
+pub async fn refresh_catalog<F, FFut, R, RFut>(
+    db: &Mutex<Database>,
+    fetch: F,
+    refresh_list: R,
+    force: bool,
+) -> Result<Option<usize>, Error>
+where
+    F: FnOnce() -> FFut,
+    FFut: Future<Output = Result<Vec<CatalogEntry>, CatalogError>>,
+    R: FnOnce() -> RFut,
+    RFut: Future<Output = ()>,
+{
+    let age = lock_db(db).catalog_age_days()?;
+    if !force && age.is_some_and(|a| a < CATALOG_MAX_AGE_DAYS) {
+        return Ok(None);
+    }
+    let entries = fetch().await?;
+    let existing = lock_db(db).catalog_count()?;
+    let n = entries.len();
+    // Python: len < existing // 2 (floor division; existing is never negative)
+    if n < MIN_CATALOG_SIZE || (n as i64) < existing / 2 {
+        return Err(Box::new(CatalogError(format!(
+            "wiki returned only {n} uniques (had {existing}); looks incomplete"
+        ))));
+    }
+    lock_db(db).replace_catalog(&entries)?;
+    tracing::info!("Loaded {n} uniques from the PoE2 wiki");
+    refresh_list().await; // show bases that were just filled in
+    Ok(Some(n))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn entry(name: &str, base: &str, class: &str) -> CatalogEntry {
+        CatalogEntry {
+            name: name.into(),
+            base: base.into(),
+            item_class: class.into(),
+            slot: class.into(),
+            image_url: String::new(),
+            wiki_url: String::new(),
+        }
+    }
+
+    fn hh() -> CatalogEntry {
+        CatalogEntry {
+            name: "Headhunter".into(),
+            base: "Heavy Belt".into(),
+            item_class: "Belt".into(),
+            slot: "Belt".into(),
+            image_url: "https://img/hh.png".into(),
+            wiki_url: "https://www.poe2wiki.net/wiki/Headhunter".into(),
+        }
+    }
+
+    fn rings(n: usize) -> Vec<CatalogEntry> {
+        (0..n)
+            .map(|i| entry(&format!("U{i}"), "B", "Ring"))
+            .collect()
+    }
+
+    fn run<F: Future>(f: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(f)
+    }
+
+    #[test]
+    fn refresh_catalog_redraws_list() {
+        let db = Mutex::new(Database::open(":memory:").unwrap());
+        let refreshes = Cell::new(0);
+        let mut all = vec![hh()];
+        all.extend(rings(300));
+        let got = run(refresh_catalog(
+            &db,
+            || async { Ok(all) },
+            || async { refreshes.set(refreshes.get() + 1) },
+            false,
+        ))
+        .unwrap();
+        assert_eq!(got, Some(301));
+        assert_eq!(refreshes.get(), 1);
+    }
+
+    #[test]
+    fn refresh_catalog_rejects_suspiciously_small_result() {
+        let db = Mutex::new(Database::open(":memory:").unwrap());
+        lock_db(&db).replace_catalog(&[hh()]).unwrap();
+        lock_db(&db).replace_catalog(&rings(400)).unwrap();
+        let err = run(refresh_catalog(
+            &db,
+            || async { Ok(vec![hh()]) },
+            || async {},
+            true,
+        ))
+        .unwrap_err();
+        assert!(err.downcast_ref::<CatalogError>().is_some());
+        assert!(lock_db(&db).catalog_get("U399").unwrap().is_some());
+    }
+
+    #[test]
+    fn refresh_catalog_rejects_less_than_half_of_existing() {
+        let db = Mutex::new(Database::open(":memory:").unwrap());
+        lock_db(&db).replace_catalog(&rings(700)).unwrap();
+        let err = run(refresh_catalog(
+            &db,
+            || async { Ok(rings(349)) },
+            || async {},
+            true,
+        ))
+        .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "wiki returned only 349 uniques (had 700); looks incomplete"
+        );
+    }
+
+    #[test]
+    fn fresh_catalog_is_not_refetched_unless_forced() {
+        let db = Mutex::new(Database::open(":memory:").unwrap());
+        lock_db(&db).replace_catalog(&rings(300)).unwrap();
+        let fetched = Cell::new(false);
+        let got = run(refresh_catalog(
+            &db,
+            || async {
+                fetched.set(true);
+                Ok(rings(300))
+            },
+            || async {},
+            false,
+        ))
+        .unwrap();
+        assert_eq!(got, None);
+        assert!(!fetched.get());
+        let got = run(refresh_catalog(
+            &db,
+            || async { Ok(rings(250)) },
+            || async {},
+            true,
+        ))
+        .unwrap();
+        assert_eq!(got, Some(250));
+    }
+
+    #[test]
+    fn fetch_error_keeps_catalog() {
+        let db = Mutex::new(Database::open(":memory:").unwrap());
+        lock_db(&db).replace_catalog(&rings(300)).unwrap();
+        let err = run(refresh_catalog(
+            &db,
+            || async { Err(CatalogError("boom".into())) },
+            || async {},
+            true,
+        ))
+        .unwrap_err();
+        assert_eq!(err.to_string(), "boom");
+        assert_eq!(lock_db(&db).catalog_count().unwrap(), 300);
+    }
+}
