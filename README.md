@@ -64,7 +64,8 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/build add <link or code> [name]` | Adds a build from a pobb.in, poe.ninja or pastebin link, or a pasted PoB code. The bot picks up uniques from every gear set in the build. If you reuse one of your build names, it replaces that build. |
 | `/build remove <build>` | Removes one of your builds. Admins can remove anyone's. |
 | `/builds [class] [public]` | Shows what everyone is playing, grouped by class and ascendancy, with how many players are on each. Pick a class to see just that one. Set `public` to True to post it in the channel. |
-| `/farming` | Opens a dropdown of league mechanics with the ones you're farming already ticked. Tick what you're farming now and untick what you've stopped. |
+| `/farming add <mechanic>` | Says you're farming a mechanic. Pick it from the dropdown that appears as you type. |
+| `/farming stop <mechanic>` | Says you've stopped farming a mechanic. The dropdown only shows what you're currently farming. |
 | `/farms [public]` | Shows what everyone on the server is farming: each mechanic, how many people farm it, and who. |
 | `/build list [player]` | Shows a player's builds and their uniques (✅ = found). |
 | `/found <unique>` | Marks a unique as obtained. It stays found, even for builds you add later. |
@@ -90,7 +91,7 @@ Picking is optional, and anything you don't pick counts as nice to have.
   quieter one.
 
 ### Changing the mechanics list
-The mechanics offered by `/farming` are in `poe2bot/mechanics.py`. Edit that list when the
+The mechanics offered by `/farming add` are in `poe2bot/mechanics.py`. Edit that list when the
 league changes, then restart the bot.
 
 ### Old builds drop off
