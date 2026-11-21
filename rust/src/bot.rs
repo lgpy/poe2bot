@@ -214,16 +214,23 @@ async fn handle_component(
 
 /// Sync icons, then catch the list up after downtime. Never fails startup.
 async fn on_ready(ctx: &serenity::all::Context, data: &BotData) {
-    match data.sync_icons(ctx.http.clone()).await {
-        Ok((added, problems)) => {
-            for p in problems {
-                tracing::warn!("Mechanic icons: {}", p.replace("**", ""));
+    // CacheReady can fire again (later GuildCreate); skip icon sync if one is already running.
+    if data.icon_sync_running.swap(true, Ordering::SeqCst) {
+        tracing::info!("Icon sync already running; skipping");
+    } else {
+        let result = data.sync_icons(ctx.http.clone()).await;
+        data.icon_sync_running.store(false, Ordering::SeqCst);
+        match result {
+            Ok((added, problems)) => {
+                for p in problems {
+                    tracing::warn!("Mechanic icons: {}", p.replace("**", ""));
+                }
+                if added > 0 {
+                    tracing::info!("Uploaded {added} mechanic icons as server emojis");
+                }
             }
-            if added > 0 {
-                tracing::info!("Uploaded {added} mechanic icons as server emojis");
-            }
+            Err(e) => tracing::error!("Couldn't set up mechanic icons; using plain emojis: {e}"),
         }
-        Err(e) => tracing::error!("Couldn't set up mechanic icons; using plain emojis: {e}"),
     }
     data.refresh_list(ctx).await;
 }

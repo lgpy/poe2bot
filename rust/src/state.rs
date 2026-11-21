@@ -37,6 +37,8 @@ pub struct Data {
     pub guild_id: u64,
     /// Set once the background loops have been started.
     pub(crate) loops_started: AtomicBool,
+    /// True while an icon sync is running, so overlapping `on_ready` runs don't double-upload.
+    pub(crate) icon_sync_running: AtomicBool,
 }
 
 impl Data {
@@ -47,6 +49,7 @@ impl Data {
             list: ListService::new(),
             guild_id,
             loops_started: AtomicBool::new(false),
+            icon_sync_running: AtomicBool::new(false),
         }
     }
 

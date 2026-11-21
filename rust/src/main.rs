@@ -18,6 +18,8 @@ async fn main() {
     tracing_subscriber::fmt()
         .with_max_level(tracing::Level::INFO)
         .init();
+    let abs_db = std::path::absolute(&cfg.db_path).unwrap_or_else(|_| cfg.db_path.clone().into());
+    tracing::info!("Database: {}", abs_db.display());
     let db = Database::open(&cfg.db_path)
         .unwrap_or_else(|e| fail(&format!("Couldn't open the database {}: {e}", cfg.db_path)));
     let http = ReqwestHttp::new()

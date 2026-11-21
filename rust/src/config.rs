@@ -1,5 +1,7 @@
 //! Load bot settings from the environment / .env file.
 
+use std::path::Path;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub token: String,
@@ -40,10 +42,25 @@ where
     })
 }
 
-/// Load `.env` (if present), then parse the process environment.
+/// A relative `db_path` is placed next to the `.env` file that was loaded; an absolute path, or
+/// no `.env` at all, leaves it unchanged (relative to the working directory).
+pub fn resolve_db_path(db_path: &str, env_dir: Option<&Path>) -> String {
+    match env_dir {
+        Some(dir) if Path::new(db_path).is_relative() => {
+            dir.join(db_path).to_string_lossy().into_owned()
+        }
+        _ => db_path.to_string(),
+    }
+}
+
+/// Load `.env` (if present, searching parent folders), then parse the process environment.
+/// A relative `DB_PATH` is resolved against the folder holding the `.env` that was found.
 pub fn load_config() -> Result<Config, String> {
-    let _ = dotenvy::dotenv();
-    parse_config(|name| std::env::var(name).ok())
+    let env_file = dotenvy::dotenv().ok();
+    let mut cfg = parse_config(|name| std::env::var(name).ok())?;
+    let env_dir = env_file.as_deref().and_then(Path::parent);
+    cfg.db_path = resolve_db_path(&cfg.db_path, env_dir);
+    Ok(cfg)
 }
 
 #[cfg(test)]
@@ -108,6 +125,21 @@ mod tests {
                 db_path: "poe2bot.db".into()
             }
         );
+    }
+
+    #[test]
+    fn db_path_resolves_against_env_dir() {
+        let dir = Path::new("envdir");
+        assert_eq!(
+            resolve_db_path("poe2bot.db", Some(dir)),
+            dir.join("poe2bot.db").to_string_lossy()
+        );
+        // no .env found -> stays relative to the working directory
+        assert_eq!(resolve_db_path("poe2bot.db", None), "poe2bot.db");
+        // absolute paths are left alone
+        let abs = std::env::temp_dir().join("x.db");
+        let abs = abs.to_string_lossy().into_owned();
+        assert_eq!(resolve_db_path(&abs, Some(dir)), abs);
     }
 
     #[test]

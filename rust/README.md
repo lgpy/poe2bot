@@ -35,11 +35,13 @@ Run the program from a folder that contains:
 - `.env` with `DISCORD_TOKEN` and `GUILD_ID` (copy `.env.example` and fill it in, same as the
   Python bot). Optionally `DB_PATH` if the database lives somewhere else.
 - `poe2bot.db`, the database. If it's missing, the bot creates a new empty one. If you set
-  `DB_PATH` in `.env`, the database is read from there instead.
-- Optional class icons: PNG files at `assets/classes/<class>.png`, for example `monk.png` and
-  `witch.png`. The bot looks for the `assets/classes` folder **next to the program first**, and
-  if it isn't there, in **the folder you started the program from**. Without it, classes just
-  show no icon.
+  `DB_PATH` in `.env`, the database is read from there instead. The database is looked for in the
+  folder that holds the `.env` the bot found (not the folder you started it from), and the full
+  path is printed in the log at startup.
+- Optional class icons: PNG files named `<class>.png`, for example `monk.png` and `witch.png`.
+  The bot looks in `assets/classes` **next to the program first**, then in
+  `poe2bot/assets/classes` (the Python bot's folder) and `assets/classes` inside **the folder you
+  started the program from**. Without them, classes just show no icon.
 
 The mechanic icons (Breach, Delirium and so on) are built into the program. You don't need to
 copy anything for them.
@@ -55,8 +57,8 @@ rust\target\release\poe2bot.exe
 
 Because you started it from that folder, it picks up the existing `.env` and `poe2bot.db` there.
 
-For class icons, put the PNGs in `C:\Users\ericm\poe2bot\assets\classes\` (the folder you start it
-from), or in an `assets\classes` folder next to `poe2bot.exe`. Then restart the bot.
+For class icons, put the PNGs in `C:\Users\ericm\poe2bot\poe2bot\assets\classes\` (shared with the
+Python bot), or in an `assets\classes` folder next to `poe2bot.exe`. Then restart the bot.
 
 Leave the window open. Closing it, or pressing Ctrl+C, stops the bot.
 

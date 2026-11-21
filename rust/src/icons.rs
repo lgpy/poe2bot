@@ -2,8 +2,9 @@
 //! emojis.
 //!
 //! Mechanic images come from the PoE2 wiki (poe2wiki.net) and are embedded from
-//! `assets/mechanics/`. Class icons are optional PNGs dropped into `assets/classes/<class>.png`
-//! (read at runtime, relative to the working directory). If the bot can't upload them (no
+//! `assets/mechanics/`. Class icons are optional PNGs named `<class>.png`, read at runtime from
+//! `<exe>/assets/classes`, `<cwd>/poe2bot/assets/classes` (the Python bot's folder) or
+//! `<cwd>/assets/classes`, in that order. If the bot can't upload them (no
 //! "Manage Expressions" permission), the plain emojis in `mechanics::ICONS` are used instead.
 
 use std::borrow::Cow;
@@ -23,16 +24,23 @@ use crate::state::{Error, lock_db};
 
 pub const PREFIX: &str = "poe2_";
 pub const FINGERPRINT_KEY: &str = "icons_fingerprint";
-/// Where class icons are looked for: next to the executable, else the working directory.
+/// Class icon folder next to the executable or in the working directory.
 pub const CLASS_ASSETS: &str = "assets/classes";
+/// Class icon folder shared with the Python bot (relative to the repo root).
+pub const SHARED_CLASS_ASSETS: &str = "poe2bot/assets/classes";
 
-/// Pick the class-icon folder: `<exe_dir>/assets/classes` if it exists, else
-/// `<cwd>/assets/classes` (which may not exist; then no class icons are used).
+/// Pick the class-icon folder: `<exe_dir>/assets/classes`, else `<cwd>/poe2bot/assets/classes`
+/// (shared with the Python bot), else `<cwd>/assets/classes` (which may not exist; then no class
+/// icons are used).
 pub fn pick_class_dir(exe_dir: Option<&Path>, cwd: &Path) -> PathBuf {
-    if let Some(dir) = exe_dir.map(|d| d.join(CLASS_ASSETS))
-        && dir.is_dir()
-    {
-        return dir;
+    let candidates = [
+        exe_dir.map(|d| d.join(CLASS_ASSETS)),
+        Some(cwd.join(SHARED_CLASS_ASSETS)),
+    ];
+    for dir in candidates.into_iter().flatten() {
+        if dir.is_dir() {
+            return dir;
+        }
     }
     cwd.join(CLASS_ASSETS)
 }
@@ -608,15 +616,27 @@ mod tests {
     }
 
     #[test]
-    fn class_dir_prefers_exe_dir_then_cwd() {
+    fn class_dir_prefers_exe_then_shared_then_cwd() {
         let exe = TmpDir::new("exe");
         let cwd = TmpDir::new("cwd");
-        // nothing next to the exe -> working directory
+        // nothing anywhere -> <cwd>/assets/classes (missing)
         assert_eq!(
             pick_class_dir(Some(&exe.0), &cwd.0),
             cwd.0.join(CLASS_ASSETS)
         );
         assert_eq!(pick_class_dir(None, &cwd.0), cwd.0.join(CLASS_ASSETS));
+        // the Python bot's folder under the working directory beats <cwd>/assets/classes
+        std::fs::create_dir_all(cwd.0.join(CLASS_ASSETS)).unwrap();
+        std::fs::create_dir_all(cwd.0.join(SHARED_CLASS_ASSETS)).unwrap();
+        assert_eq!(
+            pick_class_dir(Some(&exe.0), &cwd.0),
+            cwd.0.join(SHARED_CLASS_ASSETS)
+        );
+        // only <cwd>/assets/classes exists
+        std::fs::remove_dir_all(cwd.0.join("poe2bot")).unwrap();
+        assert_eq!(pick_class_dir(None, &cwd.0), cwd.0.join(CLASS_ASSETS));
+        // the exe folder wins over everything
+        std::fs::create_dir_all(cwd.0.join(SHARED_CLASS_ASSETS)).unwrap();
         std::fs::create_dir_all(exe.0.join(CLASS_ASSETS)).unwrap();
         assert_eq!(
             pick_class_dir(Some(&exe.0), &cwd.0),
