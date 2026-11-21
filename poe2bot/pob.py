@@ -38,6 +38,8 @@ class UniqueNeed:
 class ParsedBuild:
     default_name: str
     uniques: list[UniqueNeed]
+    class_name: str = ""
+    ascendancy: str = ""
 
 
 def normalize_slot(pob_slot: str) -> str:
@@ -165,4 +167,12 @@ def parse_pob(code: str) -> ParsedBuild:
     totals = gear_max + jewel_max
     needs = [UniqueNeed(n, base_of[n], slot_of[n], c) for n, c in totals.items() if c > 0]
     needs.sort(key=lambda u: (SLOT_ORDER.index(u.slot), u.name.lower()))
-    return ParsedBuild(default_name=_default_name(root), uniques=needs)
+    build = root.find("Build")
+    attrs = build.attrib if build is not None else {}
+    asc = attrs.get("ascendClassName", "").strip()
+    return ParsedBuild(
+        default_name=_default_name(root),
+        uniques=needs,
+        class_name=attrs.get("className", "").strip(),
+        ascendancy="" if asc in ("", "None") else asc,
+    )

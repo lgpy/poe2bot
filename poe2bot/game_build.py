@@ -10,6 +10,7 @@ import json
 import re
 from collections import Counter
 
+from poe2bot.classes import from_game_id
 from poe2bot.pob import SLOT_ORDER, ParsedBuild, PobError, UniqueNeed
 
 _NOT_BUILD = "That file doesn't look like a PoE2 .build or Path of Building file."
@@ -66,4 +67,5 @@ def parse_build_file(text: str) -> ParsedBuild:
     needs = [UniqueNeed(n, base_of.get(n, ""), slot_of[n], c) for n, c in totals.items()]
     needs.sort(key=lambda u: (SLOT_ORDER.index(u.slot), u.name.lower()))
     name = str(data.get("name") or "").strip() or "Unnamed build"
-    return ParsedBuild(default_name=name, uniques=needs)
+    class_name, ascendancy = from_game_id(str(data.get("ascendancy") or ""))
+    return ParsedBuild(default_name=name, uniques=needs, class_name=class_name, ascendancy=ascendancy)
