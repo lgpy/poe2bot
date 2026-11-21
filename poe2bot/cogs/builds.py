@@ -5,6 +5,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from poe2bot.game_build import looks_like_build_file, parse_build_file
 from poe2bot.pob import PobError, UniqueNeed, parse_pob
 from poe2bot.sources import fetch_code, parse_source
 
@@ -33,7 +34,11 @@ def is_admin(interaction: discord.Interaction) -> bool:
 def unique_line(u: UniqueNeed, found: dict[str, int]) -> str:
     qty = f" ×{u.count}" if u.count > 1 else ""
     done = " — already found ✅" if found.get(u.name.lower(), 0) >= u.count else ""
-    return f"• {u.name} ({u.base}){qty}{done}"
+    return f"• {u.name}{_base(u)}{qty}{done}"
+
+
+def _base(u: UniqueNeed) -> str:
+    return f" ({u.base})" if u.base else ""
 
 
 class Builds(commands.Cog):
@@ -65,6 +70,9 @@ class Builds(commands.Cog):
                     raise PobError("That file is too large to be a PoB code.")
                 code = (await file.read()).decode("utf-8", errors="replace")
                 source = f"(file: {file.filename})"
+                if looks_like_build_file(code):
+                    parsed = parse_build_file(code)
+                    code = None
             elif link_or_code and link_or_code.strip():
                 ref = parse_source(link_or_code)
                 code = await fetch_code(ref, self.bot.http_session)
@@ -73,7 +81,8 @@ class Builds(commands.Cog):
                 raise PobError(
                     "Give me a pobb.in / poe.ninja / pastebin link, a PoB code, or attach the code as a .txt file."
                 )
-            parsed = parse_pob(code)
+            if code is not None:
+                parsed = parse_pob(code)
         except PobError as e:
             await interaction.followup.send(str(e), ephemeral=True)
             return
@@ -148,7 +157,7 @@ class Builds(commands.Cog):
             for u in uniques:
                 qty = f" ×{u.count}" if u.count > 1 else ""
                 tick = " ✅" if found.get(u.name.lower(), 0) >= u.count else ""
-                lines.append(f"• {u.name} ({u.base}){qty}{tick}")
+                lines.append(f"• {u.name}{_base(u)}{qty}{tick}")
         await interaction.response.send_message(fit(lines), ephemeral=True)
 
 

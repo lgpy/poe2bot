@@ -51,6 +51,11 @@ def test_quantity_suffix():
     assert render_list(lines, name_of)[0].endswith("• **Ventor's Gamble** (Gold Ring) — Jess ×2")
 
 
+def test_unknown_base_omits_parens():
+    lines = aggregate([Need(1, "Trenchtimbre", "", "Weapon", 1)])
+    assert render_list(lines, name_of)[0].endswith("• **Trenchtimbre** — Jess")
+
+
 def test_empty():
     assert render_list([], name_of) == [
         "📜 **WANTED UNIQUES** — nothing wanted right now. Add a build with /build add."

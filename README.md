@@ -73,8 +73,10 @@ Discord limits a typed command option to 6000 characters, and big builds can be 
 that. For a big build, use a pobb.in link, or save the code to a `.txt` file and attach it
 with `/build add file:`.
 
-Maxroll guides: open the build in Maxroll's planner, export it to Path of Building, then
-paste that code.
+Maxroll guides: download the build from Maxroll's planner. You get a PoE2 `.build` file.
+Attach it with `/build add file:`. The bot reads the uniques from every stage. Sometimes the
+file doesn't include a unique's base type. Those uniques still appear on the list, but they
+can't go into the loot filter.
 
 ## Loot filter
 

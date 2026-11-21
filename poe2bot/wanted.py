@@ -57,7 +57,8 @@ def render_list(lines: list[WantedLine], name_of: Callable[[int], str], limit: i
             current_slot = l.slot
             out += ["", f"__{SLOT_PLURAL.get(l.slot, l.slot)}__"]
         who = ", ".join(name_of(o) + (f" ×{r}" if r > 1 else "") for o, r in l.wanters)
-        out.append(f"• **{l.name}** ({l.base}) — {who}")
+        base = f" ({l.base})" if l.base else ""
+        out.append(f"• **{l.name}**{base} — {who}")
 
     chunks: list[str] = []
     buf: list[str] = []

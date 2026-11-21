@@ -182,6 +182,17 @@ def test_add_from_attachment(tmp_path):
     assert "Headhunter" in inter.followup.calls[-1]
 
 
+def test_add_from_game_build_file(tmp_path):
+    import json as _json
+    data = {"name": "Spirit Walker", "inventory_slots": [
+        {"inventory_id": "Ring1", "slot_x": 0, "slot_y": 0, "level_interval": [1, 100],
+         "additional_text": "Ring", "unique_name": "Kalandra's Touch"}]}
+    db = Database(str(tmp_path / "e.db"))
+    inter = run_add(CogBot(db), file=FakeAttachment(("﻿" + _json.dumps(data)).encode("utf-8")))
+    assert [n.name for n in db.remaining_needs()] == ["Kalandra's Touch"]
+    assert "Spirit Walker" in inter.followup.calls[-1]
+
+
 def test_add_needs_link_or_file(tmp_path):
     bot = CogBot(Database(str(tmp_path / "c.db")))
     inter = run_add(bot)
