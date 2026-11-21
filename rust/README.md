@@ -1,15 +1,10 @@
-# PoE2 Wanted-Uniques Bot (Rust version)
+# PoE2 Wanted-Uniques Bot: building and deploying
 
-This is the Rust version of the PoE2 Wanted-Uniques Discord bot. It does the same job as the
-Python bot and has the same commands. Players paste their Path of Building builds, and the bot
-keeps one shared list of the uniques everyone still needs.
+This folder holds the bot's Rust code. Players paste their Path of Building builds, and the
+bot keeps one shared list of the uniques everyone still needs.
 
 For the full list of commands and what they do, see the main README:
-[`../README.md`](../README.md). Nothing about the commands has changed.
-
-It uses the same `.env` file and the same `poe2bot.db` database as the Python bot, so your
-existing data (builds, found items, wishlists, settings) carries over. You can switch from the
-Python bot to this one without starting over. Only run one of the two bots at a time.
+[`../README.md`](../README.md).
 
 ## Build
 
@@ -32,33 +27,30 @@ The first build takes a few minutes. The result is a single program:
 
 Run the program from a folder that contains:
 
-- `.env` with `DISCORD_TOKEN` and `GUILD_ID` (copy `.env.example` and fill it in, same as the
-  Python bot). Optionally `DB_PATH` if the database lives somewhere else.
+- `.env` with `DISCORD_TOKEN` and `GUILD_ID` (copy `.env.example` and fill it in). Optionally
+  `DB_PATH` if the database lives somewhere else.
 - `poe2bot.db`, the database. If it's missing, the bot creates a new empty one. If you set
   `DB_PATH` in `.env`, the database is read from there instead. The database is looked for in the
   folder that holds the `.env` the bot found (not the folder you started it from), and the full
   path is printed in the log at startup.
 - Optional class icons: PNG files named `<class>.png`, for example `monk.png` and `witch.png`.
-  The bot looks in `assets/classes` **next to the program first**, then in
-  `poe2bot/assets/classes` (the Python bot's folder) and `assets/classes` inside **the folder you
-  started the program from**. Without them, classes just show no icon.
+  The bot looks in `assets/classes` **next to the program first**, then in `assets/classes`
+  inside **the folder you started the program from**. Without them, classes just show no icon.
 
 The mechanic icons (Breach, Delirium and so on) are built into the program. You don't need to
 copy anything for them.
 
 ## Windows example
 
-If you already run the Python bot from `C:\Users\ericm\poe2bot`, you can reuse everything in that
-folder. In PowerShell, from `C:\Users\ericm\poe2bot`:
+In PowerShell, from `C:\Users\ericm\poe2bot`:
 
 ```powershell
 rust\target\release\poe2bot.exe
 ```
 
-Because you started it from that folder, it picks up the existing `.env` and `poe2bot.db` there.
+Because you started it from that folder, it picks up the `.env` and `poe2bot.db` there.
 
-For class icons, put the PNGs in `C:\Users\ericm\poe2bot\poe2bot\assets\classes\` (shared with the
-Python bot), or in an `assets\classes` folder next to `poe2bot.exe`. Then restart the bot.
+For class icons, put the PNGs in `C:\Users\ericm\poe2bot\assets\classes\`, then restart the bot.
 
 Leave the window open. Closing it, or pressing Ctrl+C, stops the bot.
 

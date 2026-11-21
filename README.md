@@ -31,28 +31,27 @@ right-click your server icon and choose **Copy Server ID**.
 
 Copy `.env.example` to `.env`, then fill in `DISCORD_TOKEN` and `GUILD_ID`.
 
-### 4. Install
+### 4. Build
 
-You need Python 3.12. In PowerShell, from this folder:
-
-```powershell
-python -m venv .venv
-```
+The bot is written in Rust. You need Rust (from <https://rustup.rs>), and on Windows also the
+Microsoft C++ Build Tools. In PowerShell, from the `rust` folder:
 
 ```powershell
-.venv\Scripts\pip install -r requirements.txt
+cargo build --release
 ```
 
-If installing fails with odd "module not found" errors, the folder path is probably too long
-for Windows. Move the project somewhere short, like `C:\poe2bot`, and try again.
+The first build takes a few minutes. Rebuild after changing any code or icons.
 
 ## Running it
 
+From this folder (`C:\Users\ericm\poe2bot`):
+
 ```powershell
-.venv\Scripts\python bot.py
+.\rust\target\release\poe2bot.exe
 ```
 
-Leave that window open. Closing it, or pressing Ctrl+C, stops the bot.
+Leave that window open. Closing it, or pressing Ctrl+C, stops the bot. The log at startup shows
+which database file it uses. To run it on a Linux VPS, see [rust/README.md](rust/README.md).
 
 The first time, an admin runs `/setup channel` and picks the channel where the list should
 live. A dedicated channel like `#wanted-uniques` works best.
@@ -93,23 +92,25 @@ Picking is optional, and anything you don't pick counts as nice to have.
 ### Mechanic icons
 `/farming` and `/farms` show the game's icon for each mechanic: mostly the atlas map icons,
 taken from [poe2db](https://poe2db.tw), with the Runes of Aldur league icon from the
-[PoE2 wiki](https://www.poe2wiki.net). They're stored in `poe2bot/assets/mechanics/`.
+[PoE2 wiki](https://www.poe2wiki.net). They're stored in `rust/assets/mechanics/` and built into
+the program.
 - **Upload:** the bot uploads them to your server as custom emojis named `poe2_…`. That uses 10
   emoji slots and needs the bot's role to have the **Manage Expressions** permission.
 - **When it happens:** the bot uploads any missing icons each time it starts. After granting the
   permission, an admin can run `/setup icons` to upload them right away.
-- **Swapping an image:** replace its file and restart the bot. It notices the change, replaces its
-  emojis, and deletes emojis for mechanics that were removed from the list.
+- **Swapping an image:** replace its file, rebuild, and restart the bot. It notices the change,
+  replaces its emojis, and deletes emojis for mechanics that were removed from the list.
 - **Fallback:** until the icons are uploaded, plain emojis are shown instead.
 
 ### Class icons
-Put a PNG for each class in `poe2bot/assets/classes/`, named after the class (`monk.png`,
-`witch.png` and so on). Then restart the bot. It uploads them as emojis and shows them next to
+Put a PNG for each class in `assets/classes/`, named after the class (`monk.png`,
+`witch.png` and so on). Then restart the bot. No rebuild is needed. It uploads them as emojis and shows them next to
 each class in `/builds`.
 
 ### Changing the mechanics list
-The mechanics offered by `/farming` are in `poe2bot/mechanics.py`. Edit that list when the
-league changes, then restart the bot.
+The mechanics offered by `/farming` are in `rust/src/mechanics.rs` (names and fallback emojis).
+Their icon images are listed in `rust/src/icons.rs`. Edit those when the league changes, then
+rebuild and restart the bot.
 
 ### Old builds drop off
 If you haven't touched a build for 21 days, the bot DMs you a **Keep my builds** button.
@@ -134,6 +135,8 @@ uniques on the same base will light up too. Re-download it when the list changes
 
 ## Running the tests
 
+From the `rust` folder:
+
 ```powershell
-.venv\Scripts\python -m pytest
+cargo test
 ```
