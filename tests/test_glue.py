@@ -248,25 +248,37 @@ def test_want_then_unwant(tmp_path):
     assert "isn't on your wishlist" in inter.response.sent[-1]
 
 
-class EmbedResponse(FakeResponse):
+class EmbedFollowup:
     def __init__(self):
-        super().__init__()
-        self.embeds = []
+        self.embeds, self.files = [], []
 
-    async def send_message(self, content=None, embed=None, **kw):
-        self.done = True
-        self.sent.append(content)
+    async def send(self, content=None, embed=None, file=None, **kw):
         self.embeds.append(embed)
+        self.files.append(file)
 
 
-def test_unique_embed_fields(tmp_path):
-    bot = wish_bot(tmp_path)
+def unique_call(bot, name):
     inter = FakeInteraction()
-    inter.response = EmbedResponse()
-    asyncio.run(Wishlist.unique.callback(Wishlist(bot), inter, name="Headhunter"))
-    e = inter.response.embeds[-1]
+    inter.followup = EmbedFollowup()
+    asyncio.run(Wishlist.unique.callback(Wishlist(bot), inter, name=name))
+    return inter
+
+
+def test_unique_embed_fields(tmp_path, monkeypatch):
+    from poe2bot.cogs import wishlist as wl
+
+    async def fake_image(session, url):
+        assert url == "https://img/hh.png"
+        return b"\x89PNG fake"
+
+    monkeypatch.setattr(wl, "fetch_image", fake_image)
+    bot = wish_bot(tmp_path)
+    inter = unique_call(bot, "Headhunter")
+    e = inter.followup.embeds[-1]
     assert e.title == "Headhunter" and e.url == HH_ENTRY.wiki_url
-    assert e.thumbnail.url == "https://img/hh.png"
+    # picture is attached by the bot (Discord can't hotlink the wiki)
+    assert e.thumbnail.url == "attachment://unique.png"
+    assert inter.followup.files[-1].filename == "unique.png"
     fields = {f.name: f.value for f in e.fields}
     assert fields["Base"] == "Heavy Belt" and fields["Class"] == "Belt"
     assert fields["Wanted by"] == "Nobody's looking for this right now."
@@ -274,11 +286,21 @@ def test_unique_embed_fields(tmp_path):
 
     bot.db.upsert_build(5, "a", "s", [UniqueNeed("Headhunter", "Heavy Belt", "Belt", 2)])
     bot.db.upsert_build(6, "a", "s", [UniqueNeed("Headhunter", "Heavy Belt", "Belt", 1)])
-    inter = FakeInteraction()
-    inter.response = EmbedResponse()
-    asyncio.run(Wishlist.unique.callback(Wishlist(bot), inter, name="headhunter"))
-    fields = {f.name: f.value for f in inter.response.embeds[-1].fields}
+    inter = unique_call(bot, "headhunter")
+    fields = {f.name: f.value for f in inter.followup.embeds[-1].fields}
     assert fields["Wanted by"] == "5 ×2, 6"
+
+
+def test_unique_without_picture_still_sends_card(tmp_path, monkeypatch):
+    from poe2bot.cogs import wishlist as wl
+
+    async def no_image(session, url):
+        return None
+
+    monkeypatch.setattr(wl, "fetch_image", no_image)
+    inter = unique_call(wish_bot(tmp_path), "Headhunter")
+    assert inter.followup.embeds[-1].title == "Headhunter"
+    assert inter.followup.files[-1] is None
 
 
 def test_want_reply_is_honest_when_already_found(tmp_path):

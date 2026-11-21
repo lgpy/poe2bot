@@ -1,8 +1,11 @@
 """/want, /unwant and /unique — add uniques by name and look them up."""
 from __future__ import annotations
 
+import asyncio
+import io
 import logging
 
+import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -13,6 +16,29 @@ log = logging.getLogger(__name__)
 NOT_LOADED = "The unique list hasn't loaded yet — an admin can run /setup refresh-uniques."
 CATALOG_MAX_AGE_DAYS = 7
 MIN_CATALOG_SIZE = 200  # PoE2 has ~480 uniques; far fewer means the wiki answered with partial data
+
+
+_IMAGE_CACHE: dict[str, bytes] = {}
+_MAX_IMAGE_BYTES = 2_000_000
+
+
+async def fetch_image(session, url: str) -> bytes | None:
+    """Download a unique's picture (cached in memory). Returns None on any failure."""
+    if url in _IMAGE_CACHE:
+        return _IMAGE_CACHE[url]
+    if session is None:
+        return None
+    try:
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            if resp.status != 200 or not resp.headers.get("Content-Type", "").startswith("image/"):
+                return None
+            data = await resp.content.read(_MAX_IMAGE_BYTES + 1)
+    except (aiohttp.ClientError, asyncio.TimeoutError):
+        return None
+    if not data or len(data) > _MAX_IMAGE_BYTES:
+        return None
+    _IMAGE_CACHE[url] = data
+    return data
 
 
 def unknown(name: str) -> str:
@@ -100,17 +126,25 @@ class Wishlist(commands.Cog):
         if entry is None:
             await interaction.response.send_message(unknown(name), ephemeral=True)
             return
+        await interaction.response.defer(ephemeral=True, thinking=True)
         name_of = self.bot.list_service.name_of
         wanters = self.bot.db.wanters(entry.name)
         wanted = ", ".join(name_of(o) + (f" ×{r}" if r > 1 else "") for o, r in wanters)
         embed = discord.Embed(title=entry.name, url=entry.wiki_url, colour=discord.Colour.from_rgb(175, 96, 37))
-        if entry.image_url:
-            embed.set_thumbnail(url=entry.image_url)
         embed.add_field(name="Base", value=entry.base or "—", inline=True)
         embed.add_field(name="Class", value=entry.item_class or "—", inline=True)
         embed.add_field(name="Wanted by", value=wanted or "Nobody's looking for this right now.", inline=False)
         embed.set_footer(text="Data & images: poe2wiki.net")
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        # Discord's image proxy can't fetch from the wiki (bot protection), so the bot attaches the picture itself.
+        file = None
+        data = await fetch_image(self.bot.http_session, entry.image_url) if entry.image_url else None
+        if data:
+            file = discord.File(io.BytesIO(data), filename="unique.png")
+            embed.set_thumbnail(url="attachment://unique.png")
+        if file is not None:
+            await interaction.followup.send(embed=embed, file=file, ephemeral=True)
+        else:
+            await interaction.followup.send(embed=embed, ephemeral=True)
 
     @unique.autocomplete("name")
     async def unique_autocomplete(self, interaction: discord.Interaction, current: str):
