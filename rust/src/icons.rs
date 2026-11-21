@@ -8,8 +8,8 @@
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use base64::Engine;
 use serenity::all::{EmojiId, GuildId, Http};
@@ -23,8 +23,39 @@ use crate::state::{Error, lock_db};
 
 pub const PREFIX: &str = "poe2_";
 pub const FINGERPRINT_KEY: &str = "icons_fingerprint";
-/// Where class icons are looked for, relative to the working directory.
+/// Where class icons are looked for: next to the executable, else the working directory.
 pub const CLASS_ASSETS: &str = "assets/classes";
+
+/// Pick the class-icon folder: `<exe_dir>/assets/classes` if it exists, else
+/// `<cwd>/assets/classes` (which may not exist; then no class icons are used).
+pub fn pick_class_dir(exe_dir: Option<&Path>, cwd: &Path) -> PathBuf {
+    if let Some(dir) = exe_dir.map(|d| d.join(CLASS_ASSETS))
+        && dir.is_dir()
+    {
+        return dir;
+    }
+    cwd.join(CLASS_ASSETS)
+}
+
+/// The class-icon folder for this process, resolved (and logged) once.
+pub fn class_assets_dir() -> &'static Path {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let exe = std::env::current_exe().ok();
+        let exe_dir = exe.as_deref().and_then(Path::parent);
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+        let dir = pick_class_dir(exe_dir, &cwd);
+        if dir.is_dir() {
+            tracing::info!("Class icons folder: {}", dir.display());
+        } else {
+            tracing::info!(
+                "Class icons folder {} is missing; classes show no icon",
+                dir.display()
+            );
+        }
+        dir
+    })
+}
 
 const REPLACE_PROBLEM: &str =
     "The bot needs the **Manage Expressions** permission to replace the icons.";
@@ -574,6 +605,23 @@ mod tests {
         let want = format!("{} **Monk** \u{2014} 1 player", classes::class_icon("Monk"));
         assert!(out[0].contains(&want), "{}", out[0]);
         reset();
+    }
+
+    #[test]
+    fn class_dir_prefers_exe_dir_then_cwd() {
+        let exe = TmpDir::new("exe");
+        let cwd = TmpDir::new("cwd");
+        // nothing next to the exe -> working directory
+        assert_eq!(
+            pick_class_dir(Some(&exe.0), &cwd.0),
+            cwd.0.join(CLASS_ASSETS)
+        );
+        assert_eq!(pick_class_dir(None, &cwd.0), cwd.0.join(CLASS_ASSETS));
+        std::fs::create_dir_all(exe.0.join(CLASS_ASSETS)).unwrap();
+        assert_eq!(
+            pick_class_dir(Some(&exe.0), &cwd.0),
+            exe.0.join(CLASS_ASSETS)
+        );
     }
 
     #[test]

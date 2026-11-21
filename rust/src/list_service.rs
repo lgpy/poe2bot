@@ -192,11 +192,40 @@ impl ListService {
         Ok(())
     }
 
+    /// Move the list to another channel: delete the old messages, store the new channel, then
+    /// post the list there. Everything happens under one hold of the refresh lock, so a refresh
+    /// queued by the delete events only runs after the new channel is saved.
+    pub async fn move_to(
+        &self,
+        db: &Mutex<Database>,
+        discord: &impl ListChannel,
+        new_channel_id: u64,
+    ) {
+        let _guard = self.lock.lock().await;
+        if let Err(e) = Self::clear_inner(db, discord).await {
+            tracing::error!("Couldn't clear the old list messages: {e:?}");
+        }
+        let saved = {
+            let d = lock_db(db);
+            d.set_setting(CHANNEL_KEY, &new_channel_id.to_string())
+                .and_then(|()| d.set_setting(MESSAGES_KEY, "[]"))
+        };
+        if let Err(e) = saved {
+            tracing::error!("Couldn't save the new list channel: {e}");
+            return;
+        }
+        Self::report(Self::refresh_inner(db, discord).await);
+    }
+
     /// Redraw the list: edit messages in place, post more if it grew, delete extras if it
     /// shrank. If one of our messages was deleted, remove the rest and repost in order.
     pub async fn refresh(&self, db: &Mutex<Database>, discord: &impl ListChannel) {
         let _guard = self.lock.lock().await;
-        match Self::refresh_inner(db, discord).await {
+        Self::report(Self::refresh_inner(db, discord).await);
+    }
+
+    fn report(result: Result<(), RefreshError>) {
+        match result {
             Ok(()) => {}
             Err(RefreshError::Discord(DiscordError::Forbidden(_))) => tracing::warn!(
                 "Missing permission to post/edit the list (needs Send Messages + Read Message History)."
@@ -397,6 +426,8 @@ mod tests {
         next: RefCell<u64>,
         edits: RefCell<u32>,
         exists: bool,
+        /// "send <channel>" / "delete <channel>/<message>" in call order.
+        log: RefCell<Vec<String>>,
     }
 
     impl FakeChannel {
@@ -406,6 +437,7 @@ mod tests {
                 next: RefCell::new(1000),
                 edits: RefCell::new(0),
                 exists: true,
+                log: RefCell::new(Vec::new()),
             }
         }
         fn put(&self, mid: u64, content: &str) {
@@ -431,7 +463,8 @@ mod tests {
                 .cloned()
                 .ok_or_else(|| not_found("Message"))
         }
-        async fn send(&self, _cid: u64, content: &str) -> Result<u64, DiscordError> {
+        async fn send(&self, cid: u64, content: &str) -> Result<u64, DiscordError> {
+            self.log.borrow_mut().push(format!("send {cid}"));
             let mut n = self.next.borrow_mut();
             *n += 1;
             self.put(*n, content);
@@ -442,7 +475,8 @@ mod tests {
             self.put(mid, content);
             Ok(())
         }
-        async fn delete(&self, _cid: u64, mid: u64) -> Result<(), DiscordError> {
+        async fn delete(&self, cid: u64, mid: u64) -> Result<(), DiscordError> {
+            self.log.borrow_mut().push(format!("delete {cid}/{mid}"));
             self.messages.borrow_mut().remove(&mid);
             Ok(())
         }
@@ -581,6 +615,44 @@ mod tests {
             "[]"
         );
         assert!(!ListService::owns_any(&db, &[8]));
+    }
+
+    #[test]
+    fn move_to_clears_old_channel_then_posts_in_new_one() {
+        let db = db();
+        let ch = FakeChannel::new();
+        ch.put(7, "x");
+        ch.put(8, "y");
+        {
+            let d = lock_db(&db);
+            d.set_setting(CHANNEL_KEY, "42").unwrap();
+            d.set_setting(MESSAGES_KEY, "[7, 8]").unwrap();
+        }
+        let svc = ListService::new();
+        run(svc.move_to(&db, &ch, 99));
+        assert_eq!(
+            *ch.log.borrow(),
+            vec!["delete 42/7", "delete 42/8", "send 99"]
+        );
+        assert_eq!(
+            lock_db(&db).get_setting(CHANNEL_KEY).unwrap().unwrap(),
+            "99"
+        );
+        assert_eq!(stored_ids(&db), vec![1001]);
+        assert_eq!(ch.ids(), vec![1001]);
+        // A refresh queued by the delete events now redraws in the new channel, in place.
+        run(svc.refresh(&db, &ch));
+        assert_eq!(ch.log.borrow().len(), 3);
+        assert_eq!(stored_ids(&db), vec![1001]);
+    }
+
+    #[test]
+    fn move_to_with_no_previous_channel_just_posts() {
+        let db = db();
+        let ch = FakeChannel::new();
+        run(ListService::new().move_to(&db, &ch, 5));
+        assert_eq!(*ch.log.borrow(), vec!["send 5"]);
+        assert_eq!(stored_ids(&db), vec![1001]);
     }
 
     #[test]

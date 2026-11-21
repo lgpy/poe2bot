@@ -1,7 +1,6 @@
 //! Shared bot state (`Data`) and the catalog refresh that goes with it.
 
 use std::future::Future;
-use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
 
@@ -9,7 +8,7 @@ use serenity::all::{GuildId, Http};
 
 use crate::catalog::{CatalogEntry, CatalogError, fetch_catalog};
 use crate::db::Database;
-use crate::icons::{CLASS_ASSETS, SerenityGuild, sync_icons};
+use crate::icons::{SerenityGuild, class_assets_dir, sync_icons};
 use crate::list_service::{ListService, SerenityList};
 use crate::sources::ReqwestHttp;
 
@@ -66,10 +65,11 @@ impl Data {
         self.list.refresh(&self.db, &self.list_channel(ctx)).await;
     }
 
-    /// Delete the current list messages (when moving the list to a new channel).
-    pub async fn clear_list(&self, ctx: &serenity::all::Context) {
+    /// Move the list to a new channel (/setup channel): clear the old messages, save the
+    /// channel and post the list there, atomically with respect to other refreshes.
+    pub async fn move_list(&self, ctx: &serenity::all::Context, new_channel_id: u64) {
         self.list
-            .clear_messages(&self.db, &self.list_channel(ctx))
+            .move_to(&self.db, &self.list_channel(ctx), new_channel_id)
             .await;
     }
 
@@ -107,7 +107,7 @@ impl Data {
             http,
             guild_id: GuildId::new(self.guild_id),
         };
-        sync_icons(&guild, &self.db, Path::new(CLASS_ASSETS)).await
+        sync_icons(&guild, &self.db, class_assets_dir()).await
     }
 }
 

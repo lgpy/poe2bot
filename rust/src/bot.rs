@@ -94,7 +94,12 @@ async fn on_error(err: FrameworkError<'_, BotData, Error>) {
         return;
     }
     match err {
-        FrameworkError::Setup { error, .. } => tracing::error!("Startup failed: {error}"),
+        FrameworkError::Setup { error, .. } => {
+            // Without user data every event would wait forever; exit like Python does when
+            // setup_hook raises (e.g. command registration failed).
+            tracing::error!("Startup failed: {error}");
+            std::process::exit(1);
+        }
         FrameworkError::EventHandler { error, event, .. } => {
             tracing::error!("Error handling {}: {error}", event.snake_case_name())
         }
