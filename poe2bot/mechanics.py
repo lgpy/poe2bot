@@ -31,5 +31,15 @@ ICONS: dict[str, str] = {
 }
 
 
+# Game icons uploaded to the server as custom emojis ("<:name:id>"); filled in by icons.ensure_icons.
+_CUSTOM: dict[str, str] = {}
+
+
+def set_custom_icons(mapping: dict[str, str]) -> None:
+    _CUSTOM.clear()
+    _CUSTOM.update(mapping)
+
+
 def icon(mechanic: str) -> str:
-    return ICONS.get(mechanic, "")
+    """The game icon if it's on the server, else the plain emoji."""
+    return _CUSTOM.get(mechanic) or ICONS.get(mechanic, "")

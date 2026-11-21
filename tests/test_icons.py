@@ -1,0 +1,73 @@
+import asyncio
+
+import discord
+
+from poe2bot import mechanics
+from poe2bot.icons import ICON_FILES, emoji_name, ensure_icons
+from poe2bot.mechanics import MECHANICS
+
+
+class _Resp:
+    status = 403
+    reason = "Forbidden"
+
+
+class FakeEmoji:
+    def __init__(self, name, eid):
+        self.name, self.id = name, eid
+
+    def __str__(self):
+        return f"<:{self.name}:{self.id}>"
+
+
+class FakeGuild:
+    def __init__(self, existing=(), forbidden=False):
+        self.emojis = [FakeEmoji(n, 100 + i) for i, n in enumerate(existing)]
+        self.forbidden = forbidden
+        self.created = []
+
+    async def create_custom_emoji(self, *, name, image, reason=None):
+        if self.forbidden:
+            raise discord.Forbidden(_Resp(), "Missing Permissions")
+        assert image[:4] == b"\x89PNG"
+        e = FakeEmoji(name, 900 + len(self.created))
+        self.created.append(name)
+        self.emojis.append(e)
+        return e
+
+
+def teardown_function():
+    mechanics.set_custom_icons({})
+
+
+def test_every_mechanic_has_an_icon_file():
+    assert set(ICON_FILES) == set(MECHANICS)
+    for f in ICON_FILES.values():
+        assert f.exists() and f.read_bytes()[:4] == b"\x89PNG" and f.stat().st_size < 256 * 1024
+
+
+def test_emoji_names_are_valid():
+    for m in MECHANICS:
+        n = emoji_name(m)
+        assert 2 <= len(n) <= 32 and n.replace("_", "").isalnum()
+    assert emoji_name("Vaal temple / Incursion") == "poe2_vaal_temple_incursion"
+
+
+def test_uploads_missing_and_reuses_existing():
+    guild = FakeGuild(existing=[emoji_name("Breach")])
+    added, problems = asyncio.run(ensure_icons(guild))
+    assert problems == []
+    assert added == len(MECHANICS) - 1
+    assert emoji_name("Breach") not in guild.created
+    assert mechanics.icon("Breach") == f"<:{emoji_name('Breach')}:100>"
+    assert mechanics.icon("Ritual").startswith(f"<:{emoji_name('Ritual')}:")
+    # second run uploads nothing
+    added, _ = asyncio.run(ensure_icons(guild))
+    assert added == 0
+
+
+def test_no_permission_falls_back_to_plain_emoji():
+    guild = FakeGuild(forbidden=True)
+    added, problems = asyncio.run(ensure_icons(guild))
+    assert added == 0 and problems and "Manage Expressions" in problems[0]
+    assert mechanics.icon("Breach") == mechanics.ICONS["Breach"]

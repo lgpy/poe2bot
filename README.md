@@ -75,6 +75,7 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/unique <name>` | Looks up a unique: picture, base type, item class, who wants it, and a wiki link. |
 | `/filter` | Downloads the loot-filter snippet. |
 | `/setup channel <channel>` | Admins only. Sets where the list lives. |
+| `/setup icons` | Admins only. Uploads the game icons for farming mechanics as server emojis. Needs the Manage Expressions permission. |
 | `/setup refresh-uniques` | Admins only. Reloads the unique list from the PoE2 wiki, for example after a patch. The bot also refreshes it every week by itself. |
 
 The bot gets unique names, base types and pictures from the
@@ -88,6 +89,15 @@ Picking is optional, and anything you don't pick counts as nice to have.
 - Nice-to-have items are packed together, one line per slot.
 - `/filter` gives build-enabling bases a loud style (beam and sound) and nice-to-have bases a
   quieter one.
+
+### Mechanic icons
+`/farming` and `/farms` show the game's icon for each mechanic. The images come from the
+[PoE2 wiki](https://www.poe2wiki.net) and are stored in `poe2bot/assets/mechanics/`.
+- **Upload:** the bot uploads them to your server as custom emojis named `poe2_…`. That uses 11
+  emoji slots and needs the bot's role to have the **Manage Expressions** permission.
+- **When it happens:** the bot uploads any missing icons each time it starts. After granting the
+  permission, an admin can run `/setup icons` to upload them right away.
+- **Fallback:** until the icons are uploaded, plain emojis are shown instead.
 
 ### Changing the mechanics list
 The mechanics offered by `/farming` are in `poe2bot/mechanics.py`. Edit that list when the

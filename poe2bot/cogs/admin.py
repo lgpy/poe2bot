@@ -10,6 +10,7 @@ from discord.ext import commands
 from poe2bot.catalog import CatalogError
 from poe2bot.cogs.builds import is_admin
 from poe2bot.cogs.wishlist import refresh_catalog
+from poe2bot.icons import ensure_icons
 from poe2bot.lootfilter import build_filter
 from poe2bot.list_service import CHANNEL_KEY
 from poe2bot.wanted import aggregate
@@ -49,6 +50,16 @@ class Admin(commands.Cog):
             await interaction.followup.send("Couldn't reach the PoE2 wiki — kept the existing list.", ephemeral=True)
             return
         await interaction.followup.send(f"Loaded {count} uniques.", ephemeral=True)
+
+    @setup_group.command(name="icons", description="Upload the game icons for farming mechanics as server emojis")
+    async def icons(self, interaction: discord.Interaction) -> None:
+        if not is_admin(interaction):
+            await interaction.response.send_message("Only admins (Manage Server) can do that.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        added, problems = await ensure_icons(interaction.guild)
+        msg = f"Done — uploaded {added} new icon(s)." if not problems else "\n".join(problems)
+        await interaction.followup.send(msg, ephemeral=True)
 
     @app_commands.command(name="filter", description="Download a loot-filter snippet for the wanted uniques")
     async def filter_(self, interaction: discord.Interaction) -> None:

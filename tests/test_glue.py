@@ -497,6 +497,10 @@ class ViewResponse(FakeResponse):
         self.ephemeral.append(ephemeral)
 
 
+async def _make_picker(bot):
+    return FarmPicker(bot, 7, [])
+
+
 def test_farming_picker_preselects_and_saves(tmp_path):
     db = Database(str(tmp_path / "f.db"))
     db.set_farms(7, ["Ritual"])
@@ -508,6 +512,15 @@ def test_farming_picker_preselects_and_saves(tmp_path):
     assert isinstance(view, FarmPicker)
     assert {o.value for o in view.select.options if o.default} == {"Ritual"}
     assert view.select.min_values == 0
+    # dropdown shows the game icon once it's on the server
+    from poe2bot import mechanics
+    mechanics.set_custom_icons({"Breach": "<:poe2_breach:1234567890123456789>"})
+    try:
+        v2 = asyncio.run(_make_picker(bot))
+        breach = next(o for o in v2.select.options if o.value == "Breach")
+        assert breach.emoji.id == 1234567890123456789 and breach.emoji.name == "poe2_breach"
+    finally:
+        mechanics.set_custom_icons({})
 
     owner = FakeInteraction()
     asyncio.run(view.apply(owner, ["Breach", "Delirium"]))

@@ -20,7 +20,8 @@ class FarmPicker(discord.ui.View):
             placeholder="What are you farming right now?",
             min_values=0,
             max_values=len(options),
-            options=[discord.SelectOption(label=m, value=m, default=m in current, emoji=icon(m) or None)
+            options=[discord.SelectOption(label=m, value=m, default=m in current,
+                                          emoji=discord.PartialEmoji.from_str(icon(m)) if icon(m) else None)
                      for m in options],
         )
         self.select.callback = self._on_select
