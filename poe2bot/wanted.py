@@ -21,6 +21,10 @@ class WantedLine:
     base: str
     slot: str
     wanters: list[tuple[int, int]]  # (owner_id, remaining)
+    core: bool = False  # build-enabling for at least one player
+
+
+NICE_WRAP = 500  # wrap long nice-to-have slot lines at commas around this length
 
 
 def _slot_index(slot: str) -> int:
@@ -30,11 +34,27 @@ def _slot_index(slot: str) -> int:
 def aggregate(needs: list[Need]) -> list[WantedLine]:
     grouped: dict[str, dict] = {}
     for n in needs:
-        g = grouped.setdefault(n.name.lower(), {"name": n.name, "base": n.base, "slot": n.slot, "wanters": []})
+        g = grouped.setdefault(
+            n.name.lower(), {"name": n.name, "base": n.base, "slot": n.slot, "wanters": [], "core": False}
+        )
         g["wanters"].append((n.owner_id, n.remaining))
-    lines = [WantedLine(g["name"], g["base"], g["slot"], sorted(g["wanters"])) for g in grouped.values()]
+        g["core"] = g["core"] or n.core
+    lines = [WantedLine(g["name"], g["base"], g["slot"], sorted(g["wanters"]), g["core"]) for g in grouped.values()]
     lines.sort(key=lambda l: (_slot_index(l.slot), l.name.lower()))
     return lines
+
+
+def _wrap(prefix: str, items: list[str]) -> list[str]:
+    out, cur = [], prefix
+    for i, item in enumerate(items):
+        piece = item if cur.endswith(": ") else ", " + item
+        if _units(cur + piece) > NICE_WRAP and not cur.endswith(": "):
+            out.append(cur)
+            cur = prefix.replace("__: ", "__ (cont.): ") + item
+        else:
+            cur += piece
+    out.append(cur)
+    return out
 
 
 def _units(s: str) -> int:
@@ -50,15 +70,27 @@ def render_list(lines: list[WantedLine], name_of: Callable[[int], str], limit: i
     if not lines:
         return [EMPTY_TEXT]
     players = {owner for l in lines for owner, _ in l.wanters}
-    out = [f"📜 **WANTED UNIQUES** — {_plural(len(lines), 'item')}, {_plural(len(players), 'player')}"]
-    current_slot = None
-    for l in lines:
-        if l.slot != current_slot:
-            current_slot = l.slot
-            out += ["", f"__{SLOT_PLURAL.get(l.slot, l.slot)}__"]
-        who = ", ".join(name_of(o) + (f" ×{r}" if r > 1 else "") for o, r in l.wanters)
-        base = f" ({l.base})" if l.base else ""
-        out.append(f"• **{l.name}**{base} — {who}")
+    core = sorted((l for l in lines if l.core),
+                  key=lambda l: (-len(l.wanters), _slot_index(l.slot), l.name.lower()))
+    nice = [l for l in lines if not l.core]
+    out = [f"📜 **WANTED UNIQUES** — {len(core)} build-enabling · {len(nice)} nice-to-have · "
+           f"{_plural(len(players), 'player')}"]
+    if core:
+        out += ["", "🔥 **BUILD-ENABLING — pick these up!**"]
+        for l in core:
+            who = ", ".join(name_of(o) + (f" ×{r}" if r > 1 else "") for o, r in l.wanters)
+            base = f" ({l.base})" if l.base else ""
+            demand = f" **[{len(l.wanters)}]**" if len(l.wanters) > 1 else ""
+            out.append(f"• **{l.name}**{base} — {who}{demand}")
+    if nice:
+        out += ["", "✨ **Nice to have**"]
+        by_slot: dict[str, list[WantedLine]] = {}
+        for l in nice:
+            by_slot.setdefault(l.slot, []).append(l)
+        for slot in sorted(by_slot, key=_slot_index):
+            items = sorted(by_slot[slot], key=lambda l: (-len(l.wanters), l.name.lower()))
+            labels = [l.name + (f" ({len(l.wanters)})" if len(l.wanters) > 1 else "") for l in items]
+            out += _wrap(f"__{SLOT_PLURAL.get(slot, slot)}__: ", labels)
 
     chunks: list[str] = []
     buf: list[str] = []
