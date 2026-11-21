@@ -98,9 +98,11 @@ HH_BUILD = encode(
 class Recorder:
     def __init__(self):
         self.calls = []
+        self.views = []
 
-    async def send(self, content=None, **kw):
+    async def send(self, content=None, view=None, **kw):
         self.calls.append(content)
+        self.views.append(view)
 
 
 class FakeResponse:
@@ -191,6 +193,48 @@ def test_add_from_game_build_file(tmp_path):
     inter = run_add(CogBot(db), file=FakeAttachment(("﻿" + _json.dumps(data)).encode("utf-8")))
     assert [n.name for n in db.remaining_needs()] == ["Kalandra's Touch"]
     assert "Spirit Walker" in inter.followup.calls[-1]
+
+
+TWO_UNIQUES = encode(
+    '<PathOfBuilding2><Build className="Monk"/><Items>'
+    '<Item id="1">Rarity: UNIQUE\nHeadhunter\nHeavy Belt\n</Item>'
+    '<Item id="2">Rarity: UNIQUE\nVentor\'s Gamble\nGold Ring\n</Item>'
+    '<ItemSet id="1"><Slot name="Belt" itemId="1"/><Slot name="Ring 1" itemId="2"/></ItemSet>'
+    '</Items></PathOfBuilding2>'
+)
+
+
+def test_add_offers_build_enabling_picker(tmp_path):
+    from poe2bot.cogs.builds import CorePicker
+    db = Database(str(tmp_path / "p.db"))
+    bot = CogBot(db)
+    inter = run_add(bot, link_or_code=TWO_UNIQUES, name="Main")
+    view = inter.followup.views[-1]
+    assert isinstance(view, CorePicker)
+    assert sorted(o.value for o in view.select.options) == ["Headhunter", "Ventor's Gamble"]
+
+    # someone else can't use it
+    other = FakeInteraction()
+    other.user = type("U", (), {"id": 99})()
+    asyncio.run(view.apply(other, ["Headhunter"]))
+    assert all(not n.core for n in db.remaining_needs())
+    assert "isn't your build" in other.response.sent[-1]
+
+    owner = FakeInteraction()
+    asyncio.run(view.apply(owner, ["Headhunter"]))
+    assert {n.name: n.core for n in db.remaining_needs()} == {"Headhunter": True, "Ventor's Gamble": False}
+    assert "1 build-enabling" in owner.response.sent[-1]
+    assert bot.list_service.refreshes == 2
+
+
+def test_readding_build_keeps_core_marks_and_preselects(tmp_path):
+    db = Database(str(tmp_path / "q.db"))
+    bot = CogBot(db)
+    inter = run_add(bot, link_or_code=TWO_UNIQUES, name="Main")
+    asyncio.run(inter.followup.views[-1].apply(FakeInteraction(), ["Ventor's Gamble"]))
+    inter = run_add(bot, link_or_code=TWO_UNIQUES, name="Main")
+    defaults = {o.value: o.default for o in inter.followup.views[-1].select.options}
+    assert defaults == {"Headhunter": False, "Ventor's Gamble": True}
 
 
 def test_add_needs_link_or_file(tmp_path):
@@ -345,6 +389,25 @@ def test_refresh_catalog_rejects_suspiciously_small_result(tmp_path, monkeypatch
     with _pytest.raises(CatalogError):
         asyncio.run(wl.refresh_catalog(bot, force=True))
     assert bot.db.catalog_get("U399") is not None
+
+
+def test_want_core_flag(tmp_path):
+    bot = wish_bot(tmp_path)
+    inter = call(Wishlist.want, bot, unique="Headhunter", core=True)
+    assert [n.core for n in bot.db.remaining_needs()] == [True]
+    assert "build-enabling" in inter.response.sent[-1]
+
+
+def test_priority_toggles(tmp_path):
+    bot = wish_bot(tmp_path)
+    call(Wishlist.want, bot, unique="Headhunter")
+    inter = call(Wishlist.priority, bot, unique="headhunter")
+    assert "now **build-enabling**" in inter.response.sent[-1]
+    assert [n.core for n in bot.db.remaining_needs()] == [True]
+    inter = call(Wishlist.priority, bot, unique="Headhunter")
+    assert "now **nice to have**" in inter.response.sent[-1]
+    inter = call(Wishlist.priority, bot, unique="Mageblood")
+    assert "isn't on your list" in inter.response.sent[-1]
 
 
 def test_catalog_empty_message(tmp_path):

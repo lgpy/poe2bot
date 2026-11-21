@@ -77,8 +77,9 @@ class Wishlist(commands.Cog):
         return [app_commands.Choice(name=n[:100], value=n[:100]) for n in self.bot.db.catalog_search(current)]
 
     @app_commands.command(name="want", description="Add a unique to your wishlist by name")
-    @app_commands.describe(unique="Start typing a unique's name")
-    async def want(self, interaction: discord.Interaction, unique: str) -> None:
+    @app_commands.describe(unique="Start typing a unique's name",
+                           core="Does your build need it to work? (puts it in the 🔥 section)")
+    async def want(self, interaction: discord.Interaction, unique: str, core: bool = False) -> None:
         if not self._loaded():
             await interaction.response.send_message(NOT_LOADED, ephemeral=True)
             return
@@ -87,7 +88,7 @@ class Wishlist(commands.Cog):
             await interaction.response.send_message(unknown(unique), ephemeral=True)
             return
         db, uid = self.bot.db, interaction.user.id
-        count = db.wishlist_add(uid, entry)
+        count = db.wishlist_add(uid, entry, core=core)
         showing = next((r for o, r in db.wanters(entry.name) if o == uid), 0)
         if showing == 0:
             msg = (f"Added **{entry.name}** to your wishlist, but you've already marked it found, "
@@ -96,6 +97,8 @@ class Wishlist(commands.Cog):
             msg = f"Added **{entry.name}** to your wishlist — the list shows you wanting {showing}."
             if db.other_builds_want(uid, entry.name) >= count:
                 msg += " One of your builds already wants it, so the list counts the bigger number, not both."
+            if core:
+                msg += " Marked as **build-enabling** 🔥."
         await interaction.response.send_message(msg, ephemeral=True)
         await self.bot.list_service.refresh()
 
@@ -120,6 +123,23 @@ class Wishlist(commands.Cog):
     async def unwant_autocomplete(self, interaction: discord.Interaction, current: str):
         names = self.bot.db.wishlist_items(interaction.user.id)
         return [app_commands.Choice(name=n[:100], value=n[:100]) for n in names if current.lower() in n.lower()][:25]
+
+    @app_commands.command(name="priority", description="Switch one of your uniques between build-enabling and nice to have")
+    @app_commands.describe(unique="A unique on your list")
+    async def priority(self, interaction: discord.Interaction, unique: str) -> None:
+        state = self.bot.db.toggle_core(interaction.user.id, unique)
+        if state is None:
+            await interaction.response.send_message(f"**{unique.strip()}** isn't on your list.", ephemeral=True)
+            return
+        tier = "**build-enabling** 🔥" if state else "**nice to have**"
+        await interaction.response.send_message(f"**{unique.strip()}** is now {tier}.", ephemeral=True)
+        await self.bot.list_service.refresh()
+
+    @priority.autocomplete("unique")
+    async def priority_autocomplete(self, interaction: discord.Interaction, current: str):
+        mine = sorted({(n.name, n.core) for n in self.bot.db.remaining_needs() if n.owner_id == interaction.user.id})
+        return [app_commands.Choice(name=f"{n} — {'🔥 build-enabling' if c else 'nice to have'}"[:100], value=n[:100])
+                for n, c in mine if current.lower() in n.lower()][:25]
 
     @app_commands.command(name="unique", description="Look up a unique: picture, base type and who wants it")
     @app_commands.describe(name="Start typing a unique's name")

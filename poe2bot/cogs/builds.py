@@ -42,6 +42,40 @@ def _base(u: UniqueNeed) -> str:
     return f" ({u.base})" if u.base else ""
 
 
+class CorePicker(discord.ui.View):
+    """Dropdown shown after /build add: tick the uniques the build needs to work."""
+
+    def __init__(self, bot, build_id: int, owner_id: int, names: list[str], preselected: set[str]) -> None:
+        super().__init__(timeout=15 * 60)
+        self.bot, self.build_id, self.owner_id = bot, build_id, owner_id
+        names = names[:25]  # Discord's limit for one dropdown
+        self.select = discord.ui.Select(
+            placeholder="Build-enabling uniques (optional)",
+            min_values=0,
+            max_values=len(names),
+            options=[discord.SelectOption(label=n[:100], value=n[:100], default=n.lower() in preselected)
+                     for n in names],
+        )
+        self.select.callback = self._on_select
+        self.add_item(self.select)
+
+    async def _on_select(self, interaction: discord.Interaction) -> None:
+        await self.apply(interaction, list(self.select.values))
+
+    async def apply(self, interaction: discord.Interaction, names: list[str]) -> None:
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("That isn't your build.", ephemeral=True)
+            return
+        db = self.bot.db
+        db.set_core(self.build_id, names)
+        total = len(db.build_uniques(self.build_id))
+        await interaction.response.send_message(
+            f"Saved — {len(names)} build-enabling, {total - len(names)} nice to have. "
+            "Change one later with /priority.", ephemeral=True
+        )
+        await self.bot.list_service.refresh()
+
+
 class Builds(commands.Cog):
     build = app_commands.Group(name="build", description="Register the builds you're playing")
 
@@ -94,7 +128,7 @@ class Builds(commands.Cog):
         if build_name.lower() == WISHLIST.lower():
             build_name = f"{build_name} (build)"  # the Wishlist name is reserved for /want
         replaced = db.build_exists(uid, build_name)
-        db.upsert_build(uid, build_name, source, parsed.uniques)
+        build_id = db.upsert_build(uid, build_name, source, parsed.uniques)
 
         if not parsed.uniques:
             msg = f"Saved **{build_name}**, but it has no uniques — nothing added to the list."
@@ -107,9 +141,11 @@ class Builds(commands.Cog):
         header = f"Added **{build_name}** — {len(parsed.uniques)} uniques:"
         if replaced:
             header += " (replaced your previous build with this name)"
-        await interaction.followup.send(
-            fit([header] + [unique_line(u, found) for u in parsed.uniques]), ephemeral=True
-        )
+        lines = [header] + [unique_line(u, found) for u in parsed.uniques]
+        lines.append("\nWhich of these does your build **need to work**? Pick them below (optional) — "
+                     "they go in the 🔥 section of the list; the rest are nice to have.")
+        picker = CorePicker(self.bot, build_id, uid, [u.name for u in parsed.uniques], db.build_core(build_id))
+        await interaction.followup.send(fit(lines), view=picker, ephemeral=True)
         await self.bot.list_service.refresh()
 
     @build.command(name="remove", description="Remove one of your builds")

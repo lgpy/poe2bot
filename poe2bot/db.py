@@ -135,6 +135,12 @@ class Database:
             ).fetchall():
                 self._conn.execute("UPDATE wanted SET core = ? WHERE rowid = ?", (int(name.lower() in keys), rowid))
 
+    def build_core(self, build_id: int) -> set[str]:
+        """lower(name) of the build's uniques marked build-enabling."""
+        return {r[0] for r in self._conn.execute(
+            "SELECT lower(name) FROM wanted WHERE build_id = ? AND core = 1", (build_id,)
+        )}
+
     def toggle_core(self, owner_id: int, name: str) -> bool | None:
         """Flip build-enabling for all of this player's wants of a unique. None if they don't want it."""
         rows = self._conn.execute(
