@@ -64,6 +64,8 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/build add <link or code> [name]` | Adds a build from a pobb.in, poe.ninja or pastebin link, or a pasted PoB code. The bot picks up uniques from every gear set in the build. If you reuse one of your build names, it replaces that build. |
 | `/build remove <build>` | Removes one of your builds. Admins can remove anyone's. |
 | `/builds [class] [public]` | Shows what everyone is playing, grouped by class and ascendancy, with how many players are on each. Pick a class to see just that one. Set `public` to True to post it in the channel. |
+| `/farming` | Opens a dropdown of league mechanics with the ones you're farming already ticked. Tick what you're farming now and untick what you've stopped. |
+| `/farms [public]` | Shows what everyone on the server is farming: each mechanic, how many people farm it, and who. |
 | `/build list [player]` | Shows a player's builds and their uniques (✅ = found). |
 | `/found <unique>` | Marks a unique as obtained. It stays found, even for builds you add later. |
 | `/unfound <unique>` | Undoes a `/found`. |
@@ -86,6 +88,10 @@ Picking is optional, and anything you don't pick counts as nice to have.
 - Nice-to-have items are packed together, one line per slot.
 - `/filter` gives build-enabling bases a loud style (beam and sound) and nice-to-have bases a
   quieter one.
+
+### Changing the mechanics list
+The mechanics offered by `/farming` are in `poe2bot/mechanics.py`. Edit that list when the
+league changes, then restart the bot.
 
 ### Old builds drop off
 If you haven't touched a build for 21 days, the bot DMs you a **Keep my builds** button.

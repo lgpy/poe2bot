@@ -480,6 +480,64 @@ def test_build_named_wishlist_does_not_clobber_wishlist(tmp_path):
     assert [n.name for n in bot.db.remaining_needs()] == ["Headhunter"]
 
 
+# --- /farming and /farms ------------------------------------------------
+
+from poe2bot.cogs.farms import FarmPicker, Farms  # noqa: E402
+
+
+class ViewResponse(FakeResponse):
+    def __init__(self):
+        super().__init__()
+        self.views, self.ephemeral = [], []
+
+    async def send_message(self, content=None, view=None, ephemeral=False, **kw):
+        self.done = True
+        self.sent.append(content)
+        self.views.append(view)
+        self.ephemeral.append(ephemeral)
+
+
+def test_farming_picker_preselects_and_saves(tmp_path):
+    db = Database(str(tmp_path / "f.db"))
+    db.set_farms(7, ["Ritual"])
+    bot = CogBot(db)
+    inter = FakeInteraction()
+    inter.response = ViewResponse()
+    asyncio.run(Farms.farming.callback(Farms(bot), inter))
+    view = inter.response.views[-1]
+    assert isinstance(view, FarmPicker)
+    assert {o.value for o in view.select.options if o.default} == {"Ritual"}
+    assert view.select.min_values == 0
+
+    owner = FakeInteraction()
+    asyncio.run(view.apply(owner, ["Breach", "Delirium"]))
+    assert db.farms_of(7) == ["Breach", "Delirium"]
+    assert "Breach, Delirium" in owner.response.sent[-1]
+
+    asyncio.run(view.apply(owner, []))
+    assert db.farms_of(7) == []
+    assert "not farming anything" in owner.response.sent[-1]
+
+    other = FakeInteraction()
+    other.user = type("U", (), {"id": 99})()
+    asyncio.run(view.apply(other, ["Breach"]))
+    assert db.farms_of(99) == [] and "isn't your" in other.response.sent[-1]
+
+
+def test_farms_command_public_and_private(tmp_path):
+    db = Database(str(tmp_path / "g.db"))
+    db.set_farms(7, ["Breach"])
+    bot = CogBot(db)
+    inter = FakeInteraction()
+    inter.response = PublicResponse()
+    asyncio.run(Farms.farms.callback(Farms(bot), inter, public=False))
+    assert "**Breach** (1): 7" in inter.response.sent[-1] and inter.response.ephemeral[-1] is True
+    inter = FakeInteraction()
+    inter.response = PublicResponse()
+    asyncio.run(Farms.farms.callback(Farms(bot), inter, public=True))
+    assert inter.response.ephemeral[-1] is False
+
+
 # --- error handler --------------------------------------------------------
 
 def test_error_handler_replies_before_and_after_response():
