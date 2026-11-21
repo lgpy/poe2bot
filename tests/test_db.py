@@ -305,6 +305,13 @@ def test_migration_starts_old_builds_fresh(tmp_path):
     assert Database(p).stale_builds(21) == []
 
 
+def test_roster_has_class_and_skips_wishlist(db):
+    db.upsert_build(A, "Ice Strike", "s", [HH], class_name="Monk", ascendancy="Invoker")
+    db.upsert_build(B, "Old", "s", [HH])
+    db.wishlist_add(A, CATALOG[0])
+    assert sorted(db.roster()) == [(A, "Ice Strike", "Monk", "Invoker"), (B, "Old", "", "")]
+
+
 def test_owners(db):
     db.upsert_build(A, "a", "s", [HH])
     db.upsert_build(B, "b", "s", [HH])

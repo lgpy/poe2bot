@@ -85,6 +85,8 @@ _MIGRATIONS = [
     ("wanted", "core", "INTEGER NOT NULL DEFAULT 0"),
     ("builds", "last_active", "TEXT"),
     ("builds", "warned_at", "TEXT"),
+    ("builds", "class_name", "TEXT NOT NULL DEFAULT ''"),
+    ("builds", "ascendancy", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 
@@ -103,7 +105,8 @@ class Database:
         self._conn.commit()
 
     # --- builds -----------------------------------------------------------
-    def upsert_build(self, owner_id: int, name: str, source: str, uniques: list[UniqueNeed]) -> int:
+    def upsert_build(self, owner_id: int, name: str, source: str, uniques: list[UniqueNeed],
+                     class_name: str = "", ascendancy: str = "") -> int:
         uniques = [self._fill_from_catalog(u) for u in uniques]
         with self._conn:
             # Keep the player's build-enabling marks when they re-paste an updated build.
@@ -119,8 +122,9 @@ class Database:
             )
             now = _now()
             cur = self._conn.execute(
-                "INSERT INTO builds (owner_id, name, source, added_at, last_active) VALUES (?, ?, ?, ?, ?)",
-                (owner_id, name, source, now, now),
+                "INSERT INTO builds (owner_id, name, source, added_at, last_active, class_name, ascendancy) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (owner_id, name, source, now, now, class_name, ascendancy),
             )
             build_id = cur.lastrowid
             self._conn.executemany(
@@ -175,6 +179,13 @@ class Database:
             return self._conn.execute(
                 "UPDATE builds SET last_active = ?, warned_at = NULL WHERE owner_id = ?", (_now(), owner_id)
             ).rowcount
+
+    def roster(self) -> list[tuple[int, str, str, str]]:
+        """(owner_id, build name, class, ascendancy) for every real build (wishlists excluded)."""
+        return [tuple(r) for r in self._conn.execute(
+            "SELECT owner_id, name, class_name, ascendancy FROM builds WHERE source != ? ORDER BY lower(name)",
+            (WISHLIST_SOURCE,),
+        )]
 
     def owners(self) -> set[int]:
         return {r[0] for r in self._conn.execute("SELECT DISTINCT owner_id FROM builds")}
