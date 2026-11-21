@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shaped after PathOfBuilding-PoE2 (dev) writers: Modules/Build.lua, Classes/ItemsTab.lua, Classes/PassiveSpec.lua -->
+<PathOfBuilding2>
+	<Build level="92" targetVersion="0_1" bandit="None" className="Monk" ascendClassName="Invoker" mainSocketGroup="1" viewMode="ITEMS">
+		<PlayerStat stat="Life" value="3500"/>
+	</Build>
+	<Skills sortGemsByDPSField="CombinedDPS" activeSkillSet="1" sortGemsByDPS="true" defaultGemQuality="0" defaultGemLevel="normalMaximum" showSupportGemTypes="ALL" showAltQualityGems="false">
+		<SkillSet id="1">
+			<Skill mainActiveSkillCalcs="1" includeInFullDPS="false" label="" enabled="true" slot="Weapon 1" mainActiveSkill="1">
+				<Gem enableGlobal2="true" level="20" gemId="Metadata/Items/Gems/SkillGemIceStrike" variantId="IceStrike" skillId="IceStrikePlayer" quality="0" enabled="true" nameSpec="Ice Strike" count="1"/>
+				<Gem enableGlobal2="true" level="20" gemId="Metadata/Items/Gems/SupportGemMartialTempo" nameSpec="Martial Tempo" enabled="true" count="1"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Tree activeSpec="1">
+		<Spec title="Endgame" treeVersion="0_1" classId="3" ascendClassId="1" nodes="1,2,3">
+			<URL>https://www.pathofexile.com/passive-skill-tree/AAAA</URL>
+			<Sockets>
+				<Socket nodeId="26725" itemId="6"/>
+				<Socket nodeId="36634" itemId="0"/>
+			</Sockets>
+		</Spec>
+	</Tree>
+	<Items activeItemSet="1" useSecondWeaponSet="false" showStatDifferences="true">
+		<Item id="1">
+			Rarity: UNIQUE
+Headhunter
+Heavy Belt
+Unique ID: 5f1c
+Item Level: 84
+Implicits: 1
+Charm Slots: 2
++(40-60) to maximum Life
+<ModRange id="1" range="0.5"/></Item>
+		<Item id="2" variant="1">
+			Rarity: UNIQUE
+Ventor's Gamble
+Gold Ring
+Implicits: 1
+(6-15)% increased Rarity of Items found
+<ModRange id="1" range="0.5"/></Item>
+		<Item id="3">
+			Rarity: RARE
+Doom Knuckle
+Iron Ring
+Implicits: 1
++(1-4) to (3-5) added Physical Damage
+</Item>
+		<Item id="4">
+			Rarity: UNIQUE
+Astramentis
+Stellar Amulet
+Implicits: 1
++(80-100) to all Attributes
+</Item>
+		<Item id="5">
+			Rarity: UNIQUE
+Unused Leftover
+Gold Ring
+Implicits: 0
+</Item>
+		<Item id="6">
+			Rarity: UNIQUE
+From Nothing
+Diamond
+Implicits: 0
+</Item>
+		<Item id="7">
+			Rarity: UNIQUE
+Ventor's Gamble
+Gold Ring
+Implicits: 1
+(6-15)% increased Rarity of Items found
+</Item>
+		<ItemSet useSecondWeaponSet="false" id="1" title="League start">
+			<Slot itemPbURL="" name="Weapon 1" itemId="0"/>
+			<Slot itemPbURL="" name="Amulet" itemId="0"/>
+			<Slot itemPbURL="" name="Ring 1" itemId="2"/>
+			<Slot itemPbURL="" name="Ring 2" itemId="3"/>
+			<Slot itemPbURL="" name="Belt" itemId="1"/>
+		</ItemSet>
+		<ItemSet useSecondWeaponSet="false" id="2" title="Endgame">
+			<Slot itemPbURL="" name="Amulet" itemId="4"/>
+			<Slot itemPbURL="" name="Ring 1" itemId="2"/>
+			<Slot itemPbURL="" name="Ring 2" itemId="7"/>
+			<Slot itemPbURL="" name="Belt" itemId="1"/>
+			<Slot itemPbURL="" name="Flask 1" itemId="99"/>
+		</ItemSet>
+	</Items>
+</PathOfBuilding2>
