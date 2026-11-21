@@ -97,6 +97,9 @@ class Database:
             cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
+                if column == "last_active":
+                    # Existing builds start their 21-day clock now, not from when they were added.
+                    self._conn.execute("UPDATE builds SET last_active = ?", (_now(),))
         self._conn.commit()
 
     # --- builds -----------------------------------------------------------
@@ -126,13 +129,17 @@ class Database:
             )
         return build_id
 
-    def set_core(self, build_id: int, names: list[str]) -> None:
-        """Mark exactly these uniques of a build as build-enabling (others become nice to have)."""
+    def set_core(self, build_id: int, names: list[str], offered: list[str] | None = None) -> None:
+        """Mark exactly these uniques of a build as build-enabling (others become nice to have).
+        With `offered`, only those uniques are changed (a dropdown can show at most 25)."""
         keys = {n.strip().lower() for n in names}
+        scope = None if offered is None else {n.strip().lower() for n in offered}
         with self._conn:
             for rowid, name in self._conn.execute(
                 "SELECT rowid, name FROM wanted WHERE build_id = ?", (build_id,)
             ).fetchall():
+                if scope is not None and name.lower() not in scope:
+                    continue
                 self._conn.execute("UPDATE wanted SET core = ? WHERE rowid = ?", (int(name.lower() in keys), rowid))
 
     # --- stale builds -----------------------------------------------------
@@ -162,12 +169,12 @@ class Database:
         with self._conn:
             self._conn.executemany("UPDATE builds SET warned_at = ? WHERE id = ?", [(now, i) for i in build_ids])
 
-    def touch_owner(self, owner_id: int) -> None:
-        """Player did something: all their builds count as active again."""
+    def touch_owner(self, owner_id: int) -> int:
+        """Player did something: all their builds count as active again. Returns how many builds they have."""
         with self._conn:
-            self._conn.execute(
+            return self._conn.execute(
                 "UPDATE builds SET last_active = ?, warned_at = NULL WHERE owner_id = ?", (_now(), owner_id)
-            )
+            ).rowcount
 
     def owners(self) -> set[int]:
         return {r[0] for r in self._conn.execute("SELECT DISTINCT owner_id FROM builds")}
@@ -187,7 +194,7 @@ class Database:
         rows = self._conn.execute(
             "SELECT w.rowid, w.core FROM wanted w JOIN builds b ON b.id = w.build_id "
             "WHERE b.owner_id = ? AND lower(w.name) = lower(?)",
-            (owner_id, name.strip()),
+            (owner_id, name.strip().replace("’", "'").replace("‘", "'")),
         ).fetchall()
         if not rows:
             return None

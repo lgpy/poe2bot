@@ -279,6 +279,32 @@ def test_touch_owner_resets_clock_and_warning(db):
     assert db.stale_builds(21) == [] and db.expired_builds(0) == []
 
 
+def test_set_core_only_touches_offered_names(db):
+    bid = db.upsert_build(A, "a", "s", [HH, RING1])
+    db.set_core(bid, ["Ventor's Gamble"])
+    db.set_core(bid, [], offered=["Headhunter"])  # picker that only showed Headhunter
+    assert core_of(db, A) == {"Headhunter": False, "Ventor's Gamble": True}
+
+
+def test_toggle_core_accepts_curly_apostrophe(db):
+    db.upsert_build(A, "a", "s", [RING1])
+    assert db.toggle_core(A, "Ventor’s Gamble") is True
+
+
+def test_migration_starts_old_builds_fresh(tmp_path):
+    import sqlite3
+    p = str(tmp_path / "old2.db")
+    c = sqlite3.connect(p)
+    c.executescript(
+        "CREATE TABLE builds (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL, name TEXT NOT NULL,"
+        " source TEXT NOT NULL, added_at TEXT NOT NULL);"
+        "INSERT INTO builds VALUES (1, 111, 'old', 's', '2026-01-01T00:00:00+00:00');"
+    )
+    c.commit()
+    c.close()
+    assert Database(p).stale_builds(21) == []
+
+
 def test_owners(db):
     db.upsert_build(A, "a", "s", [HH])
     db.upsert_build(B, "b", "s", [HH])

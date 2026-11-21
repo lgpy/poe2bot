@@ -227,6 +227,17 @@ def test_add_offers_build_enabling_picker(tmp_path):
     assert bot.list_service.refreshes == 2
 
 
+def test_old_picker_after_build_replaced_is_honest(tmp_path):
+    db = Database(str(tmp_path / "r.db"))
+    bot = CogBot(db)
+    first = run_add(bot, link_or_code=TWO_UNIQUES, name="Main").followup.views[-1]
+    run_add(bot, link_or_code=TWO_UNIQUES, name="Main")  # replaces the build (new id)
+    owner = FakeInteraction()
+    asyncio.run(first.apply(owner, ["Headhunter"]))
+    assert "replaced or removed" in owner.response.sent[-1]
+    assert all(not n.core for n in db.remaining_needs())
+
+
 def test_readding_build_keeps_core_marks_and_preselects(tmp_path):
     db = Database(str(tmp_path / "q.db"))
     bot = CogBot(db)

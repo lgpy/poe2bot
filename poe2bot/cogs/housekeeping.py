@@ -30,10 +30,11 @@ class KeepView(discord.ui.View):
         await self.keep(interaction)
 
     async def keep(self, interaction: discord.Interaction) -> None:
-        self.bot.db.touch_owner(interaction.user.id)
-        await interaction.response.send_message(
-            "Done — your builds stay on the list. 👍", ephemeral=True
-        )
+        if self.bot.db.touch_owner(interaction.user.id):
+            msg = "Done — your builds stay on the list. 👍"
+        else:
+            msg = "Those builds were already removed from the list — re-add them with /build add."
+        await interaction.response.send_message(msg, ephemeral=True)
 
 
 async def run_housekeeping(bot) -> dict:

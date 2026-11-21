@@ -48,7 +48,9 @@ class CorePicker(discord.ui.View):
     def __init__(self, bot, build_id: int, owner_id: int, names: list[str], preselected: set[str]) -> None:
         super().__init__(timeout=15 * 60)
         self.bot, self.build_id, self.owner_id = bot, build_id, owner_id
+        self.left_out = max(len(names) - 25, 0)
         names = names[:25]  # Discord's limit for one dropdown
+        self.offered = names
         self.select = discord.ui.Select(
             placeholder="Build-enabling uniques (optional)",
             min_values=0,
@@ -67,13 +69,20 @@ class CorePicker(discord.ui.View):
             await interaction.response.send_message("That isn't your build.", ephemeral=True)
             return
         db = self.bot.db
-        db.set_core(self.build_id, names)
+        if db.get_build(self.build_id) is None:
+            await interaction.response.send_message(
+                "This build was replaced or removed since — use the dropdown on your newest /build add reply.",
+                ephemeral=True,
+            )
+            return
+        db.set_core(self.build_id, names, offered=self.offered)
         db.touch_owner(self.owner_id)
+        core = len(db.build_core(self.build_id))
         total = len(db.build_uniques(self.build_id))
-        await interaction.response.send_message(
-            f"Saved — {len(names)} build-enabling, {total - len(names)} nice to have. "
-            "Change one later with /priority.", ephemeral=True
-        )
+        msg = f"Saved — {core} build-enabling, {total - core} nice to have. Change one later with /priority."
+        if self.left_out:
+            msg += f" ({self.left_out} more uniques didn't fit in the dropdown — use /priority for those.)"
+        await interaction.response.send_message(msg, ephemeral=True)
         await self.bot.list_service.refresh()
 
 

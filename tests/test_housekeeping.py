@@ -107,6 +107,24 @@ def test_unchunked_guild_does_not_remove_leavers(tmp_path):
     assert db.owners() == {1}
 
 
+def test_keep_after_removal_is_honest(tmp_path):
+    db = Database(str(tmp_path / "g.db"))
+
+    class Inter:
+        user = type("U", (), {"id": 2})()
+
+        class response:
+            sent = []
+
+            @classmethod
+            async def send_message(cls, content=None, **kw):
+                cls.sent.append(content)
+
+    bot = type("B", (), {"db": db})()
+    asyncio.run(KeepView(bot).keep(Inter()))
+    assert "already removed" in Inter.response.sent[-1]
+
+
 def test_keep_button_resets(tmp_path):
     db = Database(str(tmp_path / "k.db"))
     b = db.upsert_build(2, "Old", "s", [HH])
