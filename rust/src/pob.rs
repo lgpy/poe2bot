@@ -123,13 +123,16 @@ fn clean_code(code: &str) -> String {
             i += n;
             continue;
         }
-        let c = code[i..].chars().next().unwrap();
-        if c != '`' && !c.is_whitespace() {
-            stripped.push(match c {
-                '+' => '-',
-                '/' => '_',
-                other => other,
-            });
+        let Some(c) = code[i..].chars().next() else {
+            break;
+        };
+        // Python's urlsafe_b64decode silently discards non-alphabet characters
+        // (markdown, punctuation, zero-width chars), so keep only the alphabet and '='.
+        match c {
+            '+' => stripped.push('-'),
+            '/' => stripped.push('_'),
+            c if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '=') => stripped.push(c),
+            _ => {}
         }
         i += c.len_utf8();
     }
@@ -731,6 +734,25 @@ mod tests {
             format!("```{code}```"),
             format!("```xml\n{code}\n```"),
             format!("```txt\n{code}```"),
+        ] {
+            assert_eq!(
+                parse_pob(&wrapped).unwrap().uniques[0].name,
+                "Headhunter",
+                "{wrapped}"
+            );
+        }
+    }
+
+    #[test]
+    fn tolerates_markdown_punctuation_and_invisible_chars() {
+        let code = belt_code();
+        for wrapped in [
+            format!("**{code}**"),
+            format!("||{code}||"),
+            format!("<{code}>"),
+            format!("{code}."),
+            format!("{code}\u{2026}"),
+            format!("\u{200b}{code}\u{200b}, "),
         ] {
             assert_eq!(
                 parse_pob(&wrapped).unwrap().uniques[0].name,

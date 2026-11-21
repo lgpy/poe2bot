@@ -52,7 +52,9 @@ fn strip_markup_openers(s: &str) -> String {
                 continue;
             }
         }
-        let c = s[i..].chars().next().unwrap();
+        let Some(c) = s[i..].chars().next() else {
+            break;
+        };
         out.push(c);
         i += c.len_utf8();
     }
@@ -96,6 +98,9 @@ pub fn parse_build_file(text: &str) -> Result<ParsedBuild, PobError> {
     let not_build = || PobError(NOT_BUILD.to_string());
     let data: Value =
         serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| not_build())?;
+    let Some(obj) = data.as_object() else {
+        return Err(not_build());
+    };
     let entries = data
         .get("inventory_slots")
         .and_then(Value::as_array)
@@ -148,16 +153,13 @@ pub fn parse_build_file(text: &str) -> Result<ParsedBuild, PobError> {
         })
         .collect();
     needs.sort_by_key(|u| (slot_rank(&u.slot), u.name.to_lowercase()));
-    let name = str_field(data.as_object().unwrap(), "name")
-        .trim()
-        .to_string();
+    let name = str_field(obj, "name").trim().to_string();
     let name = if name.is_empty() {
         "Unnamed build".to_string()
     } else {
         name
     };
-    let (class_name, ascendancy) =
-        from_game_id(&str_field(data.as_object().unwrap(), "ascendancy"));
+    let (class_name, ascendancy) = from_game_id(&str_field(obj, "ascendancy"));
     Ok(ParsedBuild {
         default_name: name,
         uniques: needs,
