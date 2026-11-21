@@ -73,10 +73,19 @@ class Need:
     base: str
     slot: str
     remaining: int
+    core: bool = False  # build-enabling (vs nice to have)
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# Columns added after the first release; added to older databases on startup.
+_MIGRATIONS = [
+    ("wanted", "core", "INTEGER NOT NULL DEFAULT 0"),
+    ("builds", "last_active", "TEXT"),
+    ("builds", "warned_at", "TEXT"),
+]
 
 
 class Database:
@@ -84,25 +93,61 @@ class Database:
         self._conn = sqlite3.connect(path)
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(_SCHEMA)
+        for table, column, decl in _MIGRATIONS:
+            cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
         self._conn.commit()
 
     # --- builds -----------------------------------------------------------
     def upsert_build(self, owner_id: int, name: str, source: str, uniques: list[UniqueNeed]) -> int:
         uniques = [self._fill_from_catalog(u) for u in uniques]
         with self._conn:
+            # Keep the player's build-enabling marks when they re-paste an updated build.
+            kept_core = {
+                r[0] for r in self._conn.execute(
+                    "SELECT lower(w.name) FROM wanted w JOIN builds b ON b.id = w.build_id "
+                    "WHERE b.owner_id = ? AND lower(b.name) = lower(?) AND w.core = 1",
+                    (owner_id, name),
+                )
+            }
             self._conn.execute(
                 "DELETE FROM builds WHERE owner_id = ? AND lower(name) = lower(?)", (owner_id, name)
             )
+            now = _now()
             cur = self._conn.execute(
-                "INSERT INTO builds (owner_id, name, source, added_at) VALUES (?, ?, ?, ?)",
-                (owner_id, name, source, _now()),
+                "INSERT INTO builds (owner_id, name, source, added_at, last_active) VALUES (?, ?, ?, ?, ?)",
+                (owner_id, name, source, now, now),
             )
             build_id = cur.lastrowid
             self._conn.executemany(
-                "INSERT INTO wanted (build_id, name, base, slot, count) VALUES (?, ?, ?, ?, ?)",
-                [(build_id, u.name, u.base, u.slot, u.count) for u in uniques],
+                "INSERT INTO wanted (build_id, name, base, slot, count, core) VALUES (?, ?, ?, ?, ?, ?)",
+                [(build_id, u.name, u.base, u.slot, u.count, int(u.name.lower() in kept_core)) for u in uniques],
             )
         return build_id
+
+    def set_core(self, build_id: int, names: list[str]) -> None:
+        """Mark exactly these uniques of a build as build-enabling (others become nice to have)."""
+        keys = {n.strip().lower() for n in names}
+        with self._conn:
+            for rowid, name in self._conn.execute(
+                "SELECT rowid, name FROM wanted WHERE build_id = ?", (build_id,)
+            ).fetchall():
+                self._conn.execute("UPDATE wanted SET core = ? WHERE rowid = ?", (int(name.lower() in keys), rowid))
+
+    def toggle_core(self, owner_id: int, name: str) -> bool | None:
+        """Flip build-enabling for all of this player's wants of a unique. None if they don't want it."""
+        rows = self._conn.execute(
+            "SELECT w.rowid, w.core FROM wanted w JOIN builds b ON b.id = w.build_id "
+            "WHERE b.owner_id = ? AND lower(w.name) = lower(?)",
+            (owner_id, name.strip()),
+        ).fetchall()
+        if not rows:
+            return None
+        new = not any(core for _, core in rows)
+        with self._conn:
+            self._conn.executemany("UPDATE wanted SET core = ? WHERE rowid = ?", [(int(new), r) for r, _ in rows])
+        return new
 
     def build_exists(self, owner_id: int, name: str) -> bool:
         row = self._conn.execute(
@@ -191,10 +236,10 @@ class Database:
     def remaining_needs(self) -> list[Need]:
         rows = self._conn.execute(
             """
-            SELECT n.owner_id, n.name, n.base, n.slot, n.need - COALESCE(f.count, 0) AS remaining
+            SELECT n.owner_id, n.name, n.base, n.slot, n.need - COALESCE(f.count, 0) AS remaining, n.core
             FROM (
-                SELECT b.owner_id, lower(w.name) AS key, MIN(w.name) AS name, MIN(w.base) AS base,
-                       MIN(w.slot) AS slot, MAX(w.count) AS need
+                SELECT b.owner_id, lower(w.name) AS key, MIN(w.name) AS name, MAX(w.base) AS base,
+                       MIN(w.slot) AS slot, MAX(w.count) AS need, MAX(w.core) AS core
                 FROM wanted w JOIN builds b ON b.id = w.build_id
                 GROUP BY b.owner_id, lower(w.name)
             ) n
@@ -203,7 +248,7 @@ class Database:
             ORDER BY n.owner_id, n.key
             """
         ).fetchall()
-        return [Need(*r) for r in rows]
+        return [Need(o, n, b, s, r, bool(c)) for o, n, b, s, r, c in rows]
 
     def wanters(self, name: str) -> list[tuple[int, int]]:
         key = name.strip().lower()
@@ -271,25 +316,28 @@ class Database:
         ).fetchone()
         return row[0] if row else None
 
-    def wishlist_add(self, owner_id: int, entry: CatalogEntry) -> int:
+    def wishlist_add(self, owner_id: int, entry: CatalogEntry, core: bool = False) -> int:
         with self._conn:
             bid = self._wishlist_id(owner_id)
             if bid is None:
                 # An older build may already use the name "Wishlist"; don't take it over.
                 name = WISHLIST if not self.build_exists(owner_id, WISHLIST) else f"{WISHLIST} (by name)"
+                now = _now()
                 bid = self._conn.execute(
-                    "INSERT INTO builds (owner_id, name, source, added_at) VALUES (?, ?, ?, ?)",
-                    (owner_id, name, WISHLIST_SOURCE, _now()),
+                    "INSERT INTO builds (owner_id, name, source, added_at, last_active) VALUES (?, ?, ?, ?, ?)",
+                    (owner_id, name, WISHLIST_SOURCE, now, now),
                 ).lastrowid
             row = self._conn.execute(
                 "SELECT rowid, count FROM wanted WHERE build_id = ? AND lower(name) = lower(?)", (bid, entry.name)
             ).fetchone()
             if row:
-                self._conn.execute("UPDATE wanted SET count = count + 1 WHERE rowid = ?", (row[0],))
+                self._conn.execute(
+                    "UPDATE wanted SET count = count + 1, core = MAX(core, ?) WHERE rowid = ?", (int(core), row[0])
+                )
                 return row[1] + 1
             self._conn.execute(
-                "INSERT INTO wanted (build_id, name, base, slot, count) VALUES (?, ?, ?, ?, 1)",
-                (bid, entry.name, entry.base, entry.slot),
+                "INSERT INTO wanted (build_id, name, base, slot, count, core) VALUES (?, ?, ?, ?, 1, ?)",
+                (bid, entry.name, entry.base, entry.slot, int(core)),
             )
             return 1
 

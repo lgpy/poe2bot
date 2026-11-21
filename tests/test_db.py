@@ -194,6 +194,61 @@ def test_wanters(db):
     assert db.wanters("Headhunter") == []
 
 
+def core_of(db, owner):
+    return {n.name: n.core for n in db.remaining_needs() if n.owner_id == owner}
+
+
+def test_core_defaults_off_and_set_core(db):
+    bid = db.upsert_build(A, "a", "s", [HH, RING1])
+    assert core_of(db, A) == {"Headhunter": False, "Ventor's Gamble": False}
+    db.set_core(bid, ["headhunter"])
+    assert core_of(db, A) == {"Headhunter": True, "Ventor's Gamble": False}
+    db.set_core(bid, [])
+    assert core_of(db, A)["Headhunter"] is False
+
+
+def test_core_if_any_build_marks_it(db):
+    b1 = db.upsert_build(A, "a", "s", [HH])
+    db.upsert_build(A, "b", "s", [HH])
+    db.set_core(b1, ["Headhunter"])
+    assert core_of(db, A) == {"Headhunter": True}
+
+
+def test_toggle_core(db):
+    db.upsert_build(A, "a", "s", [HH])
+    db.upsert_build(A, "b", "s", [HH])
+    assert db.toggle_core(A, "headhunter") is True
+    assert core_of(db, A) == {"Headhunter": True}
+    assert db.toggle_core(A, "Headhunter") is False
+    assert core_of(db, A) == {"Headhunter": False}
+    assert db.toggle_core(A, "Nope") is None
+
+
+def test_wishlist_core_flag(db):
+    db.wishlist_add(A, CATALOG[0], core=True)
+    assert core_of(db, A) == {"Headhunter": True}
+    db.wishlist_add(A, CATALOG[0])  # adding again without core doesn't clear it
+    assert core_of(db, A) == {"Headhunter": True}
+
+
+def test_migrates_old_database(tmp_path):
+    import sqlite3
+    p = str(tmp_path / "old.db")
+    c = sqlite3.connect(p)
+    c.executescript(
+        "CREATE TABLE builds (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL, name TEXT NOT NULL,"
+        " source TEXT NOT NULL, added_at TEXT NOT NULL);"
+        "CREATE TABLE wanted (build_id INTEGER NOT NULL, name TEXT NOT NULL, base TEXT NOT NULL,"
+        " slot TEXT NOT NULL, count INTEGER NOT NULL);"
+        "INSERT INTO builds VALUES (1, 111, 'old', 's', '2026-01-01T00:00:00+00:00');"
+        "INSERT INTO wanted VALUES (1, 'Headhunter', 'Heavy Belt', 'Belt', 1);"
+    )
+    c.commit()
+    c.close()
+    db = Database(p)
+    assert db.remaining_needs() == [Need(A, "Headhunter", "Heavy Belt", "Belt", 1, False)]
+
+
 def test_persists_across_reopen(tmp_path):
     p = str(tmp_path / "t.db")
     Database(p).upsert_build(A, "a", "s", [HH])
