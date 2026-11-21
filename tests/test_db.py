@@ -102,6 +102,75 @@ def test_settings_roundtrip(db):
     assert db.get_setting("k") == "v2"
 
 
+from poe2bot.catalog import CatalogEntry  # noqa: E402
+
+
+def entry(name, base="Base", cls="Ring", slot="Ring"):
+    return CatalogEntry(name, base, cls, slot, f"https://img/{name}.png", f"https://wiki/{name}")
+
+
+CATALOG = [entry("Headhunter", "Heavy Belt", "Belt", "Belt"), entry("Ventor's Gamble", "Gold Ring"),
+           entry("Trenchtimbre", "Spiked Club", "One Hand Mace", "Weapon"), entry("Mjölner", "Hammer", "One Hand Mace", "Weapon"),
+           entry("The Taming", "Prismatic Ring")]
+
+
+def test_catalog_roundtrip_and_search_order(db):
+    db.replace_catalog(CATALOG)
+    assert db.catalog_get("headhunter") == CATALOG[0]
+    assert db.catalog_get("nope") is None
+    # prefix matches first, then substring matches, each alphabetical
+    assert db.catalog_search("t") == ["The Taming", "Trenchtimbre", "Headhunter", "Ventor's Gamble"]
+    assert db.catalog_search("") [:2] == ["Headhunter", "Mjölner"]
+    db.replace_catalog(CATALOG[:1])
+    assert db.catalog_get("Trenchtimbre") is None
+
+
+def test_catalog_age(db):
+    assert db.catalog_age_days() is None
+    db.replace_catalog(CATALOG)
+    assert 0 <= db.catalog_age_days() < 0.01
+
+
+def test_wishlist_add_increments_and_shows_in_needs(db):
+    assert db.wishlist_add(A, CATALOG[1]) == 1
+    assert db.wishlist_add(A, CATALOG[1]) == 2
+    assert db.remaining_needs() == [Need(A, "Ventor's Gamble", "Gold Ring", "Ring", 2)]
+    assert [b.name for b in db.list_builds(A)] == ["Wishlist"]
+
+
+def test_wishlist_remove_to_zero_cleans_up(db):
+    db.wishlist_add(A, CATALOG[0])
+    assert db.wishlist_remove(A, "headhunter") == 0
+    assert db.remaining_needs() == []
+    assert db.list_builds(A) == []
+    assert db.wishlist_remove(A, "Headhunter") == 0
+
+
+def test_wishlist_survives_upsert_of_other_builds(db):
+    db.wishlist_add(A, CATALOG[0])
+    db.upsert_build(A, "Main", "s", [RING1])
+    assert needs_of(db, A) == {"Headhunter": 1, "Ventor's Gamble": 1}
+
+
+def test_upsert_fills_missing_base_from_catalog(db):
+    db.replace_catalog(CATALOG)
+    bid = db.upsert_build(A, "a", "s", [UniqueNeed("Trenchtimbre", "", "Other", 1)])
+    assert db.build_uniques(bid) == [UniqueNeed("Trenchtimbre", "Spiked Club", "Weapon", 1)]
+
+
+def test_upsert_keeps_given_base(db):
+    db.replace_catalog(CATALOG)
+    bid = db.upsert_build(A, "a", "s", [UniqueNeed("Headhunter", "Custom Belt", "Belt", 1)])
+    assert db.build_uniques(bid)[0].base == "Custom Belt"
+
+
+def test_wanters(db):
+    db.upsert_build(A, "a", "s", [RING2])
+    db.upsert_build(B, "a", "s", [RING1])
+    assert db.wanters("ventor's gamble") == [(A, 2), (B, 1)]
+    assert db.wanters("Headhunter") == []
+
+
 def test_persists_across_reopen(tmp_path):
     p = str(tmp_path / "t.db")
     Database(p).upsert_build(A, "a", "s", [HH])

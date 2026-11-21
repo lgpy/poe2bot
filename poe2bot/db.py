@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
 
+from poe2bot.catalog import CatalogEntry
 from poe2bot.pob import SLOT_ORDER, UniqueNeed
 
 _SCHEMA = """
@@ -35,7 +36,19 @@ CREATE TABLE IF NOT EXISTS found (
     PRIMARY KEY (owner_id, key)
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS uniques (
+    key TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    base TEXT NOT NULL,
+    item_class TEXT NOT NULL,
+    slot TEXT NOT NULL,
+    image_url TEXT NOT NULL,
+    wiki_url TEXT NOT NULL
+);
 """
+
+WISHLIST = "Wishlist"
+_CATALOG_KEY = "catalog_updated_at"
 
 
 @dataclass(frozen=True)
@@ -69,6 +82,7 @@ class Database:
 
     # --- builds -----------------------------------------------------------
     def upsert_build(self, owner_id: int, name: str, source: str, uniques: list[UniqueNeed]) -> int:
+        uniques = [self._fill_from_catalog(u) for u in uniques]
         with self._conn:
             self._conn.execute(
                 "DELETE FROM builds WHERE owner_id = ? AND lower(name) = lower(?)", (owner_id, name)
@@ -184,6 +198,108 @@ class Database:
             """
         ).fetchall()
         return [Need(*r) for r in rows]
+
+    def wanters(self, name: str) -> list[tuple[int, int]]:
+        key = name.strip().lower()
+        return [(n.owner_id, n.remaining) for n in self.remaining_needs() if n.name.lower() == key]
+
+    # --- catalog ----------------------------------------------------------
+    def replace_catalog(self, entries: list[CatalogEntry]) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM uniques")
+            self._conn.executemany(
+                "INSERT OR REPLACE INTO uniques (key, name, base, item_class, slot, image_url, wiki_url) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [(e.name.lower(), e.name, e.base, e.item_class, e.slot, e.image_url, e.wiki_url) for e in entries],
+            )
+            self._conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (_CATALOG_KEY, _now()),
+            )
+
+    def catalog_age_days(self) -> float | None:
+        count = self._conn.execute("SELECT COUNT(*) FROM uniques").fetchone()[0]
+        stamp = self.get_setting(_CATALOG_KEY)
+        if not count or not stamp:
+            return None
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(stamp)
+        return age.total_seconds() / 86400
+
+    def catalog_get(self, name: str) -> CatalogEntry | None:
+        row = self._conn.execute(
+            "SELECT name, base, item_class, slot, image_url, wiki_url FROM uniques WHERE key = ?",
+            (name.strip().lower(),),
+        ).fetchone()
+        return CatalogEntry(*row) if row else None
+
+    def catalog_search(self, text: str, limit: int = 25) -> list[str]:
+        q = text.strip().lower()
+        names = [r[0] for r in self._conn.execute("SELECT name FROM uniques")]
+        prefix = sorted((n for n in names if n.lower().startswith(q)), key=str.lower)
+        inner = sorted((n for n in names if q in n.lower() and not n.lower().startswith(q)), key=str.lower)
+        return (prefix + inner)[:limit]
+
+    def _fill_from_catalog(self, u: UniqueNeed) -> UniqueNeed:
+        if u.base:
+            return u
+        e = self.catalog_get(u.name)
+        if e is None:
+            return u
+        return UniqueNeed(u.name, e.base, e.slot if u.slot == "Other" else u.slot, u.count)
+
+    # --- wishlist ---------------------------------------------------------
+    def _wishlist_id(self, owner_id: int) -> int | None:
+        row = self._conn.execute(
+            "SELECT id FROM builds WHERE owner_id = ? AND lower(name) = lower(?)", (owner_id, WISHLIST)
+        ).fetchone()
+        return row[0] if row else None
+
+    def wishlist_add(self, owner_id: int, entry: CatalogEntry) -> int:
+        with self._conn:
+            bid = self._wishlist_id(owner_id)
+            if bid is None:
+                bid = self._conn.execute(
+                    "INSERT INTO builds (owner_id, name, source, added_at) VALUES (?, ?, '(wishlist)', ?)",
+                    (owner_id, WISHLIST, _now()),
+                ).lastrowid
+            row = self._conn.execute(
+                "SELECT rowid, count FROM wanted WHERE build_id = ? AND lower(name) = lower(?)", (bid, entry.name)
+            ).fetchone()
+            if row:
+                self._conn.execute("UPDATE wanted SET count = count + 1 WHERE rowid = ?", (row[0],))
+                return row[1] + 1
+            self._conn.execute(
+                "INSERT INTO wanted (build_id, name, base, slot, count) VALUES (?, ?, ?, ?, 1)",
+                (bid, entry.name, entry.base, entry.slot),
+            )
+            return 1
+
+    def wishlist_remove(self, owner_id: int, name: str) -> int:
+        bid = self._wishlist_id(owner_id)
+        if bid is None:
+            return 0
+        with self._conn:
+            row = self._conn.execute(
+                "SELECT rowid, count FROM wanted WHERE build_id = ? AND lower(name) = lower(?)", (bid, name.strip())
+            ).fetchone()
+            if not row:
+                return 0
+            new = row[1] - 1
+            if new > 0:
+                self._conn.execute("UPDATE wanted SET count = ? WHERE rowid = ?", (new, row[0]))
+            else:
+                self._conn.execute("DELETE FROM wanted WHERE rowid = ?", (row[0],))
+                left = self._conn.execute("SELECT COUNT(*) FROM wanted WHERE build_id = ?", (bid,)).fetchone()[0]
+                if not left:
+                    self._conn.execute("DELETE FROM builds WHERE id = ?", (bid,))
+            return max(new, 0)
+
+    def wishlist_items(self, owner_id: int) -> list[str]:
+        bid = self._wishlist_id(owner_id)
+        if bid is None:
+            return []
+        return [u.name for u in self.build_uniques(bid)]
 
     # --- settings ---------------------------------------------------------
     def get_setting(self, key: str) -> str | None:
