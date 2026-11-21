@@ -5,6 +5,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from poe2bot.db import WISHLIST
 from poe2bot.game_build import looks_like_build_file, parse_build_file
 from poe2bot.pob import PobError, UniqueNeed, parse_pob
 from poe2bot.sources import fetch_code, parse_source
@@ -90,6 +91,8 @@ class Builds(commands.Cog):
         db = self.bot.db
         uid = interaction.user.id
         build_name = (name or parsed.default_name).strip()[:100] or "Unnamed build"
+        if build_name.lower() == WISHLIST.lower():
+            build_name = f"{build_name} (build)"  # the Wishlist name is reserved for /want
         replaced = db.build_exists(uid, build_name)
         db.upsert_build(uid, build_name, source, parsed.uniques)
 

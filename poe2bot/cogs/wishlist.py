@@ -1,0 +1,109 @@
+"""/want, /unwant and /unique — add uniques by name and look them up."""
+from __future__ import annotations
+
+import logging
+
+import discord
+from discord import app_commands
+from discord.ext import commands
+
+from poe2bot.catalog import CatalogError, fetch_catalog
+
+log = logging.getLogger(__name__)
+NOT_LOADED = "The unique list hasn't loaded yet — an admin can run /setup refresh-uniques."
+CATALOG_MAX_AGE_DAYS = 7
+
+
+def unknown(name: str) -> str:
+    return f"I don't know a unique called **{name.strip()}**. Pick one from the suggestions."
+
+
+async def refresh_catalog(bot, force: bool = False) -> int | None:
+    """Reload the catalog from the wiki when stale (or forced). Returns the count, or None if skipped.
+    Raises CatalogError on failure; the existing catalog is kept."""
+    age = bot.db.catalog_age_days()
+    if not force and age is not None and age < CATALOG_MAX_AGE_DAYS:
+        return None
+    entries = await fetch_catalog(bot.http_session)
+    bot.db.replace_catalog(entries)
+    log.info("Loaded %d uniques from the PoE2 wiki", len(entries))
+    return len(entries)
+
+
+class Wishlist(commands.Cog):
+    def __init__(self, bot) -> None:
+        self.bot = bot
+
+    def _loaded(self) -> bool:
+        return self.bot.db.catalog_age_days() is not None
+
+    async def _catalog_choices(self, current: str):
+        return [app_commands.Choice(name=n[:100], value=n[:100]) for n in self.bot.db.catalog_search(current)]
+
+    @app_commands.command(name="want", description="Add a unique to your wishlist by name")
+    @app_commands.describe(unique="Start typing a unique's name")
+    async def want(self, interaction: discord.Interaction, unique: str) -> None:
+        if not self._loaded():
+            await interaction.response.send_message(NOT_LOADED, ephemeral=True)
+            return
+        entry = self.bot.db.catalog_get(unique)
+        if entry is None:
+            await interaction.response.send_message(unknown(unique), ephemeral=True)
+            return
+        count = self.bot.db.wishlist_add(interaction.user.id, entry)
+        await interaction.response.send_message(
+            f"Added **{entry.name}** to your wishlist (want {count}).", ephemeral=True
+        )
+        await self.bot.list_service.refresh()
+
+    @want.autocomplete("unique")
+    async def want_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self._catalog_choices(current)
+
+    @app_commands.command(name="unwant", description="Remove a unique from your wishlist")
+    @app_commands.describe(unique="A unique on your wishlist")
+    async def unwant(self, interaction: discord.Interaction, unique: str) -> None:
+        uid = interaction.user.id
+        match = next((n for n in self.bot.db.wishlist_items(uid) if n.lower() == unique.strip().lower()), None)
+        if match is None:
+            await interaction.response.send_message(f"**{unique.strip()}** isn't on your wishlist.", ephemeral=True)
+            return
+        left = self.bot.db.wishlist_remove(uid, match)
+        msg = f"Removed one **{match}** from your wishlist" + (f" (still want {left})." if left else ".")
+        await interaction.response.send_message(msg, ephemeral=True)
+        await self.bot.list_service.refresh()
+
+    @unwant.autocomplete("unique")
+    async def unwant_autocomplete(self, interaction: discord.Interaction, current: str):
+        names = self.bot.db.wishlist_items(interaction.user.id)
+        return [app_commands.Choice(name=n[:100], value=n[:100]) for n in names if current.lower() in n.lower()][:25]
+
+    @app_commands.command(name="unique", description="Look up a unique: picture, base type and who wants it")
+    @app_commands.describe(name="Start typing a unique's name")
+    async def unique(self, interaction: discord.Interaction, name: str) -> None:
+        if not self._loaded():
+            await interaction.response.send_message(NOT_LOADED, ephemeral=True)
+            return
+        entry = self.bot.db.catalog_get(name)
+        if entry is None:
+            await interaction.response.send_message(unknown(name), ephemeral=True)
+            return
+        name_of = self.bot.list_service.name_of
+        wanters = self.bot.db.wanters(entry.name)
+        wanted = ", ".join(name_of(o) + (f" ×{r}" if r > 1 else "") for o, r in wanters)
+        embed = discord.Embed(title=entry.name, url=entry.wiki_url, colour=discord.Colour.from_rgb(175, 96, 37))
+        if entry.image_url:
+            embed.set_thumbnail(url=entry.image_url)
+        embed.add_field(name="Base", value=entry.base or "—", inline=True)
+        embed.add_field(name="Class", value=entry.item_class or "—", inline=True)
+        embed.add_field(name="Wanted by", value=wanted or "Nobody's looking for this right now.", inline=False)
+        embed.set_footer(text="Data & images: poe2wiki.net")
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @unique.autocomplete("name")
+    async def unique_autocomplete(self, interaction: discord.Interaction, current: str):
+        return await self._catalog_choices(current)
+
+
+async def setup(bot) -> None:
+    await bot.add_cog(Wishlist(bot))

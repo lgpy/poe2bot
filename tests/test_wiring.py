@@ -16,7 +16,8 @@ def test_commands_register(tmp_path):
         return names
 
     names = asyncio.run(run())
-    for want in ("build add", "build remove", "build list", "found", "unfound", "filter", "setup channel"):
+    for want in ("build add", "build remove", "build list", "found", "unfound", "filter", "setup channel",
+                 "want", "unwant", "unique", "setup refresh-uniques"):
         assert want in names
 
 

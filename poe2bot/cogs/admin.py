@@ -7,7 +7,9 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from poe2bot.catalog import CatalogError
 from poe2bot.cogs.builds import is_admin
+from poe2bot.cogs.wishlist import refresh_catalog
 from poe2bot.lootfilter import build_filter
 from poe2bot.list_service import CHANNEL_KEY
 from poe2bot.wanted import aggregate
@@ -34,6 +36,19 @@ class Admin(commands.Cog):
         self.bot.db.set_setting(CHANNEL_KEY, str(channel.id))
         await self.bot.list_service.refresh()
         await interaction.followup.send(f"The wanted list now lives in {channel.mention}.", ephemeral=True)
+
+    @setup_group.command(name="refresh-uniques", description="Reload the list of PoE2 uniques from the wiki")
+    async def refresh_uniques(self, interaction: discord.Interaction) -> None:
+        if not is_admin(interaction):
+            await interaction.response.send_message("Only admins (Manage Server) can do that.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            count = await refresh_catalog(self.bot, force=True)
+        except CatalogError:
+            await interaction.followup.send("Couldn't reach the PoE2 wiki — kept the existing list.", ephemeral=True)
+            return
+        await interaction.followup.send(f"Loaded {count} uniques.", ephemeral=True)
 
     @app_commands.command(name="filter", description="Download a loot-filter snippet for the wanted uniques")
     async def filter_(self, interaction: discord.Interaction) -> None:

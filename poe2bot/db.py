@@ -217,6 +217,13 @@ class Database:
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (_CATALOG_KEY, _now()),
             )
+            # Backfill bases (and "Other" slots) for uniques saved without one.
+            self._conn.execute(
+                "UPDATE wanted SET base = (SELECT u.base FROM uniques u WHERE u.key = lower(wanted.name)), "
+                "slot = CASE WHEN slot = 'Other' THEN (SELECT u.slot FROM uniques u WHERE u.key = lower(wanted.name)) "
+                "ELSE slot END "
+                "WHERE base = '' AND EXISTS (SELECT 1 FROM uniques u WHERE u.key = lower(wanted.name))"
+            )
 
     def catalog_age_days(self) -> float | None:
         count = self._conn.execute("SELECT COUNT(*) FROM uniques").fetchone()[0]

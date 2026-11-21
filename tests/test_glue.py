@@ -206,6 +206,95 @@ def test_add_rejects_huge_attachment(tmp_path):
     assert db.list_builds() == []
 
 
+# --- /want, /unwant, /unique ---------------------------------------------
+
+from poe2bot.catalog import CatalogEntry  # noqa: E402
+from poe2bot.cogs.wishlist import Wishlist  # noqa: E402
+
+HH_ENTRY = CatalogEntry("Headhunter", "Heavy Belt", "Belt", "Belt",
+                        "https://img/hh.png", "https://www.poe2wiki.net/wiki/Headhunter")
+
+
+def wish_bot(tmp_path, catalog=True):
+    db = Database(str(tmp_path / "w.db"))
+    if catalog:
+        db.replace_catalog([HH_ENTRY])
+    return CogBot(db)
+
+
+def call(cmd, bot, **kw):
+    inter = FakeInteraction()
+    asyncio.run(cmd.callback(Wishlist(bot), inter, **kw))
+    return inter
+
+
+def test_want_unknown_refused(tmp_path):
+    bot = wish_bot(tmp_path)
+    inter = call(Wishlist.want, bot, unique="Not A Real Item")
+    assert "don't know a unique called **Not A Real Item**" in inter.response.sent[-1]
+    assert bot.db.list_builds() == []
+    assert bot.list_service.refreshes == 0
+
+
+def test_want_then_unwant(tmp_path):
+    bot = wish_bot(tmp_path)
+    inter = call(Wishlist.want, bot, unique="headhunter")
+    assert "Added **Headhunter** to your wishlist (want 1)" in inter.response.sent[-1]
+    assert [n.name for n in bot.db.remaining_needs()] == ["Headhunter"]
+    inter = call(Wishlist.unwant, bot, unique="Headhunter")
+    assert bot.db.remaining_needs() == []
+    assert bot.list_service.refreshes == 2
+    inter = call(Wishlist.unwant, bot, unique="Headhunter")
+    assert "isn't on your wishlist" in inter.response.sent[-1]
+
+
+class EmbedResponse(FakeResponse):
+    def __init__(self):
+        super().__init__()
+        self.embeds = []
+
+    async def send_message(self, content=None, embed=None, **kw):
+        self.done = True
+        self.sent.append(content)
+        self.embeds.append(embed)
+
+
+def test_unique_embed_fields(tmp_path):
+    bot = wish_bot(tmp_path)
+    inter = FakeInteraction()
+    inter.response = EmbedResponse()
+    asyncio.run(Wishlist.unique.callback(Wishlist(bot), inter, name="Headhunter"))
+    e = inter.response.embeds[-1]
+    assert e.title == "Headhunter" and e.url == HH_ENTRY.wiki_url
+    assert e.thumbnail.url == "https://img/hh.png"
+    fields = {f.name: f.value for f in e.fields}
+    assert fields["Base"] == "Heavy Belt" and fields["Class"] == "Belt"
+    assert fields["Wanted by"] == "Nobody's looking for this right now."
+    assert "poe2wiki.net" in e.footer.text
+
+    bot.db.upsert_build(5, "a", "s", [UniqueNeed("Headhunter", "Heavy Belt", "Belt", 2)])
+    bot.db.upsert_build(6, "a", "s", [UniqueNeed("Headhunter", "Heavy Belt", "Belt", 1)])
+    inter = FakeInteraction()
+    inter.response = EmbedResponse()
+    asyncio.run(Wishlist.unique.callback(Wishlist(bot), inter, name="headhunter"))
+    fields = {f.name: f.value for f in inter.response.embeds[-1].fields}
+    assert fields["Wanted by"] == "5 ×2, 6"
+
+
+def test_catalog_empty_message(tmp_path):
+    bot = wish_bot(tmp_path, catalog=False)
+    for cmd, kw in ((Wishlist.want, {"unique": "Headhunter"}), (Wishlist.unique, {"name": "Headhunter"})):
+        inter = call(cmd, bot, **kw)
+        assert "hasn't loaded yet" in inter.response.sent[-1]
+
+
+def test_build_named_wishlist_does_not_clobber_wishlist(tmp_path):
+    bot = wish_bot(tmp_path)
+    call(Wishlist.want, bot, unique="Headhunter")
+    run_add(bot, link_or_code=EMPTY_BUILD, name="wishlist")
+    assert [n.name for n in bot.db.remaining_needs()] == ["Headhunter"]
+
+
 # --- error handler --------------------------------------------------------
 
 def test_error_handler_replies_before_and_after_response():

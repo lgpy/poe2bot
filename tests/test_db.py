@@ -158,6 +158,14 @@ def test_upsert_fills_missing_base_from_catalog(db):
     assert db.build_uniques(bid) == [UniqueNeed("Trenchtimbre", "Spiked Club", "Weapon", 1)]
 
 
+def test_catalog_load_backfills_existing_builds(db):
+    bid = db.upsert_build(A, "a", "s", [UniqueNeed("Trenchtimbre", "", "Weapon", 1),
+                                        UniqueNeed("Headhunter", "Custom Belt", "Belt", 1)])
+    db.replace_catalog(CATALOG)
+    got = {u.name: u.base for u in db.build_uniques(bid)}
+    assert got == {"Trenchtimbre": "Spiked Club", "Headhunter": "Custom Belt"}
+
+
 def test_upsert_keeps_given_base(db):
     db.replace_catalog(CATALOG)
     bid = db.upsert_build(A, "a", "s", [UniqueNeed("Headhunter", "Custom Belt", "Belt", 1)])

@@ -66,8 +66,15 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/build list [player]` | Shows a player's builds and their uniques (✅ = found). |
 | `/found <unique>` | Marks a unique as obtained. It stays found, even for builds you add later. |
 | `/unfound <unique>` | Undoes a `/found`. |
+| `/want <unique>` | Adds a unique to your personal **Wishlist** by name. Start typing and pick a suggestion. Run it twice to want 2. |
+| `/unwant <unique>` | Removes one from your Wishlist. |
+| `/unique <name>` | Looks up a unique: picture, base type, item class, who wants it, and a wiki link. |
 | `/filter` | Downloads the loot-filter snippet. |
 | `/setup channel <channel>` | Admins only. Sets where the list lives. |
+| `/setup refresh-uniques` | Admins only. Reloads the unique list from the PoE2 wiki, for example after a patch. The bot also refreshes it every week by itself. |
+
+The bot gets unique names, base types and pictures from the
+[PoE2 wiki](https://www.poe2wiki.net).
 
 Discord limits a typed command option to 6000 characters, and big builds can be longer than
 that. For a big build, use a pobb.in link, or save the code to a `.txt` file and attach it
