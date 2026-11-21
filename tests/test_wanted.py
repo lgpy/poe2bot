@@ -29,23 +29,29 @@ def test_render_tiers_exact_format():
     assert render_list(lines, name_of) == [
         "📜 **WANTED UNIQUES** — 2 build-enabling · 3 nice-to-have · 3 players\n"
         "\n🔥 **BUILD-ENABLING — pick these up!**\n"
-        "• **Headhunter** (Heavy Belt) — Jess, Mako **[2]**\n"
+        "__Rings__\n"
         "• **Kalandra's Touch** (Ring) — Rook ×2\n"
+        "__Belts__\n"
+        "• **Headhunter** (Heavy Belt) — Jess, Mako **[2]**\n"
         "\n✨ **Nice to have**\n"
         "__Rings__: Ventor's Gamble (2), Evergrasping Ring\n"
         "__Belts__: Soul Tether"
     ]
 
 
-def test_core_sorted_by_demand_then_slot():
+def test_core_grouped_by_slot_then_demand():
     lines = aggregate([
         Need(1, "A Ring", "Ring", "Ring", 1, True),
+        Need(1, "B Ring", "Ring", "Ring", 1, True),
+        Need(2, "B Ring", "Ring", "Ring", 1, True),
         Need(1, "Belt One", "Belt", "Belt", 1, True),
-        Need(2, "Belt One", "Belt", "Belt", 1, True),
         Need(1, "A Helm", "Helm", "Helmet", 1, True),
     ])
     out = render_list(lines, name_of)[0]
-    assert out.index("Belt One") < out.index("A Helm") < out.index("A Ring")
+    # slots in gear order (Helmet, Ring, Belt); inside a slot, most-wanted first
+    assert out.index("__Helmets__") < out.index("A Helm") < out.index("__Rings__")
+    assert out.index("__Rings__") < out.index("B Ring") < out.index("A Ring") < out.index("__Belts__")
+    assert out.index("__Belts__") < out.index("Belt One")
 
 
 def test_only_nice_section_when_nothing_core():

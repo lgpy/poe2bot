@@ -71,13 +71,17 @@ def render_list(lines: list[WantedLine], name_of: Callable[[int], str], limit: i
         return [EMPTY_TEXT]
     players = {owner for l in lines for owner, _ in l.wanters}
     core = sorted((l for l in lines if l.core),
-                  key=lambda l: (-len(l.wanters), _slot_index(l.slot), l.name.lower()))
+                  key=lambda l: (_slot_index(l.slot), -len(l.wanters), l.name.lower()))
     nice = [l for l in lines if not l.core]
     out = [f"📜 **WANTED UNIQUES** — {len(core)} build-enabling · {len(nice)} nice-to-have · "
            f"{_plural(len(players), 'player')}"]
     if core:
         out += ["", "🔥 **BUILD-ENABLING — pick these up!**"]
+        current_slot = None
         for l in core:
+            if l.slot != current_slot:
+                current_slot = l.slot
+                out.append(f"__{SLOT_PLURAL.get(l.slot, l.slot)}__")
             who = ", ".join(name_of(o) + (f" ×{r}" if r > 1 else "") for o, r in l.wanters)
             base = f" ({l.base})" if l.base else ""
             demand = f" **[{len(l.wanters)}]**" if len(l.wanters) > 1 else ""

@@ -80,8 +80,8 @@ The bot gets unique names, base types and pictures from the
 ### Build-enabling vs nice to have
 After `/build add`, the reply has a dropdown: pick the uniques your build **needs to work**.
 Picking is optional, and anything you don't pick counts as nice to have.
-- The shared list shows 🔥 build-enabling items first, one per line with who wants them,
-  sorted by how many players want each one.
+- The shared list shows 🔥 build-enabling items first, grouped by slot (Amulets, Rings,
+  Belts…), one per line with who wants them. Within each slot, the most-wanted items come first.
 - Nice-to-have items are packed together, one line per slot.
 - `/filter` gives build-enabling bases a loud style (beam and sound) and nice-to-have bases a
   quieter one.
