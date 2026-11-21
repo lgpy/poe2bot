@@ -1,4 +1,7 @@
 //! Who's playing what: builds grouped by class and ascendancy, with player counts.
+//!
+//! Non-ASCII characters are written as escapes: \u{2014} em dash, \u{00B7} middle dot,
+//! \u{2022} bullet, \u{1F9D9} mage emoji.
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -46,7 +49,7 @@ pub fn render_roster(
         filtered = rows.iter().collect();
     }
     if filtered.is_empty() {
-        return vec!["No builds registered yet â€” add one with /build add.".to_string()];
+        return vec!["No builds registered yet \u{2014} add one with /build add.".to_string()];
     }
 
     let known: Vec<_> = filtered.iter().filter(|r| !r.2.is_empty()).collect();
@@ -66,17 +69,17 @@ pub fn render_roster(
     }
 
     let title = match (class_filter, known.first()) {
-        (Some(_), Some(k)) => format!("BUILDS â€” {}", k.2),
+        (Some(_), Some(k)) => format!("BUILDS \u{2014} {}", k.2),
         _ => "BUILDS".to_string(),
     };
     let owners: HashSet<i64> = filtered.iter().map(|r| r.0).collect();
     let mut out = vec![format!(
-        "ðŸ§™ **{title}** â€” {} Â· {}",
+        "\u{1F9D9} **{title}** \u{2014} {} \u{00B7} {}",
         plural(owners.len(), "player"),
         plural(filtered.len(), "build")
     )];
 
-    let entry = |o: i64, b: &str| format!("{} â€” {b}", name_of(o));
+    let entry = |o: i64, b: &str| format!("{} \u{2014} {b}", name_of(o));
     let class_players = |ascs: &Ascs| -> usize {
         let all: Vec<(i64, String)> = ascs.values().flatten().cloned().collect();
         players(&all)
@@ -93,7 +96,7 @@ pub fn render_roster(
         };
         out.push(String::new());
         out.push(format!(
-            "{label} â€” {}",
+            "{label} \u{2014} {}",
             plural(class_players(ascs), "player")
         ));
         let mut asc_list: Vec<(&String, &Vec<(i64, String)>)> = ascs.iter().collect();
@@ -109,8 +112,8 @@ pub fn render_roster(
             entries.sort_by_cached_key(|(o, b)| (name_of(*o).to_lowercase(), b.to_lowercase()));
             let items: Vec<String> = entries.iter().map(|(o, b)| entry(*o, b)).collect();
             out.extend(wrap_items(
-                &format!("â€¢ *{asc}* ({}): ", players(&entries)),
-                &format!("â€¢ *{asc}* (cont.): "),
+                &format!("\u{2022} *{asc}* ({}): ", players(&entries)),
+                &format!("\u{2022} *{asc}* (cont.): "),
                 &items,
                 WRAP,
             ));
@@ -118,11 +121,11 @@ pub fn render_roster(
     }
     if !unknown.is_empty() {
         out.push(String::new());
-        out.push("**Unknown class** â€” re-add these builds to fill it in".to_string());
+        out.push("**Unknown class** \u{2014} re-add these builds to fill it in".to_string());
         let mut entries: Vec<_> = unknown.iter().map(|r| (r.0, r.1.as_str())).collect();
         entries.sort_by_cached_key(|(o, b)| (name_of(*o).to_lowercase(), b.to_lowercase()));
         let items: Vec<String> = entries.iter().map(|(o, b)| entry(*o, b)).collect();
-        out.extend(wrap_items("â€¢ ", "â€¢ ", &items, WRAP));
+        out.extend(wrap_items("\u{2022} ", "\u{2022} ", &items, WRAP));
     }
     split_messages(&out, limit)
 }
@@ -130,6 +133,7 @@ pub fn render_roster(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::units;
     use std::collections::HashMap;
 
     fn name_of(i: i64) -> String {
@@ -173,14 +177,14 @@ mod tests {
         assert_eq!(
             rr(&rows(), None),
             vec![
-                "ðŸ§™ **BUILDS** â€” 6 players Â· 7 builds\n\
-                 \n**Huntress** â€” 3 players\n\
-                 â€¢ *Spirit Walker* (2): Tal â€” Twister Spirit Walker, Wanners â€” Minion Army Spirit Walker\n\
-                 â€¢ *Amazon* (1): Mako â€” Lightning Spear Amazon\n\
-                 \n**Monk** â€” 2 players\n\
-                 â€¢ *Invoker* (2): Jess â€” Backup Invoker, Jess â€” Ice Strike Invoker, Rook â€” Tempest Flurry\n\
-                 \n**Witch** â€” 1 player\n\
-                 â€¢ *Lich* (1): Ash â€” Contagion Lich"
+                "\u{1F9D9} **BUILDS** \u{2014} 6 players \u{00B7} 7 builds\n\
+                 \n**Huntress** \u{2014} 3 players\n\
+                 \u{2022} *Spirit Walker* (2): Tal \u{2014} Twister Spirit Walker, Wanners \u{2014} Minion Army Spirit Walker\n\
+                 \u{2022} *Amazon* (1): Mako \u{2014} Lightning Spear Amazon\n\
+                 \n**Monk** \u{2014} 2 players\n\
+                 \u{2022} *Invoker* (2): Jess \u{2014} Backup Invoker, Jess \u{2014} Ice Strike Invoker, Rook \u{2014} Tempest Flurry\n\
+                 \n**Witch** \u{2014} 1 player\n\
+                 \u{2022} *Lich* (1): Ash \u{2014} Contagion Lich"
             ]
         );
     }
@@ -189,7 +193,9 @@ mod tests {
     fn class_filter_case_insensitive() {
         let out = rr(&rows(), Some("monk"));
         assert_eq!(out.len(), 1);
-        assert!(out[0].starts_with("ðŸ§™ **BUILDS â€” Monk** â€” 2 players Â· 3 builds\n"));
+        assert!(out[0].starts_with(
+            "\u{1F9D9} **BUILDS \u{2014} Monk** \u{2014} 2 players \u{00B7} 3 builds\n"
+        ));
         assert!(!out[0].contains("Huntress") && !out[0].contains("Witch"));
     }
 
@@ -208,13 +214,11 @@ mod tests {
             row(2, "Fresh Witch", "Witch", ""),
         ];
         let out = rr(&r, None).remove(0);
-        assert!(
-            out.contains(
-                "**Witch** â€” 1 player\nâ€¢ *No ascendancy yet* (1): Tal â€” Fresh Witch"
-            )
-        );
+        assert!(out.contains(
+            "**Witch** \u{2014} 1 player\n\u{2022} *No ascendancy yet* (1): Tal \u{2014} Fresh Witch"
+        ));
         assert!(out.ends_with(
-            "**Unknown class** â€” re-add these builds to fill it in\nâ€¢ Wanners â€” Old build"
+            "**Unknown class** \u{2014} re-add these builds to fill it in\n\u{2022} Wanners \u{2014} Old build"
         ));
     }
 
@@ -222,7 +226,7 @@ mod tests {
     fn empty() {
         assert_eq!(
             rr(&[], None),
-            vec!["No builds registered yet â€” add one with /build add."]
+            vec!["No builds registered yet \u{2014} add one with /build add."]
         );
     }
 
@@ -239,7 +243,7 @@ mod tests {
             })
             .collect();
         let chunks = rr(&r, None);
-        assert!(chunks.iter().all(|c| c.chars().count() <= 2000));
+        assert!(chunks.iter().all(|c| units(c) <= 2000));
         let joined = chunks.join("\n");
         assert!((0..200).all(|i| joined.contains(&format!("Build number {i:03}"))));
     }
@@ -261,6 +265,6 @@ mod tests {
         )
         .remove(0);
         crate::classes::set_class_icons(HashMap::new());
-        assert!(out.contains("<:poe2_class_monk:1> **Monk** â€” 1 player"));
+        assert!(out.contains("<:poe2_class_monk:1> **Monk** \u{2014} 1 player"));
     }
 }

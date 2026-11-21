@@ -141,7 +141,7 @@ mod tests {
         let _g = lock();
         let r: Vec<(i64, String)> = (0..300).map(|i| (i, "Breach".to_string())).collect();
         let chunks = render_farms(&r, &name_of, 2000);
-        assert!(chunks.iter().all(|c| c.chars().count() <= 2000));
+        assert!(chunks.iter().all(|c| crate::text::units(c) <= 2000));
         let joined = chunks.join("\n");
         assert!((5..300).all(|i| joined.contains(&format!("p{i}"))));
     }

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::db::Need;
-use crate::pob::SLOT_ORDER;
+use crate::pob::slot_rank as slot_index;
 use crate::text::{WRAP, split_messages, wrap_items};
 
 pub const EMPTY_TEXT: &str =
@@ -37,13 +37,6 @@ pub struct WantedLine {
     pub wanters: Vec<(i64, u32)>,
     /// Build-enabling for at least one player.
     pub core: bool,
-}
-
-fn slot_index(slot: &str) -> usize {
-    SLOT_ORDER
-        .iter()
-        .position(|s| *s == slot)
-        .unwrap_or(SLOT_ORDER.len())
 }
 
 pub fn aggregate(needs: &[Need]) -> Vec<WantedLine> {
@@ -327,7 +320,7 @@ mod tests {
             })
             .collect();
         let chunks = rl(&aggregate(&needs));
-        assert!(chunks.iter().all(|c| c.chars().count() <= 2000));
+        assert!(chunks.iter().all(|c| crate::text::units(c) <= 2000));
         let joined = chunks.join("\n");
         for i in 0..300 {
             assert!(joined.contains(&format!("Nice Ring Number {i:03}")));
@@ -350,7 +343,7 @@ mod tests {
             .collect();
         let chunks = rl(&aggregate(&needs));
         assert!(chunks.len() > 1);
-        assert!(chunks.iter().all(|c| c.chars().count() <= 2000));
+        assert!(chunks.iter().all(|c| crate::text::units(c) <= 2000));
         assert!(chunks[0].starts_with("📜 **WANTED UNIQUES**"));
         assert!(chunks[1..].iter().all(|c| !c.contains("WANTED UNIQUES")));
         let joined = chunks.join("\n");
