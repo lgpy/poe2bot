@@ -32,7 +32,12 @@ async def fetch_image(session, url: str) -> bytes | None:
         async with session.get(url, timeout=aiohttp.ClientTimeout(total=8)) as resp:
             if resp.status != 200 or not resp.headers.get("Content-Type", "").startswith("image/"):
                 return None
-            data = await resp.content.read(_MAX_IMAGE_BYTES + 1)
+            buf = bytearray()
+            async for chunk in resp.content.iter_chunked(64 * 1024):
+                buf += chunk
+                if len(buf) > _MAX_IMAGE_BYTES:
+                    return None
+            data = bytes(buf)
     except (aiohttp.ClientError, asyncio.TimeoutError):
         return None
     if not data or len(data) > _MAX_IMAGE_BYTES:
