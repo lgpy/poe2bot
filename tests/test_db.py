@@ -323,6 +323,13 @@ def test_farms_set_and_list(db):
     assert db.farms_of(A) == []
 
 
+def test_retired_mechanics_dropped_on_open(tmp_path):
+    p = str(tmp_path / "r.db")
+    d = Database(p)
+    d.set_farms(A, ["Breach", "Pinnacle bosses"])
+    assert Database(p).farms_of(A) == ["Breach"]
+
+
 def test_owners_include_farmers_and_removal_clears_farms(db):
     db.set_farms(A, ["Breach"])
     assert A in db.owners()

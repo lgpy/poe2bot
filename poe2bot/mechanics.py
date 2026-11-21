@@ -11,7 +11,6 @@ MECHANICS: list[str] = [
     "Essences",
     "Trial of the Sekhemas",
     "Trial of Chaos",
-    "Pinnacle bosses",
     "Vaal temple / Incursion",
     "Runes of Aldur",
 ]
@@ -25,7 +24,6 @@ ICONS: dict[str, str] = {
     "Essences": "🔮",
     "Trial of the Sekhemas": "🏜️",
     "Trial of Chaos": "🎲",
-    "Pinnacle bosses": "👑",
     "Vaal temple / Incursion": "🛕",
     "Runes of Aldur": "🗿",
 }

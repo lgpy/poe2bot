@@ -108,6 +108,10 @@ class Database:
                 if column == "last_active":
                     # Existing builds start their 21-day clock now, not from when they were added.
                     self._conn.execute("UPDATE builds SET last_active = ?", (_now(),))
+        # Mechanics removed from mechanics.py stop showing up in /farms.
+        self._conn.execute(
+            f"DELETE FROM farms WHERE mechanic NOT IN ({','.join('?' * len(MECHANICS))})", MECHANICS
+        )
         self._conn.commit()
 
     # --- builds -----------------------------------------------------------
