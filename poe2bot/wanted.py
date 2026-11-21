@@ -6,6 +6,7 @@ from typing import Callable
 
 from poe2bot.db import Need
 from poe2bot.pob import SLOT_ORDER
+from poe2bot.text import split_messages, wrap_items
 
 SLOT_PLURAL = {
     "Weapon": "Weapons", "Offhand": "Off-hands", "Helmet": "Helmets", "Body Armour": "Body Armours",
@@ -24,9 +25,6 @@ class WantedLine:
     core: bool = False  # build-enabling for at least one player
 
 
-NICE_WRAP = 500  # wrap long nice-to-have slot lines at commas around this length
-
-
 def _slot_index(slot: str) -> int:
     return SLOT_ORDER.index(slot) if slot in SLOT_ORDER else len(SLOT_ORDER)
 
@@ -42,24 +40,6 @@ def aggregate(needs: list[Need]) -> list[WantedLine]:
     lines = [WantedLine(g["name"], g["base"], g["slot"], sorted(g["wanters"]), g["core"]) for g in grouped.values()]
     lines.sort(key=lambda l: (_slot_index(l.slot), l.name.lower()))
     return lines
-
-
-def _wrap(prefix: str, items: list[str]) -> list[str]:
-    out, cur = [], prefix
-    for i, item in enumerate(items):
-        piece = item if cur.endswith(": ") else ", " + item
-        if _units(cur + piece) > NICE_WRAP and not cur.endswith(": "):
-            out.append(cur)
-            cur = prefix.replace("__: ", "__ (cont.): ") + item
-        else:
-            cur += piece
-    out.append(cur)
-    return out
-
-
-def _units(s: str) -> int:
-    """Length as Discord counts it (UTF-16 code units)."""
-    return len(s.encode("utf-16-le")) // 2
 
 
 def _plural(n: int, word: str) -> str:
@@ -94,24 +74,6 @@ def render_list(lines: list[WantedLine], name_of: Callable[[int], str], limit: i
         for slot in sorted(by_slot, key=_slot_index):
             items = sorted(by_slot[slot], key=lambda l: (-len(l.wanters), l.name.lower()))
             labels = [l.name + (f" ({len(l.wanters)})" if len(l.wanters) > 1 else "") for l in items]
-            out += _wrap(f"__{SLOT_PLURAL.get(slot, slot)}__: ", labels)
-
-    chunks: list[str] = []
-    buf: list[str] = []
-    size = 0
-    for ln in out:
-        line = ln
-        while _units(line) > limit:  # a single absurdly long line is truncated rather than breaking the split
-            line = line[:-1]
-        extra = _units(line) + (1 if buf else 0)
-        if buf and size + extra > limit:
-            chunks.append("\n".join(buf).strip("\n"))
-            buf, size = [], 0
-            extra = _units(line)
-        if not buf and line == "":
-            continue
-        buf.append(line)
-        size += extra
-    if buf:
-        chunks.append("\n".join(buf).strip("\n"))
-    return chunks
+            label = SLOT_PLURAL.get(slot, slot)
+            out += wrap_items(f"__{label}__: ", f"__{label}__ (cont.): ", labels)
+    return split_messages(out, limit)
