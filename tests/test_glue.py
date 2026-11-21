@@ -512,7 +512,7 @@ def test_farming_picker_preselects_and_saves(tmp_path):
     owner = FakeInteraction()
     asyncio.run(view.apply(owner, ["Breach", "Delirium"]))
     assert db.farms_of(7) == ["Breach", "Delirium"]
-    assert "Breach, Delirium" in owner.response.sent[-1]
+    assert "🖐️ Breach, 🌫️ Delirium" in owner.response.sent[-1]
 
     asyncio.run(view.apply(owner, []))
     assert db.farms_of(7) == []

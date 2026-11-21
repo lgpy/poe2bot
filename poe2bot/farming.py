@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Callable
 
-from poe2bot.mechanics import MECHANICS
+from poe2bot.mechanics import MECHANICS, icon
 from poe2bot.text import split_messages, wrap_items
 
 
@@ -23,5 +23,6 @@ def render_farms(rows: list[tuple[int, str]], name_of: Callable[[int], str], lim
     out = [f"🌾 **FARMING** — {len(players)} player{'s' if len(players) != 1 else ''}", ""]
     for mech in sorted(by_mech, key=lambda m: (-len(by_mech[m]), _index(m), m)):
         names = sorted((name_of(o) for o in by_mech[mech]), key=str.lower)
-        out += wrap_items(f"**{mech}** ({len(names)}): ", f"**{mech}** (cont.): ", names)
+        label = f"{icon(mech)} **{mech}**" if icon(mech) else f"**{mech}**"
+        out += wrap_items(f"{label} ({len(names)}): ", f"{label} (cont.): ", names)
     return split_messages(out, limit)

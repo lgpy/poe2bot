@@ -6,7 +6,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from poe2bot.farming import render_farms
-from poe2bot.mechanics import MECHANICS
+from poe2bot.mechanics import MECHANICS, icon
 
 
 class FarmPicker(discord.ui.View):
@@ -20,7 +20,8 @@ class FarmPicker(discord.ui.View):
             placeholder="What are you farming right now?",
             min_values=0,
             max_values=len(options),
-            options=[discord.SelectOption(label=m, value=m, default=m in current) for m in options],
+            options=[discord.SelectOption(label=m, value=m, default=m in current, emoji=icon(m) or None)
+                     for m in options],
         )
         self.select.callback = self._on_select
         self.add_item(self.select)
@@ -35,7 +36,7 @@ class FarmPicker(discord.ui.View):
         db = self.bot.db
         db.set_farms(self.owner_id, mechanics)
         db.touch_owner(self.owner_id)
-        now = db.farms_of(self.owner_id)
+        now = [f"{icon(m)} {m}".strip() for m in db.farms_of(self.owner_id)]
         msg = f"Saved — you're farming: {', '.join(now)}." if now else "Saved — you're not farming anything right now."
         await interaction.response.send_message(msg, ephemeral=True)
 
