@@ -78,7 +78,7 @@ pub fn handle_want(
             m += " One of your builds already wants it, so the list counts the bigger number, not both.";
         }
         if core {
-            m += " Marked as **build-enabling** \u{1F525}.";
+            m += " Marked as **build-enabling**.";
         }
         m
     };
@@ -127,7 +127,7 @@ pub fn handle_priority(db: &Mutex<Database>, uid: i64, unique: &str) -> Result<R
         )));
     };
     let tier = if state {
-        "**build-enabling** \u{1F525}"
+        "**build-enabling**"
     } else {
         "**nice to have**"
     };
@@ -149,11 +149,7 @@ pub fn priority_choices(
         .into_iter()
         .filter(|(n, _)| contains_ci(n, current))
         .map(|(n, c)| {
-            let tier = if c {
-                "\u{1F525} build-enabling"
-            } else {
-                "nice to have"
-            };
+            let tier = if c { "build-enabling" } else { "nice to have" };
             (
                 clip(&format!("{n} \u{2014} {tier}"), MAX_LABEL),
                 clip(&n, MAX_LABEL),
@@ -285,7 +281,7 @@ pub async fn want(
     #[description = "Start typing a unique's name"]
     #[autocomplete = "catalog_autocomplete"]
     unique: String,
-    #[description = "Does your build need it to work? (puts it in the \u{1F525} section)"]
+    #[description = "Does your build need it to work? (puts it in the build-enabling section)"]
     core: Option<bool>,
 ) -> Result<(), Error> {
     let reply = handle_want(
@@ -497,10 +493,7 @@ mod tests {
         let r = handle_want(&db, 7, "Headhunter", true).unwrap();
         assert_eq!(needs(&db), [("Headhunter".to_string(), true)]);
         assert!(r.content.contains("build-enabling"));
-        assert!(
-            r.content
-                .ends_with(" Marked as **build-enabling** \u{1F525}.")
-        );
+        assert!(r.content.ends_with(" Marked as **build-enabling**."));
     }
 
     #[test]
@@ -516,15 +509,12 @@ mod tests {
         );
         let r = handle_priority(&db, 7, "headhunter").unwrap();
         assert!(r.content.contains("now **build-enabling**"));
-        assert_eq!(
-            r.content,
-            "**headhunter** is now **build-enabling** \u{1F525}."
-        );
+        assert_eq!(r.content, "**headhunter** is now **build-enabling**.");
         assert!(r.refresh_list);
         assert_eq!(needs(&db), [("Headhunter".to_string(), true)]);
         assert_eq!(
             priority_choices(&db, 7, "HUNT").unwrap()[0].0,
-            "Headhunter \u{2014} \u{1F525} build-enabling"
+            "Headhunter \u{2014} build-enabling"
         );
         let r = handle_priority(&db, 7, "Headhunter").unwrap();
         assert!(r.content.contains("now **nice to have**"));

@@ -273,7 +273,7 @@ pub async fn handle_add(
     lines.extend(parsed.uniques.iter().map(|u| unique_line(u, &found)));
     lines.push(
         "\nWhich of these does your build **need to work**? Pick them below (optional) \u{2014} \
-         they go in the \u{1F525} section of the list; the rest are nice to have."
+         they go in the build-enabling section of the list; the rest are nice to have."
             .into(),
     );
     let names: Vec<String> = parsed.uniques.iter().map(|u| u.name.clone()).collect();

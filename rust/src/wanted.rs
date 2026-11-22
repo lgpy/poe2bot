@@ -7,7 +7,7 @@ use crate::pob::slot_rank as slot_index;
 use crate::text::{WRAP, split_messages, wrap_items};
 
 pub const EMPTY_TEXT: &str =
-    "📜 **WANTED UNIQUES** — nothing wanted right now. Add a build with /build add.";
+    "**WANTED UNIQUES** — nothing wanted right now. Add a build with /build add.";
 
 pub fn slot_plural(slot: &str) -> &str {
     match slot {
@@ -93,14 +93,14 @@ pub fn render_list(
     });
     let nice: Vec<&WantedLine> = lines.iter().filter(|l| !l.core).collect();
     let mut out: Vec<String> = vec![format!(
-        "📜 **WANTED UNIQUES** — {} build-enabling · {} nice-to-have · {}",
+        "**WANTED UNIQUES** — {} build-enabling · {} nice-to-have · {}",
         core.len(),
         nice.len(),
         plural(players.len(), "player")
     )];
     if !core.is_empty() {
         out.push(String::new());
-        out.push("🔥 **BUILD-ENABLING — pick these up!**".to_string());
+        out.push("**BUILD-ENABLING — pick these up!**".to_string());
         let mut current_slot: Option<&str> = None;
         for l in &core {
             if current_slot != Some(l.slot.as_str()) {
@@ -134,7 +134,7 @@ pub fn render_list(
     }
     if !nice.is_empty() {
         out.push(String::new());
-        out.push("✨ **Nice to have**".to_string());
+        out.push("**Nice to have**".to_string());
         let mut by_slot: BTreeMap<(usize, &str), Vec<&WantedLine>> = BTreeMap::new();
         for l in &nice {
             by_slot
@@ -228,13 +228,13 @@ mod tests {
         assert_eq!(
             rl(&lines),
             vec![
-                "📜 **WANTED UNIQUES** — 2 build-enabling · 3 nice-to-have · 3 players\n\
-                 \n🔥 **BUILD-ENABLING — pick these up!**\n\
+                "**WANTED UNIQUES** — 2 build-enabling · 3 nice-to-have · 3 players\n\
+                 \n**BUILD-ENABLING — pick these up!**\n\
                  __Rings__\n\
                  • **Kalandra's Touch** (Ring) — Rook ×2\n\
                  __Belts__\n\
                  • **Headhunter** (Heavy Belt) — Jess, Mako **[2]**\n\
-                 \n✨ **Nice to have**\n\
+                 \n**Nice to have**\n\
                  __Rings__: Ventor's Gamble (2), Evergrasping Ring\n\
                  __Belts__: Soul Tether"
             ]
@@ -273,9 +273,7 @@ mod tests {
         )]))
         .remove(0);
         assert!(
-            out.starts_with(
-                "📜 **WANTED UNIQUES** — 0 build-enabling · 1 nice-to-have · 1 player\n"
-            )
+            out.starts_with("**WANTED UNIQUES** — 0 build-enabling · 1 nice-to-have · 1 player\n")
         );
         assert!(!out.contains("BUILD-ENABLING"));
         assert!(out.ends_with("__Belts__: Headhunter"));
@@ -291,7 +289,7 @@ mod tests {
     fn empty() {
         assert_eq!(
             rl(&[]),
-            vec!["📜 **WANTED UNIQUES** — nothing wanted right now. Add a build with /build add."]
+            vec!["**WANTED UNIQUES** — nothing wanted right now. Add a build with /build add."]
         );
     }
 
@@ -344,7 +342,7 @@ mod tests {
         let chunks = rl(&aggregate(&needs));
         assert!(chunks.len() > 1);
         assert!(chunks.iter().all(|c| crate::text::units(c) <= 2000));
-        assert!(chunks[0].starts_with("📜 **WANTED UNIQUES**"));
+        assert!(chunks[0].starts_with("**WANTED UNIQUES**"));
         assert!(chunks[1..].iter().all(|c| !c.contains("WANTED UNIQUES")));
         let joined = chunks.join("\n");
         for i in 0..300 {
