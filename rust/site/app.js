@@ -26,7 +26,7 @@ function safeUrl(u) {
 }
 /** Build pages: https on exactly these hosts (the same allowlist the bot exports with), no
  *  user info, no port. Checked again here in case data.json was tampered with. */
-const BUILD_HOSTS = new Set(["pobb.in", "poe.ninja", "www.poe.ninja", "pastebin.com", "maxroll.gg", "www.maxroll.gg"]);
+const BUILD_HOSTS = new Set(["pobb.in", "poe.ninja", "www.poe.ninja", "pastebin.com", "maxroll.gg", "www.maxroll.gg", "mobalytics.gg", "www.mobalytics.gg"]);
 function safeBuildUrl(u) {
   if (typeof u !== "string" || !u || /[\\\s]/.test(u)) return null;
   // The authority exactly as written (no user info, no port) must itself be an allowed host.

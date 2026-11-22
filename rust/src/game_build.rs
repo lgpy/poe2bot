@@ -94,8 +94,14 @@ fn str_field(entry: &serde_json::Map<String, Value>, key: &str) -> String {
     }
 }
 
-/// Hosts a .build file's `"link"` may point to (Maxroll's planner writes its own link there).
-pub const BUILD_FILE_LINK_HOSTS: [&str; 2] = ["maxroll.gg", "www.maxroll.gg"];
+/// Hosts a .build file's `"link"` may point to (Maxroll's planner and Mobalytics write their
+/// own link there).
+pub const BUILD_FILE_LINK_HOSTS: [&str; 4] = [
+    "maxroll.gg",
+    "www.maxroll.gg",
+    "mobalytics.gg",
+    "www.mobalytics.gg",
+];
 
 fn is_id(s: &str, max: usize) -> bool {
     !s.is_empty()
@@ -104,21 +110,33 @@ fn is_id(s: &str, max: usize) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
-/// The .build file's string `"link"` field, if it is a Maxroll planner link:
-/// `https://maxroll.gg/poe2/planner/<id>` (`www.` allowed), `<id>` and an optional fragment
-/// made of `[A-Za-z0-9_-]`. Normalized to `https://maxroll.gg/poe2/planner/<id>[#fragment]`;
-/// a query string or a trailing slash is dropped, anything else is refused.
+/// The .build file's string `"link"` field, if it is a known build page:
+/// - Maxroll planner: `https://maxroll.gg/poe2/planner/<id>`
+/// - Mobalytics: `https://mobalytics.gg/poe-2/builds/<slug>` or
+///   `https://mobalytics.gg/poe-2/profile/<user>/builds/<slug>`
+///
+/// `www.` is allowed; every path part and an optional fragment must be `[A-Za-z0-9_-]`.
+/// Normalized without `www.`, query string or trailing slash; anything else is refused.
 pub fn build_file_link(text: &str) -> Option<String> {
     let data: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     let link = data.get("link")?.as_str()?;
     let checked = crate::sources::https_link_on(link, &BUILD_FILE_LINK_HOSTS)?;
     let u = url::Url::parse(&checked).ok()?;
     let path = u.path().strip_suffix('/').unwrap_or(u.path());
-    let id = path.strip_prefix("/poe2/planner/")?;
-    if !is_id(id, 64) {
+    let host = u.host_str()?.trim_start_matches("www.");
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    let ok = match (host, parts.as_slice()) {
+        ("maxroll.gg", ["poe2", "planner", id]) => is_id(id, 64),
+        ("mobalytics.gg", ["poe-2", "builds", slug]) => is_id(slug, 128),
+        ("mobalytics.gg", ["poe-2", "profile", user, "builds", slug]) => {
+            is_id(user, 64) && is_id(slug, 128)
+        }
+        _ => false,
+    };
+    if !ok {
         return None;
     }
-    let mut out = format!("https://maxroll.gg/poe2/planner/{id}");
+    let mut out = format!("https://{host}/{}", parts.join("/"));
     match u.fragment() {
         None | Some("") => {}
         Some(f) if is_id(f, 64) => {
@@ -405,7 +423,27 @@ mod tests {
             with(json!("https://MAXROLL.gg/poe2/planner/ab#")).as_deref(),
             Some("https://maxroll.gg/poe2/planner/ab")
         );
+        // Mobalytics build pages (the real link from a Mobalytics .build export)
+        assert_eq!(
+            with(json!("https://mobalytics.gg/poe-2/builds/ice-shot-deadeye")).as_deref(),
+            Some("https://mobalytics.gg/poe-2/builds/ice-shot-deadeye")
+        );
+        assert_eq!(
+            with(json!(
+                "https://www.mobalytics.gg/poe-2/profile/some-user/builds/my_build/?x=1"
+            ))
+            .as_deref(),
+            Some("https://mobalytics.gg/poe-2/profile/some-user/builds/my_build")
+        );
         for bad in [
+            json!("https://mobalytics.gg/"),
+            json!("https://mobalytics.gg/poe-2/builds/"),
+            json!("https://mobalytics.gg/poe-2/tier-list"),
+            json!("https://mobalytics.gg/poe-2/builds/a/extra"),
+            json!("https://mobalytics.gg/poe-2/builds/a%20b"),
+            json!("https://mobalytics.gg.evil.example/poe-2/builds/x"),
+            json!("https://maxroll.gg/poe-2/builds/x"),
+            json!("https://mobalytics.gg/poe2/planner/x"),
             json!("https://maxroll.gg/"),
             json!("https://maxroll.gg/poe2/planner/"),
             json!("https://maxroll.gg/poe2/build-guides/abc"),

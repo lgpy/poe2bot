@@ -150,11 +150,12 @@ the same between updates but can't be turned back into Discord ids.
   their builds, the uniques they still need and what they farm. Player names anywhere on the
   site link to their page.
 - **Build links:** builds added from a pobb.in, poe.ninja or pastebin link get an "Open build"
-  link to that page (the normal page, not the raw code). Builds added from a Maxroll `.build`
-  file link to the Maxroll planner page saved in the file. Builds added from a pasted code or
+  link to that page (the normal page, not the raw code). Builds added from a Maxroll or
+  Mobalytics `.build` file link to the build page saved in the file. Builds added from a pasted code or
   a `.txt` file have no link; to get one, add the build again from its link (same name
   replaces it). Builds added from a link before this feature get their link automatically.
-  Only https links to pobb.in, poe.ninja, pastebin.com and maxroll.gg are ever shown.
+  Only https links to pobb.in, poe.ninja, pastebin.com, maxroll.gg and mobalytics.gg are ever
+  shown.
 - **How often it updates:** the bot checks once a minute and rewrites the files only when
   something changed. The first update happens about 10 seconds after startup.
 - **Item pictures:** they're downloaded from the PoE2 wiki, at most 10 per minute, so on a

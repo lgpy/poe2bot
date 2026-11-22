@@ -217,13 +217,15 @@ fn hashed_key(salt: &str, text: &str) -> String {
 }
 
 /// Hosts a build link may point to on the public site.
-pub const BUILD_LINK_HOSTS: [&str; 6] = [
+pub const BUILD_LINK_HOSTS: [&str; 8] = [
     "pobb.in",
     "poe.ninja",
     "www.poe.ninja",
     "pastebin.com",
     "maxroll.gg",
     "www.maxroll.gg",
+    "mobalytics.gg",
+    "www.mobalytics.gg",
 ];
 
 /// The link if it's https on one of `BUILD_LINK_HOSTS`, with no userinfo or port.
