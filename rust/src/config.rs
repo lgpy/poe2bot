@@ -9,10 +9,14 @@ pub struct Config {
     pub db_path: String,
     /// Folder the static website is written to (`SITE_DIR`, default "site").
     pub site_dir: String,
+    /// Scratch folder wrangler runs in when publishing the site (next to `.env`).
+    pub wrangler_dir: String,
 }
 
 /// Default website folder, next to the `.env` file.
 pub const DEFAULT_SITE_DIR: &str = "site";
+/// Scratch folder for `wrangler pages deploy`, next to the `.env` file.
+pub const WRANGLER_DIR: &str = ".wrangler-work";
 
 /// Pure config parser: `get` looks up a variable by name.
 pub fn parse_config<F>(get: F) -> Result<Config, String>
@@ -51,6 +55,7 @@ where
         guild_id,
         db_path,
         site_dir,
+        wrangler_dir: WRANGLER_DIR.to_string(),
     })
 }
 
@@ -75,10 +80,12 @@ pub fn load_config() -> Result<Config, String> {
     Ok(cfg)
 }
 
-/// Resolve the relative paths in `cfg` (database file, website folder) against the `.env` folder.
+/// Resolve the relative paths in `cfg` (database file, website folder, wrangler scratch folder)
+/// against the `.env` folder.
 pub fn resolve_paths(cfg: &mut Config, env_dir: Option<&Path>) {
     cfg.db_path = resolve_db_path(&cfg.db_path, env_dir);
     cfg.site_dir = resolve_db_path(&cfg.site_dir, env_dir);
+    cfg.wrangler_dir = resolve_db_path(&cfg.wrangler_dir, env_dir);
 }
 
 #[cfg(test)]
@@ -142,8 +149,17 @@ mod tests {
                 guild_id: 42,
                 db_path: "poe2bot.db".into(),
                 site_dir: "site".into(),
+                wrangler_dir: ".wrangler-work".into(),
             }
         );
+    }
+
+    #[test]
+    fn wrangler_dir_sits_next_to_env() {
+        let mut c = cfg(&[("DISCORD_TOKEN", "t"), ("GUILD_ID", "1")]).unwrap();
+        let dir = Path::new("envdir");
+        resolve_paths(&mut c, Some(dir));
+        assert_eq!(c.wrangler_dir, dir.join(".wrangler-work").to_string_lossy());
     }
 
     #[test]

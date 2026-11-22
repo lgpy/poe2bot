@@ -6,3 +6,5 @@ __pycache__/
 .superpowers/
 # Website the bot generates next to .env (the page source is rust/site/index.html)
 /site/
+# Scratch folder for wrangler (Cloudflare Pages publishing)
+.wrangler-work/

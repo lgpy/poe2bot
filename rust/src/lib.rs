@@ -12,6 +12,7 @@ pub mod list_service;
 pub mod lootfilter;
 pub mod mechanics;
 pub mod pob;
+pub mod publish;
 pub mod roster;
 pub mod site;
 pub mod sources;

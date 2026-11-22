@@ -285,7 +285,14 @@ async fn site_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>)
     )
     .await;
     match result {
-        Ok(true) => tracing::info!("Site updated: {}", data.site_dir.display()),
+        Ok(true) => {
+            tracing::info!("Site updated: {}", data.site_dir.display());
+            // Own task: the site loop keeps ticking during a (slow) deploy, and a deploy
+            // requested meanwhile is queued by the publisher.
+            if let Some(publisher) = data.publisher.clone() {
+                tokio::spawn(async move { publisher.request().await });
+            }
+        }
         Ok(false) => {}
         Err(e) => tracing::error!("Website export failed ({}): {e}", data.site_dir.display()),
     }

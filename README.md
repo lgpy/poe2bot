@@ -149,9 +149,29 @@ item pictures, mechanic icons and class icons.
   the file directly in a browser won't work. To try it locally, run
   `python -m http.server -d site` and open <http://localhost:8000>.
 
-Publishing the folder to the internet (GitHub Pages, Cloudflare Pages and so on) isn't set up
-yet. The page itself is `rust/site/index.html` and is built into the program, so rebuild after
+The page itself is `rust/site/index.html` and is built into the program, so rebuild after
 changing it.
+
+### Publishing to Cloudflare Pages
+The bot can upload the folder to [Cloudflare Pages](https://pages.cloudflare.com) each time the
+site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishing is on only when
+`.env` has all three of these keys:
+
+| Key | What it is |
+|---|---|
+| `CLOUDFLARE_PAGES_PROJECT` | The Pages project name, for example `fat-ark-board`. The site is then at `https://fat-ark-board.pages.dev`. |
+| `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id. |
+| `CLOUDFLARE_API_TOKEN` | An API token with the **Cloudflare Pages: Edit** permission. Treat it as a password. |
+
+- **Node.js needed:** the computer running the bot needs Node.js (from <https://nodejs.org>),
+  because the bot uploads with `npx wrangler pages deploy`.
+- **How it runs:** one upload runs at a time. If the site changes during an upload, the bot
+  uploads once more afterwards. An upload taking over 3 minutes is stopped.
+- **Logs:** the log says "Site published to Cloudflare" after each upload. If an upload fails,
+  the log shows the end of wrangler's output, with the token removed.
+- **Scratch folder:** wrangler runs in a `.wrangler-work` folder next to `.env`.
+- **Turned off:** if any key is missing, the startup log says publishing is off and the site
+  is only written locally.
 
 ## Running the tests
 

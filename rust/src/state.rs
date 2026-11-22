@@ -11,6 +11,7 @@ use crate::catalog::{CatalogEntry, CatalogError, fetch_catalog};
 use crate::db::Database;
 use crate::icons::{SerenityGuild, class_assets_dir, sync_icons};
 use crate::list_service::{ListService, SerenityList};
+use crate::publish::Publisher;
 use crate::site::SiteState;
 use crate::sources::ReqwestHttp;
 
@@ -45,6 +46,8 @@ pub struct Data {
     pub site_dir: PathBuf,
     /// What the last website export wrote (and which pictures failed to download).
     pub(crate) site: Mutex<SiteState>,
+    /// Publishes the site to Cloudflare Pages after updates, when configured.
+    pub publisher: Option<std::sync::Arc<Publisher>>,
 }
 
 impl Data {
@@ -58,7 +61,14 @@ impl Data {
             icon_sync_running: AtomicBool::new(false),
             site_dir,
             site: Mutex::new(SiteState::default()),
+            publisher: None,
         }
+    }
+
+    /// Publish the site with this publisher after each update.
+    pub fn with_publisher(mut self, publisher: Publisher) -> Self {
+        self.publisher = Some(std::sync::Arc::new(publisher));
+        self
     }
 
     /// Short-lived database access. Drop the guard before any `.await`.
