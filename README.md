@@ -139,7 +139,19 @@ While it runs, the bot keeps a small static website up to date in a `site` folde
 your `.env` file. The site shows the wanted uniques with filters and search, who plays which class,
 and what everyone is farming. It contains `index.html`, `app.js`, `_headers`, `data.json` and an
 `img` folder with item pictures, mechanic icons and class icons. Players appear by their
-display name only. Their Discord ids are replaced with keys like `p0`, `p1`.
+display name only. Their Discord ids are replaced with keys like `p3fa9c1d2e4`, made from a
+secret random salt the bot keeps in its database (it's never put on the site), so the keys stay
+the same between updates but can't be turned back into Discord ids.
+- **Player pages:** the Players tab lists everyone with what they play and how many builds,
+  wanted uniques and farms they have. Each player has their own page (`#player-<key>`) with
+  their builds, the uniques they still need and what they farm. Player names anywhere on the
+  site link to their page.
+- **Build links:** builds added from a pobb.in, poe.ninja or pastebin link get an "Open build"
+  link to that page (the normal page, not the raw code). Builds added from a Maxroll `.build`
+  file link to the Maxroll planner page saved in the file. Builds added from a pasted code or
+  a `.txt` file have no link; to get one, add the build again from its link (same name
+  replaces it). Builds added from a link before this feature get their link automatically.
+  Only https links to pobb.in, poe.ninja, pastebin.com and maxroll.gg are ever shown.
 - **How often it updates:** the bot checks once a minute and rewrites the files only when
   something changed. The first update happens about 10 seconds after startup.
 - **Item pictures:** they're downloaded from the PoE2 wiki, at most 10 per minute, so on a

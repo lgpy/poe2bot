@@ -214,23 +214,37 @@ fn looks_like_url(s: &str) -> bool {
     dot > 0 && tld.len() >= 2 && tld.chars().all(|c| c.is_ascii_alphabetic())
 }
 
-fn pobb(s: &str) -> Option<String> {
+/// A supported link, as (raw endpoint the bot downloads, page a person would open).
+struct Link {
+    raw: String,
+    page: String,
+}
+
+fn pobb(s: &str) -> Option<Link> {
     let rest = strip_ci(strip_scheme_www(s), "pobb.in/")?;
     let p = rest.strip_suffix('/').unwrap_or(rest);
     let segs: Vec<&str> = p.split('/').collect();
     let ok = |x: &str| all_chars(x, is_word_dash);
     let is_raw = |x: &str| x.eq_ignore_ascii_case("raw");
-    let id = match segs.as_slice() {
-        [u, user, id, raw] if u.eq_ignore_ascii_case("u") && is_raw(raw) && ok(user) => id,
-        [u, user, id] if u.eq_ignore_ascii_case("u") && ok(user) => id,
-        [id, raw] if is_raw(raw) => id,
-        [id] => id,
+    let (user, id) = match segs.as_slice() {
+        [u, user, id, raw] if u.eq_ignore_ascii_case("u") && is_raw(raw) && ok(user) => {
+            (Some(*user), *id)
+        }
+        [u, user, id] if u.eq_ignore_ascii_case("u") && ok(user) => (Some(*user), *id),
+        [id, raw] if is_raw(raw) => (None, *id),
+        [id] => (None, *id),
         _ => return None,
     };
-    ok(id).then(|| format!("https://pobb.in/{id}/raw"))
+    ok(id).then(|| Link {
+        raw: format!("https://pobb.in/{id}/raw"),
+        page: match user {
+            Some(u) => format!("https://pobb.in/u/{u}/{id}"),
+            None => format!("https://pobb.in/{id}"),
+        },
+    })
 }
 
-fn pastebin(s: &str) -> Option<String> {
+fn pastebin(s: &str) -> Option<Link> {
     let rest = strip_ci(strip_scheme_www(s), "pastebin.com/")?;
     let p = rest.strip_suffix('/').unwrap_or(rest);
     let id = match p.split('/').collect::<Vec<_>>().as_slice() {
@@ -238,10 +252,13 @@ fn pastebin(s: &str) -> Option<String> {
         [id] => id.to_string(),
         _ => return None,
     };
-    all_chars(&id, is_word).then(|| format!("https://pastebin.com/raw/{id}"))
+    all_chars(&id, is_word).then(|| Link {
+        raw: format!("https://pastebin.com/raw/{id}"),
+        page: format!("https://pastebin.com/{id}"),
+    })
 }
 
-fn poe_ninja(s: &str) -> Option<String> {
+fn poe_ninja(s: &str) -> Option<Link> {
     let rest = strip_ci(strip_scheme_www(s), "poe.ninja/poe2/pob/")?;
     let p = rest.strip_suffix('/').unwrap_or(rest);
     let id = match p.split('/').collect::<Vec<_>>().as_slice() {
@@ -249,22 +266,64 @@ fn poe_ninja(s: &str) -> Option<String> {
         [id] => id.to_string(),
         _ => return None,
     };
-    all_chars(&id, is_word_dash).then(|| format!("https://poe.ninja/poe2/pob/raw/{id}"))
+    all_chars(&id, is_word_dash).then(|| Link {
+        raw: format!("https://poe.ninja/poe2/pob/raw/{id}"),
+        page: format!("https://poe.ninja/poe2/pob/{id}"),
+    })
 }
 
-pub fn parse_source(text: &str) -> Result<SourceRef, PobError> {
+/// The supported link in what a player pasted. Ok(None) = not a link (a PoB code).
+fn supported_link(text: &str) -> Result<Option<Link>, PobError> {
     let s = text.trim().trim_matches(|c| c == '<' || c == '>').trim();
     if !looks_like_url(s) {
-        return Ok(SourceRef::code(text));
+        return Ok(None);
     }
     let end = s.find(['?', '#']).unwrap_or(s.len());
     let s = &s[..end];
     for rule in [pobb, pastebin, poe_ninja] {
-        if let Some(url) = rule(s) {
-            return Ok(SourceRef::url(url));
+        if let Some(link) = rule(s) {
+            return Ok(Some(link));
         }
     }
     Err(PobError(UNSUPPORTED.to_string()))
+}
+
+pub fn parse_source(text: &str) -> Result<SourceRef, PobError> {
+    match supported_link(text)? {
+        Some(link) => Ok(SourceRef::url(link.raw)),
+        None => Ok(SourceRef::code(text)),
+    }
+}
+
+/// `s` if it is an https URL whose host is exactly one of `hosts` (lowercase), with no
+/// userinfo and no port (not even `:443`). Returns the URL as the `url` crate writes it.
+pub fn https_link_on(s: &str, hosts: &[&str]) -> Option<String> {
+    let s = s.trim();
+    if s.contains(|c: char| c == '\\' || c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let rest = strip_ci(s, "https://")?;
+    // The authority as written: rejects "user@host", "host:443" and backslash tricks.
+    let authority = &rest[..rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len())];
+    if authority.contains(['@', ':']) {
+        return None;
+    }
+    let u = url::Url::parse(s).ok()?;
+    let host = u.host_str()?;
+    let ok = u.scheme() == "https"
+        && u.username().is_empty()
+        && u.password().is_none()
+        && u.port().is_none()
+        && authority.eq_ignore_ascii_case(host)
+        && hosts.contains(&host);
+    ok.then(|| u.to_string())
+}
+
+/// The page a person would open for a pasted pobb.in / poe.ninja / pastebin link: https,
+/// lowercase host without `www.`, no query or fragment, and not the raw endpoint
+/// ("pobb.in/AbC/raw?x=1" -> "https://pobb.in/AbC"). None for codes and other sites.
+pub fn page_link(text: &str) -> Option<String> {
+    supported_link(text).ok().flatten().map(|l| l.page)
 }
 
 pub async fn fetch_code(ref_: &SourceRef, http: &impl HttpGet) -> Result<String, PobError> {
@@ -443,6 +502,53 @@ mod tests {
             parse_source("https://pobb.in/AbC123xyz?ref=reddit#top").unwrap(),
             url("https://pobb.in/AbC123xyz/raw")
         );
+    }
+
+    #[test]
+    fn page_links_are_the_human_facing_pages() {
+        for (input, want) in [
+            ("https://pobb.in/AbC123xyz", "https://pobb.in/AbC123xyz"),
+            ("pobb.in/AbC123xyz/raw", "https://pobb.in/AbC123xyz"),
+            (
+                "http://www.POBB.in/AbC123xyz/?ref=x#top",
+                "https://pobb.in/AbC123xyz",
+            ),
+            ("<https://pobb.in/AbC123xyz>", "https://pobb.in/AbC123xyz"),
+            (
+                "https://pobb.in/u/some-user/AbC123xyz/raw",
+                "https://pobb.in/u/some-user/AbC123xyz",
+            ),
+            (
+                "https://poe.ninja/poe2/pob/1a2b3c",
+                "https://poe.ninja/poe2/pob/1a2b3c",
+            ),
+            (
+                "www.poe.ninja/poe2/pob/raw/1a2b3c?x",
+                "https://poe.ninja/poe2/pob/1a2b3c",
+            ),
+            (
+                "https://pastebin.com/Qw3rTy12",
+                "https://pastebin.com/Qw3rTy12",
+            ),
+            (
+                "pastebin.com/raw/Qw3rTy12#x",
+                "https://pastebin.com/Qw3rTy12",
+            ),
+        ] {
+            assert_eq!(page_link(input).as_deref(), Some(want), "{input}");
+        }
+        for none in [
+            "eNrtfQlz2zq",
+            "https://example.com/build/123",
+            "https://pobb.in.evil.example/AbC",
+            "https://maxroll.gg/poe2/planner/abc",
+            "javascript:alert(1)",
+            "https://pobb.in/a/b/c/d/e",
+            "(file: build.txt)",
+            "",
+        ] {
+            assert_eq!(page_link(none), None, "{none}");
+        }
     }
 
     #[tokio::test]

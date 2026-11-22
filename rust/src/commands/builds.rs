@@ -11,10 +11,10 @@ use crate::commands::{
     is_admin, name_fn, send,
 };
 use crate::db::{Database, WISHLIST};
-use crate::game_build::{looks_like_build_file, parse_build_file};
+use crate::game_build::{build_file_link, looks_like_build_file, parse_build_file};
 use crate::pob::{ParsedBuild, PobError, UniqueNeed, parse_pob};
 use crate::roster::render_roster;
-use crate::sources::{HttpGet, fetch_code, parse_source};
+use crate::sources::{HttpGet, fetch_code, page_link, parse_source};
 use crate::state::{Context, Error, lock_db};
 
 pub const MAX_ATTACHMENT_BYTES: u64 = 1_000_000;
@@ -165,25 +165,36 @@ impl UploadedFile for serenity::all::Attachment {
     }
 }
 
+/// A build read from a file or link: what it wants, where it came from, and its page (if any).
+struct Loaded {
+    parsed: ParsedBuild,
+    source: String,
+    link: Option<String>,
+}
+
 /// Read the build from the file or link. The outer error is unexpected (it reaches the error
 /// handler); the inner one is a message for the player.
 async fn load_build(
     http: &impl HttpGet,
     link_or_code: Option<&str>,
     file: Option<&impl UploadedFile>,
-) -> Result<Result<(ParsedBuild, String), PobError>, Error> {
+) -> Result<Result<Loaded, PobError>, Error> {
     if let Some(f) = file {
         if f.size() > MAX_ATTACHMENT_BYTES {
             return Ok(Err(PobError(TOO_LARGE.into())));
         }
         let code = String::from_utf8_lossy(&f.read().await?).into_owned();
         let source = format!("(file: {})", f.filename());
-        let parsed = if looks_like_build_file(&code) {
-            parse_build_file(&code)
+        let (parsed, link) = if looks_like_build_file(&code) {
+            (parse_build_file(&code), build_file_link(&code))
         } else {
-            parse_pob(&code)
+            (parse_pob(&code), None)
         };
-        return Ok(parsed.map(|p| (p, source)));
+        return Ok(parsed.map(|parsed| Loaded {
+            parsed,
+            source,
+            link,
+        }));
     }
     let Some(link) = link_or_code.filter(|l| !l.trim().is_empty()) else {
         return Ok(Err(PobError(NEED_INPUT.into())));
@@ -196,7 +207,11 @@ async fn load_build(
         Ok(c) => c,
         Err(e) => return Ok(Err(e)),
     };
-    Ok(parse_pob(&code).map(|p| (p, link.trim().to_string())))
+    Ok(parse_pob(&code).map(|parsed| Loaded {
+        parsed,
+        source: link.trim().to_string(),
+        link: page_link(link),
+    }))
 }
 
 pub async fn handle_add(
@@ -207,7 +222,11 @@ pub async fn handle_add(
     file: Option<&impl UploadedFile>,
     name: Option<&str>,
 ) -> Result<Reply, Error> {
-    let (parsed, source) = match load_build(http, link_or_code, file).await? {
+    let Loaded {
+        parsed,
+        source,
+        link,
+    } = match load_build(http, link_or_code, file).await? {
         Ok(v) => v,
         Err(e) => return Ok(Reply::private(e.0)),
     };
@@ -223,13 +242,14 @@ pub async fn handle_add(
         build_name = format!("{build_name} (build)"); // the Wishlist name is reserved for /want
     }
     let replaced = db.build_exists(uid, &build_name)?;
-    let build_id = db.upsert_build(
+    let build_id = db.upsert_build_linked(
         uid,
         &build_name,
         &source,
         &parsed.uniques,
         &parsed.class_name,
         &parsed.ascendancy,
+        link.as_deref(),
     )?;
 
     if parsed.uniques.is_empty() {
@@ -613,6 +633,70 @@ mod tests {
             .collect();
         assert_eq!(names, ["Kalandra's Touch"]);
         assert!(r.content.contains("Spirit Walker"));
+    }
+
+    fn link_of(db: &Mutex<Database>, name: &str) -> Option<String> {
+        lock_db(db)
+            .roster_with_links()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.name == name)
+            .and_then(|r| r.link)
+    }
+
+    #[test]
+    fn add_stores_the_build_link() {
+        use crate::sources::fake::Canned;
+        let db = db();
+        // a supported link: its page (not the raw endpoint, no query) is stored
+        let http = FakeHttp::new(vec![Canned::Text(200, hh_build())]);
+        run(handle_add(
+            &db,
+            &http,
+            7,
+            Some(" https://pobb.in/AbC123/raw?ref=x "),
+            None::<&FakeFile>,
+            Some("Linked"),
+        ))
+        .unwrap();
+        assert_eq!(
+            link_of(&db, "Linked").as_deref(),
+            Some("https://pobb.in/AbC123")
+        );
+        // re-adding the same build from a pasted code replaces the link with none
+        add(&db, Some(&hh_build()), None, Some("Linked"));
+        assert_eq!(link_of(&db, "Linked"), None);
+        // a Maxroll .build file with its link
+        let data = serde_json::json!({"name": "Maxroll", "link": "https://maxroll.gg/poe2/planner/ab12",
+            "inventory_slots": []});
+        add(
+            &db,
+            None,
+            Some(&FakeFile::new(data.to_string().as_bytes())),
+            None,
+        );
+        assert_eq!(
+            link_of(&db, "Maxroll").as_deref(),
+            Some("https://maxroll.gg/poe2/planner/ab12")
+        );
+        // a .build file pointing anywhere else: no link
+        let data = serde_json::json!({"name": "Elsewhere", "link": "https://evil.example/x",
+            "inventory_slots": []});
+        add(
+            &db,
+            None,
+            Some(&FakeFile::new(data.to_string().as_bytes())),
+            None,
+        );
+        assert_eq!(link_of(&db, "Elsewhere"), None);
+        // a PoB code in a .txt file: no link
+        add(
+            &db,
+            None,
+            Some(&FakeFile::new(hh_build().as_bytes())),
+            Some("Txt"),
+        );
+        assert_eq!(link_of(&db, "Txt"), None);
     }
 
     #[test]

@@ -26,14 +26,18 @@
 //!     "core": bool,                                     // any wanter marked it build-enabling
 //!     "wanters": [{"player": "<key>", "remaining": n, "core": bool}]
 //!   }],
-//!   "builds": [{"player": "<key>", "name": str, "class": str, "ascendancy": str}],
+//!   "builds": [{"player": "<key>", "name": str, "class": str, "ascendancy": str,
+//!               "link": "https://pobb.in/..." | null}],     // only allowlisted hosts
 //!   "classes": [{"name": str, "icon": "img/classes/<slug>.png" | null}],
 //!   "mechanics": [{"name": str, "icon": "img/mech/<slug>.png"}],
 //!   "farms": {"<mechanic>": ["<key>", ...]}             // every mechanic, maybe empty
 //! }
 //! ```
-//! Player keys are opaque ("p0", "p1", ...: the snapshot's distinct Discord ids, sorted, then
-//! numbered) so the public site never exposes Discord user ids.
+//! Player keys are opaque and stable: "p" + the first 10 hex characters of
+//! sha256(salt || Discord id as a decimal string), where the salt is 16 random bytes (hex) kept
+//! in the `site_key_salt` setting and never exported. The public site never shows Discord ids,
+//! and a key can't be turned back into one without the salt. The page links to a player at
+//! `#player-<key>`.
 //! Items come from `Database::remaining_needs` (aggregated per unique); base, item class, slot
 //! and wiki link come from the catalog when the unique is in it, else from the need itself.
 
@@ -48,7 +52,7 @@ use sha2::{Digest, Sha256};
 
 use crate::catalog::CatalogEntry;
 use crate::classes::CLASSES;
-use crate::db::{Database, Need, key};
+use crate::db::{Database, Need, RosterRow, key};
 use crate::icons::{ICON_FILES, class_icon_files};
 use crate::mechanics::MECHANICS;
 use crate::pob::SLOT_ORDER;
@@ -130,6 +134,8 @@ pub struct SiteBuild {
     pub name: String,
     pub class: String,
     pub ascendancy: String,
+    /// The build's page, only if `safe_build_link` accepts it.
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -150,14 +156,59 @@ pub struct Rows {
     pub needs: Vec<Need>,
     /// `db::key(name)` -> catalog entry, for the uniques in `needs` that are in the catalog.
     pub catalog: HashMap<String, CatalogEntry>,
-    /// (owner, build name, class, ascendancy), wishlists excluded.
-    pub roster: Vec<(i64, String, String, String)>,
+    /// Every real build (wishlists excluded), with its link.
+    pub roster: Vec<RosterRow>,
     /// (owner, mechanic).
     pub farms: Vec<(i64, String)>,
+    /// Secret salt for the player keys (the `site_key_salt` setting).
+    pub salt: String,
+}
+
+/// Settings key of the player-key salt. Never exported.
+pub const SALT_KEY: &str = "site_key_salt";
+
+/// 16 random bytes from the OS CSPRNG, as 32 hex characters.
+pub fn new_salt() -> Result<String, Error> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|e| format!("no secure random numbers: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// The player-key salt, created and stored the first time.
+pub fn key_salt(db: &Database) -> Result<String, Error> {
+    db.setting_or_init(SALT_KEY, new_salt)
+}
+
+/// Opaque key for a player: "p" + the first 10 hex chars of sha256(salt || id as decimal).
+pub fn player_key(salt: &str, discord_id: i64) -> String {
+    hashed_key(salt, &discord_id.to_string())
+}
+
+fn hashed_key(salt: &str, text: &str) -> String {
+    let mut h = Sha256::new();
+    h.update(salt.as_bytes());
+    h.update(text.as_bytes());
+    let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    format!("p{}", &hex[..10])
+}
+
+/// Hosts a build link may point to on the public site.
+pub const BUILD_LINK_HOSTS: [&str; 6] = [
+    "pobb.in",
+    "poe.ninja",
+    "www.poe.ninja",
+    "pastebin.com",
+    "maxroll.gg",
+    "www.maxroll.gg",
+];
+
+/// The link if it's https on one of `BUILD_LINK_HOSTS`, with no userinfo or port.
+pub fn safe_build_link(link: &str) -> Option<String> {
+    crate::sources::https_link_on(link, &BUILD_LINK_HOSTS)
 }
 
 impl Rows {
-    pub fn load(db: &Database) -> rusqlite::Result<Self> {
+    pub fn load(db: &Database) -> Result<Self, Error> {
         let needs = db.remaining_needs()?;
         let mut catalog = HashMap::new();
         for n in &needs {
@@ -172,8 +223,9 @@ impl Rows {
         Ok(Self {
             needs,
             catalog,
-            roster: db.roster()?,
+            roster: db.roster_with_links()?,
             farms: db.all_farms()?,
+            salt: key_salt(db)?,
         })
     }
 }
@@ -277,6 +329,25 @@ pub fn wanted_images(rows: &Rows) -> Vec<(String, String)> {
     out
 }
 
+/// `player_key` for each owner. In the (40-bit, practically impossible) case of two owners
+/// sharing a key, the higher id is re-hashed with a "#n" suffix until it is unique, so two
+/// players never merge on the site.
+fn player_keys(salt: &str, owners: &BTreeSet<i64>) -> HashMap<i64, String> {
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut keys = HashMap::new();
+    for owner in owners {
+        let mut k = player_key(salt, *owner);
+        let mut n = 1;
+        while taken.contains(&k) {
+            k = hashed_key(salt, &format!("{owner}#{n}"));
+            n += 1;
+        }
+        taken.insert(k.clone());
+        keys.insert(*owner, k);
+    }
+    keys
+}
+
 /// Build the snapshot. Pure: everything comes from the arguments.
 pub fn build_snapshot(
     rows: &Rows,
@@ -284,12 +355,12 @@ pub fn build_snapshot(
     name_of: &dyn Fn(i64) -> String,
     generated_at: &str,
 ) -> SiteData {
-    // Opaque player keys: every Discord id in the snapshot, sorted, numbered p0, p1, ...
+    // Opaque player keys for every Discord id in the snapshot.
     let owners: BTreeSet<i64> = rows
         .needs
         .iter()
         .map(|n| n.owner_id)
-        .chain(rows.roster.iter().map(|r| r.0))
+        .chain(rows.roster.iter().map(|r| r.owner_id))
         .chain(
             rows.farms
                 .iter()
@@ -297,11 +368,7 @@ pub fn build_snapshot(
                 .map(|f| f.0),
         )
         .collect();
-    let keys: HashMap<i64, String> = owners
-        .iter()
-        .enumerate()
-        .map(|(i, owner)| (*owner, format!("p{i}")))
-        .collect();
+    let keys = player_keys(&rows.salt, &owners);
     let id = |v: i64| keys.get(&v).cloned().unwrap_or_default();
 
     let items: Vec<SiteItem> = groups(rows)
@@ -359,11 +426,12 @@ pub fn build_snapshot(
     let builds: Vec<SiteBuild> = rows
         .roster
         .iter()
-        .map(|(owner, name, class, asc)| SiteBuild {
-            player: id(*owner),
-            name: name.clone(),
-            class: class.clone(),
-            ascendancy: asc.clone(),
+        .map(|r| SiteBuild {
+            player: id(r.owner_id),
+            name: r.name.clone(),
+            class: r.class_name.clone(),
+            ascendancy: r.ascendancy.clone(),
+            link: r.link.as_deref().and_then(safe_build_link),
         })
         .collect();
 
@@ -681,8 +749,14 @@ mod tests {
             ],
             catalog,
             roster: vec![
-                (BIG, "Contagion Lich".into(), "Witch".into(), "Lich".into()),
-                (1, "Old build".into(), "".into(), "".into()),
+                roster_row(
+                    BIG,
+                    "Contagion Lich",
+                    "Witch",
+                    "Lich",
+                    Some("https://pobb.in/AbC123"),
+                ),
+                roster_row(1, "Old build", "", "", None),
             ],
             farms: vec![
                 (BIG, "Breach".into()),
@@ -690,6 +764,24 @@ mod tests {
                 (1, "Ritual".into()),
                 (1, "Pinnacle Bosses".into()),
             ],
+            salt: SALT.into(),
+        }
+    }
+
+    const SALT: &str = "00112233445566778899aabbccddeeff";
+
+    /// The key a test owner gets with the test salt.
+    fn k(owner: i64) -> String {
+        player_key(SALT, owner)
+    }
+
+    fn roster_row(owner: i64, name: &str, class: &str, asc: &str, link: Option<&str>) -> RosterRow {
+        RosterRow {
+            owner_id: owner,
+            name: name.into(),
+            class_name: class.into(),
+            ascendancy: asc.into(),
+            link: link.map(str::to_string),
         }
     }
 
@@ -787,8 +879,8 @@ mod tests {
         assert_eq!(
             hh["wanters"],
             json!([
-                {"player": "p0", "remaining": 1, "core": false},
-                {"player": "p1", "remaining": 1, "core": true}
+                {"player": k(1), "remaining": 1, "core": false},
+                {"player": k(BIG), "remaining": 1, "core": true}
             ])
         );
         assert_eq!(item(&v, "Homemade Thing")["core"], false);
@@ -864,21 +956,121 @@ mod tests {
         );
     }
 
+    fn is_key(s: &str) -> bool {
+        s.len() == 11
+            && s.starts_with('p')
+            && s[1..]
+                .chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    }
+
+    #[test]
+    fn player_keys_are_stable_salted_and_well_formed() {
+        let a = player_key(SALT, 1);
+        assert!(is_key(&a), "{a}");
+        assert!(is_key(&player_key(SALT, BIG)));
+        assert!(is_key(&player_key("", -5)));
+        // stable for the same salt and id
+        assert_eq!(a, player_key(SALT, 1));
+        // different ids and different salts give different keys
+        assert_ne!(a, player_key(SALT, 2));
+        assert_ne!(a, player_key("ffeeddccbbaa99887766554433221100", 1));
+        // exactly sha256(salt || decimal id), first 10 hex chars
+        let digest = Sha256::digest(format!("{SALT}{BIG}").as_bytes());
+        let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(player_key(SALT, BIG), format!("p{}", &hex[..10]));
+        assert!(!is_key("p0") && !is_key("p0123456789g"));
+        // keys don't depend on who else is in the snapshot
+        let one = player_keys(SALT, &BTreeSet::from([BIG]));
+        let two = player_keys(SALT, &BTreeSet::from([1, BIG]));
+        assert_eq!(one[&BIG], two[&BIG]);
+    }
+
+    #[test]
+    fn new_salts_are_random_hex() {
+        let a = new_salt().unwrap();
+        let b = new_salt().unwrap();
+        assert_eq!(a.len(), 32);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn salt_is_created_once_and_kept() {
+        let dir = TmpDir::new("salt");
+        let path = dir.0.join("salt.db");
+        let path = path.to_string_lossy();
+        let db = Database::open(&path).unwrap();
+        assert_eq!(db.get_setting(SALT_KEY).unwrap(), None);
+        let salt = key_salt(&db).unwrap();
+        assert_eq!(salt.len(), 32);
+        assert_eq!(key_salt(&db).unwrap(), salt);
+        drop(db);
+        let db = Database::open(&path).unwrap();
+        assert_eq!(key_salt(&db).unwrap(), salt);
+        assert_eq!(Rows::load(&db).unwrap().salt, salt);
+    }
+
     #[test]
     fn players_get_opaque_keys() {
         let v = snapshot(&Images::default());
-        // sorted Discord ids -> p0, p1, ...
-        assert_eq!(
-            v["players"],
-            json!({"p0": "Wanners", "p1": "<script>alert(1)</script>"})
-        );
+        let mut players = serde_json::Map::new();
+        players.insert(k(1), json!("Wanners"));
+        players.insert(k(BIG), json!("<script>alert(1)</script>"));
+        assert_eq!(v["players"], Value::Object(players));
+        assert!(v["players"].as_object().unwrap().keys().all(|p| is_key(p)));
         assert_eq!(
             v["builds"],
             json!([
-                {"player": "p1", "name": "Contagion Lich", "class": "Witch", "ascendancy": "Lich"},
-                {"player": "p0", "name": "Old build", "class": "", "ascendancy": ""}
+                {"player": k(BIG), "name": "Contagion Lich", "class": "Witch", "ascendancy": "Lich",
+                 "link": "https://pobb.in/AbC123"},
+                {"player": k(1), "name": "Old build", "class": "", "ascendancy": "", "link": null}
             ])
         );
+    }
+
+    #[test]
+    fn only_allowlisted_build_links_are_published() {
+        for (link, want) in [
+            ("https://pobb.in/AbC123", Some("https://pobb.in/AbC123")),
+            (
+                "https://poe.ninja/poe2/pob/x1",
+                Some("https://poe.ninja/poe2/pob/x1"),
+            ),
+            (
+                "https://www.poe.ninja/poe2/pob/x1",
+                Some("https://www.poe.ninja/poe2/pob/x1"),
+            ),
+            ("https://pastebin.com/Zz9", Some("https://pastebin.com/Zz9")),
+            (
+                "https://maxroll.gg/poe2/planner/a",
+                Some("https://maxroll.gg/poe2/planner/a"),
+            ),
+            (
+                "https://www.maxroll.gg/poe2/planner/a",
+                Some("https://www.maxroll.gg/poe2/planner/a"),
+            ),
+            ("javascript:alert(1)", None),
+            ("JAVASCRIPT://pobb.in/%0aalert(1)", None),
+            ("http://pobb.in/AbC123", None),
+            ("https://pobb.in.evil.example/AbC", None),
+            ("https://evilpobb.in/AbC", None),
+            ("https://www.pobb.in/AbC", None),
+            ("https://evil.example/https://pobb.in/", None),
+            ("https://user:pw@pobb.in/AbC", None),
+            ("https://pobb.in@evil.example/AbC", None),
+            ("https://pobb.in:443/AbC", None),
+            ("https://pobb.in:8080/AbC", None),
+            ("https://pobb.in\\@evil.example/", None),
+            ("data:text/html,hi", None),
+            ("", None),
+        ] {
+            let mut r = rows();
+            r.roster[0].link = Some(link.to_string());
+            let v =
+                serde_json::to_value(build_snapshot(&r, &Images::default(), &names, "t")).unwrap();
+            assert_eq!(v["builds"][0]["link"], json!(want), "{link}");
+        }
     }
 
     /// No run of 17+ digits (a Discord snowflake) anywhere in data.json.
@@ -912,8 +1104,8 @@ mod tests {
         let v = snapshot(&Images::default());
         let farms = v["farms"].as_object().unwrap();
         assert_eq!(farms.len(), MECHANICS.len());
-        assert_eq!(farms["Breach"], json!(["p0", "p1"]));
-        assert_eq!(farms["Ritual"], json!(["p0"]));
+        assert_eq!(farms["Breach"], json!([k(1), k(BIG)]));
+        assert_eq!(farms["Ritual"], json!([k(1)]));
         assert_eq!(farms["Delirium"], json!([]));
         assert!(!farms.contains_key("Pinnacle Bosses"));
     }
@@ -946,6 +1138,45 @@ mod tests {
         assert!(INDEX_HTML.contains("script-src 'self'"));
         assert!(!INDEX_HTML.contains("script-src 'unsafe-inline'"));
         assert!(APP_JS.contains("x.hostname === WIKI_HOST"));
+        // element ids are unique (app.js looks them up with querySelector)
+        let ids: Vec<&str> = INDEX_HTML
+            .split(" id=\"")
+            .skip(1)
+            .filter_map(|s| s.split('"').next())
+            .collect();
+        let unique: HashSet<&str> = ids.iter().copied().collect();
+        assert_eq!(
+            ids.len(),
+            unique.len(),
+            "duplicate ids in index.html: {ids:?}"
+        );
+        // the Players tab and player pages
+        assert!(INDEX_HTML.contains("<a href=\"#players\" data-tab=\"players\">Players</a>"));
+        assert!(INDEX_HTML.contains("id=\"view-players\""));
+        assert!(INDEX_HTML.contains("id=\"view-player\""));
+        assert!(APP_JS.contains("\"#player-\""));
+        assert!(APP_JS.contains("Player not found"));
+        // build links: the page re-checks the same host allowlist and opens them safely
+        for host in BUILD_LINK_HOSTS {
+            assert!(
+                APP_JS.contains(&format!("\"{host}\"")),
+                "app.js lacks {host}"
+            );
+        }
+        assert!(APP_JS.contains("rel=\"noopener noreferrer\""));
+        // no inline handlers anywhere (CSP script-src 'self')
+        for page in [INDEX_HTML, APP_JS] {
+            let lower = page.to_lowercase();
+            for h in [
+                "onclick=",
+                "onerror=",
+                "onload=",
+                "onmouseover=",
+                "javascript:",
+            ] {
+                assert!(!lower.contains(h), "page has {h:?}");
+            }
+        }
         // _headers: CSP + nosniff + referrer for everything, no-cache for data.json
         // (line endings may be CRLF after a Windows checkout)
         let headers = HEADERS.replace("\r\n", "\n");
@@ -1057,7 +1288,18 @@ mod tests {
             .filter(|i| i["image"].is_string())
             .count();
         assert_eq!(with_image, MAX_NEW_IMAGES);
-        assert_eq!(v["players"], json!({"p0": "Jess"}));
+        // the salt was created in the database, and the key is the stable salted one
+        let salt = lock_db(&db).get_setting(SALT_KEY).unwrap().unwrap();
+        assert_eq!(salt.len(), 32);
+        let mut players = serde_json::Map::new();
+        players.insert(player_key(&salt, 7), json!("Jess"));
+        assert_eq!(v["players"], Value::Object(players));
+        let json_text = std::fs::read_to_string(site.0.join("data.json")).unwrap();
+        assert!(
+            !json_text.contains(&salt),
+            "the salt must never be exported"
+        );
+        assert!(!has_snowflake(&json_text));
         assert_eq!(
             std::fs::read_to_string(site.0.join("app.js")).unwrap(),
             APP_JS
@@ -1125,7 +1367,7 @@ mod tests {
         );
         let v: Value =
             serde_json::from_slice(&std::fs::read(site.0.join("data.json")).unwrap()).unwrap();
-        assert_eq!(v["farms"]["Breach"], json!(["p0"]));
+        assert_eq!(v["farms"]["Breach"], json!([player_key(&salt, 7)]));
         // a missing app.js forces a rewrite too
         std::fs::remove_file(site.0.join("app.js")).unwrap();
         assert!(

@@ -94,6 +94,16 @@ fn str_field(entry: &serde_json::Map<String, Value>, key: &str) -> String {
     }
 }
 
+/// Hosts a .build file's `"link"` may point to (Maxroll's planner writes its own link there).
+pub const BUILD_FILE_LINK_HOSTS: [&str; 2] = ["maxroll.gg", "www.maxroll.gg"];
+
+/// The .build file's string `"link"` field, if it is an https link on maxroll.gg.
+pub fn build_file_link(text: &str) -> Option<String> {
+    let data: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
+    let link = data.get("link")?.as_str()?;
+    crate::sources::https_link_on(link, &BUILD_FILE_LINK_HOSTS)
+}
+
 pub fn parse_build_file(text: &str) -> Result<ParsedBuild, PobError> {
     let not_build = || PobError(NOT_BUILD.to_string());
     let data: Value =
@@ -347,6 +357,38 @@ mod tests {
                 "That file doesn't look like a PoE2 .build or Path of Building file."
             );
         }
+    }
+
+    #[test]
+    fn link_field_only_from_maxroll() {
+        let with = |link: Value| {
+            let mut d = sample();
+            d["link"] = link;
+            build_file_link(&format!("\u{feff}{d}"))
+        };
+        assert_eq!(
+            with(json!("https://maxroll.gg/poe2/planner/abc123")).as_deref(),
+            Some("https://maxroll.gg/poe2/planner/abc123")
+        );
+        assert_eq!(
+            with(json!("https://www.maxroll.gg/poe2/planner/x#2")).as_deref(),
+            Some("https://www.maxroll.gg/poe2/planner/x#2")
+        );
+        for bad in [
+            json!("http://maxroll.gg/poe2/planner/abc"),
+            json!("https://maxroll.gg.evil.example/x"),
+            json!("https://evil.example/maxroll.gg"),
+            json!("https://user@maxroll.gg/x"),
+            json!("https://maxroll.gg:8443/x"),
+            json!("javascript:alert(1)"),
+            json!("https://pobb.in/AbC"),
+            json!(42),
+            json!(null),
+        ] {
+            assert_eq!(with(bad.clone()), None, "{bad}");
+        }
+        assert_eq!(build_file_link(&sample().to_string()), None); // no link field
+        assert_eq!(build_file_link("not json"), None);
     }
 
     #[test]

@@ -1221,6 +1221,7 @@ dependencies = [
  "chrono",
  "dotenvy",
  "flate2",
+ "getrandom 0.4.3",
  "poise",
  "quick-xml",
  "reqwest 0.13.5",
@@ -1232,6 +1233,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
 ]
 
 [[package]]

@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, Result, params, params_from_iter};
 use crate::catalog::CatalogEntry;
 use crate::mechanics::{MECHANICS, RENAMED};
 use crate::pob::{SLOT_ORDER, UniqueNeed};
+use crate::sources::page_link;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS builds (
@@ -57,13 +58,18 @@ pub const WISHLIST_SOURCE: &str = "(wishlist)";
 const CATALOG_KEY: &str = "catalog_updated_at";
 
 /// Columns added after the first release; added to older databases on startup.
-const MIGRATIONS: [(&str, &str, &str); 5] = [
+const MIGRATIONS: [(&str, &str, &str); 6] = [
     ("wanted", "core", "INTEGER NOT NULL DEFAULT 0"),
     ("builds", "last_active", "TEXT"),
     ("builds", "warned_at", "TEXT"),
     ("builds", "class_name", "TEXT NOT NULL DEFAULT ''"),
     ("builds", "ascendancy", "TEXT NOT NULL DEFAULT ''"),
+    // The build's page (pobb.in / poe.ninja / pastebin / maxroll), for the website.
+    ("builds", "link", "TEXT"),
 ];
+
+/// Sources longer than this are pasted PoB codes, never links (skipped by the link backfill).
+const MAX_LINK_SOURCE: i64 = 500;
 
 /// Catalog lookup key: case-insensitive, and phone keyboards' curly apostrophes count as straight.
 pub fn key(name: &str) -> String {
@@ -91,6 +97,16 @@ impl BuildRow {
             added_at: r.get(4)?,
         })
     }
+}
+
+/// One real build (wishlists excluded), for the website.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RosterRow {
+    pub owner_id: i64,
+    pub name: String,
+    pub class_name: String,
+    pub ascendancy: String,
+    pub link: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -182,7 +198,37 @@ impl Database {
             &format!("DELETE FROM farms WHERE mechanic NOT IN ({marks})"),
             params_from_iter(MECHANICS.iter()),
         )?;
-        Ok(Self { conn })
+        let db = Self { conn };
+        db.backfill_links()?;
+        Ok(db)
+    }
+
+    /// Builds added from a supported link before links were stored get their page link.
+    fn backfill_links(&self) -> Result<()> {
+        let rows: Vec<(i64, String)> = {
+            let mut stmt = self.conn.prepare(
+                "SELECT id, source FROM builds WHERE link IS NULL AND source != ? AND length(source) <= ?",
+            )?;
+            let it = stmt.query_map(params![WISHLIST_SOURCE, MAX_LINK_SOURCE], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
+            it.collect::<Result<_>>()?
+        };
+        let found: Vec<(i64, String)> = rows
+            .into_iter()
+            .filter_map(|(id, source)| page_link(&source).map(|l| (id, l)))
+            .collect();
+        if found.is_empty() {
+            return Ok(());
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut stmt = tx.prepare("UPDATE builds SET link = ? WHERE id = ?")?;
+            for (id, link) in &found {
+                stmt.execute(params![link, id])?;
+            }
+        }
+        tx.commit()
     }
 
     /// Raw connection, for tests elsewhere in the crate that need to age rows.
@@ -192,6 +238,7 @@ impl Database {
     }
 
     // --- builds -----------------------------------------------------------
+    /// `upsert_build_linked` without a link.
     pub fn upsert_build(
         &self,
         owner_id: i64,
@@ -200,6 +247,23 @@ impl Database {
         uniques: &[UniqueNeed],
         class_name: &str,
         ascendancy: &str,
+    ) -> Result<i64> {
+        self.upsert_build_linked(
+            owner_id, name, source, uniques, class_name, ascendancy, None,
+        )
+    }
+
+    /// Save a build, replacing the player's build with the same name (and its link).
+    #[allow(clippy::too_many_arguments)]
+    pub fn upsert_build_linked(
+        &self,
+        owner_id: i64,
+        name: &str,
+        source: &str,
+        uniques: &[UniqueNeed],
+        class_name: &str,
+        ascendancy: &str,
+        link: Option<&str>,
     ) -> Result<i64> {
         let mut filled = Vec::with_capacity(uniques.len());
         for u in uniques {
@@ -221,9 +285,9 @@ impl Database {
         )?;
         let ts = now();
         tx.execute(
-            "INSERT INTO builds (owner_id, name, source, added_at, last_active, class_name, ascendancy) \
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
-            params![owner_id, name, source, ts, ts, class_name, ascendancy],
+            "INSERT INTO builds (owner_id, name, source, added_at, last_active, class_name, ascendancy, link) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            params![owner_id, name, source, ts, ts, class_name, ascendancy, link],
         )?;
         let build_id = tx.last_insert_rowid();
         {
@@ -326,6 +390,23 @@ impl Database {
         )?;
         let rows = stmt.query_map([WISHLIST_SOURCE], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })?;
+        rows.collect()
+    }
+
+    /// `roster()` plus each build's link (None when it has none).
+    pub fn roster_with_links(&self) -> Result<Vec<RosterRow>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT owner_id, name, class_name, ascendancy, link FROM builds WHERE source != ? ORDER BY lower(name)",
+        )?;
+        let rows = stmt.query_map([WISHLIST_SOURCE], |r| {
+            Ok(RosterRow {
+                owner_id: r.get(0)?,
+                name: r.get(1)?,
+                class_name: r.get(2)?,
+                ascendancy: r.get(3)?,
+                link: r.get(4)?,
+            })
         })?;
         rows.collect()
     }
@@ -818,6 +899,24 @@ impl Database {
                 r.get(0)
             })
             .optional()
+    }
+
+    /// The setting's value; if it has none yet, `make()` is stored first (once: a value that
+    /// is already there is never replaced).
+    pub fn setting_or_init<E>(
+        &self,
+        k: &str,
+        make: impl FnOnce() -> std::result::Result<String, E>,
+    ) -> std::result::Result<String, E>
+    where
+        E: From<rusqlite::Error>,
+    {
+        if let Some(v) = self.get_setting(k)?.filter(|v| !v.is_empty()) {
+            return Ok(v);
+        }
+        let v = make()?;
+        self.set_setting(k, &v)?;
+        Ok(v)
     }
 
     pub fn set_setting(&self, k: &str, value: &str) -> Result<()> {
@@ -1471,6 +1570,96 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    fn links(db: &Database) -> Vec<(String, Option<String>)> {
+        db.roster_with_links()
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.name, r.link))
+            .collect()
+    }
+
+    #[test]
+    fn upsert_stores_and_replaces_the_link() {
+        let (_d, db) = setup();
+        db.upsert_build_linked(
+            A,
+            "Main",
+            "s",
+            &[hh()],
+            "Monk",
+            "Invoker",
+            Some("https://pobb.in/x"),
+        )
+        .unwrap();
+        assert_eq!(
+            links(&db),
+            vec![("Main".to_string(), Some("https://pobb.in/x".to_string()))]
+        );
+        // re-adding from a code drops the old link
+        ub(&db, A, "main", "eNrtcode", &[hh()]);
+        assert_eq!(links(&db), vec![("main".to_string(), None)]);
+        let r = &db.roster_with_links().unwrap()[0];
+        assert_eq!((r.owner_id, r.class_name.as_str()), (A, ""));
+    }
+
+    #[test]
+    fn links_are_backfilled_from_sources_on_open() {
+        let d = TmpDir::new();
+        let p = d.file("links.db");
+        {
+            // a database from before the link column
+            let c = Connection::open(&p).unwrap();
+            c.execute_batch(
+                "CREATE TABLE builds (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id INTEGER NOT NULL, name TEXT NOT NULL,\
+                 source TEXT NOT NULL, added_at TEXT NOT NULL);\
+                 INSERT INTO builds VALUES (1, 111, 'a pobb', '<https://pobb.in/AbC/raw?x=1>', '2026-01-01T00:00:00+00:00');\
+                 INSERT INTO builds VALUES (2, 111, 'b ninja', 'poe.ninja/poe2/pob/q1', '2026-01-01T00:00:00+00:00');\
+                 INSERT INTO builds VALUES (3, 111, 'c paste', 'https://pastebin.com/raw/Zz9', '2026-01-01T00:00:00+00:00');\
+                 INSERT INTO builds VALUES (4, 111, 'd code', 'eNrtfQlz2zq', '2026-01-01T00:00:00+00:00');\
+                 INSERT INTO builds VALUES (5, 111, 'e file', '(file: x.build)', '2026-01-01T00:00:00+00:00');\
+                 INSERT INTO builds VALUES (6, 111, 'f other', 'https://example.com/b/1', '2026-01-01T00:00:00+00:00');",
+            )
+            .unwrap();
+        }
+        let db = Database::open(&p).unwrap();
+        let some = |s: &str| Some(s.to_string());
+        assert_eq!(
+            links(&db),
+            vec![
+                ("a pobb".to_string(), some("https://pobb.in/AbC")),
+                ("b ninja".to_string(), some("https://poe.ninja/poe2/pob/q1")),
+                ("c paste".to_string(), some("https://pastebin.com/Zz9")),
+                ("d code".to_string(), None),
+                ("e file".to_string(), None),
+                ("f other".to_string(), None),
+            ]
+        );
+        // an existing link is never overwritten by the backfill
+        db.conn
+            .execute(
+                "UPDATE builds SET link = 'https://maxroll.gg/x' WHERE id = 1",
+                [],
+            )
+            .unwrap();
+        drop(db);
+        let db = Database::open(&p).unwrap();
+        assert_eq!(links(&db)[0].1, some("https://maxroll.gg/x"));
+    }
+
+    #[test]
+    fn setting_or_init_creates_once() {
+        let d = TmpDir::new();
+        let p = d.file("salt.db");
+        let db = Database::open(&p).unwrap();
+        let first: Result<String> = db.setting_or_init("salt", || Ok("abc".to_string()));
+        assert_eq!(first.unwrap(), "abc");
+        drop(db);
+        let db = Database::open(&p).unwrap();
+        let again: Result<String> =
+            db.setting_or_init("salt", || panic!("must not be generated again"));
+        assert_eq!(again.unwrap(), "abc");
     }
 
     #[test]
