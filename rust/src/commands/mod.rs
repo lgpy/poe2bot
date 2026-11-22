@@ -11,6 +11,7 @@ pub mod admin;
 pub mod builds;
 pub mod farms;
 pub mod found;
+pub mod guide;
 pub mod wishlist;
 
 use poise::CreateReply;
@@ -21,7 +22,7 @@ use serenity::all::{
 };
 
 use crate::housekeeping::KEEP_ID;
-use crate::reply_cleanup;
+use crate::reply_cleanup::{self, Retention};
 use crate::state::{Command, Context, Error};
 
 /// Discord's limit for autocomplete choices and dropdown options.
@@ -42,7 +43,7 @@ pub fn all() -> Vec<Command> {
         wishlist::unique(),
         farms::farming(),
         farms::farms(),
-        admin::filter(),
+        guide::guide(),
         admin::setup(),
     ]
 }
@@ -51,6 +52,7 @@ pub fn all() -> Vec<Command> {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Card {
     pub title: String,
+    pub description: String,
     pub url: String,
     pub colour: (u8, u8, u8),
     /// (name, value, inline)
@@ -86,6 +88,10 @@ pub struct Reply {
     /// More messages sent right after, with the same visibility.
     pub followups: Vec<String>,
     pub embed: Option<Card>,
+    /// More embeds in the same message, after `embed`.
+    pub extra_embeds: Vec<Card>,
+    /// How long the reply stays before it is deleted; see [`reply_cleanup::Retention`].
+    pub retention: Retention,
     /// (filename, bytes)
     pub attachment: Option<(String, Vec<u8>)>,
     pub select: Option<Select>,
@@ -110,24 +116,7 @@ impl Reply {
     }
 
     fn embed_builder(&self) -> Option<CreateEmbed> {
-        let c = self.embed.as_ref()?;
-        let (r, g, b) = c.colour;
-        let mut e = CreateEmbed::new()
-            .title(&c.title)
-            .colour(Colour::from_rgb(r, g, b));
-        if !c.url.is_empty() {
-            e = e.url(&c.url);
-        }
-        for (name, value, inline) in &c.fields {
-            e = e.field(name, value, *inline);
-        }
-        if !c.footer.is_empty() {
-            e = e.footer(CreateEmbedFooter::new(&c.footer));
-        }
-        if let Some(t) = &c.thumbnail {
-            e = e.thumbnail(t);
-        }
-        Some(e)
+        self.embed.as_ref().map(card_embed)
     }
 
     fn components(&self) -> Option<Vec<CreateActionRow>> {
@@ -148,6 +137,9 @@ impl Reply {
         }
         if let Some(e) = self.embed_builder() {
             r = r.embed(e);
+        }
+        for card in &self.extra_embeds {
+            r = r.embed(card_embed(card));
         }
         if let Some((name, bytes)) = &self.attachment {
             r = r.attachment(CreateAttachment::bytes(bytes.clone(), name.clone()));
@@ -176,6 +168,29 @@ impl Reply {
     }
 }
 
+fn card_embed(c: &Card) -> CreateEmbed {
+    let (r, g, b) = c.colour;
+    let mut e = CreateEmbed::new()
+        .title(&c.title)
+        .colour(Colour::from_rgb(r, g, b));
+    if !c.description.is_empty() {
+        e = e.description(&c.description);
+    }
+    if !c.url.is_empty() {
+        e = e.url(&c.url);
+    }
+    for (name, value, inline) in &c.fields {
+        e = e.field(name, value, *inline);
+    }
+    if !c.footer.is_empty() {
+        e = e.footer(CreateEmbedFooter::new(&c.footer));
+    }
+    if let Some(t) = &c.thumbnail {
+        e = e.thumbnail(t);
+    }
+    e
+}
+
 fn select_row(s: &Select) -> CreateActionRow {
     let options = s
         .options
@@ -202,9 +217,17 @@ fn select_row(s: &Select) -> CreateActionRow {
 /// Send a reply (plus its follow-ups), then redraw the list if asked. Each message is deleted
 /// after `REPLY_DELETE_SECONDS` (longer for a dropdown or a file); see [`reply_cleanup`].
 pub async fn send(ctx: Context<'_>, reply: Reply) -> Result<(), Error> {
-    let after = reply_cleanup::delay_for(reply.components().is_some(), reply.attachment.is_some());
+    let after = reply_cleanup::delay_with(
+        reply.retention,
+        reply.components().is_some(),
+        reply.attachment.is_some(),
+    );
     reply_cleanup::send_reply(ctx, reply.create_reply(), after).await?;
-    let followup_after = reply_cleanup::delay_for(false, false);
+    let followup_retention = match reply.retention {
+        Retention::Never => Retention::Never,
+        _ => Retention::Normal,
+    };
+    let followup_after = reply_cleanup::delay_with(followup_retention, false, false);
     for extra in &reply.followups {
         let r = CreateReply::default()
             .content(extra)
@@ -421,7 +444,7 @@ mod tests {
             "build list",
             "found",
             "unfound",
-            "filter",
+            "guide",
             "setup channel",
             "want",
             "unwant",
@@ -440,7 +463,7 @@ mod tests {
             top,
             [
                 "build", "builds", "found", "unfound", "want", "unwant", "priority", "unique",
-                "farming", "farms", "filter", "setup"
+                "farming", "farms", "guide", "setup"
             ]
         );
         // every command and option has a description (Discord requires one)

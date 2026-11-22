@@ -9,7 +9,6 @@ pub mod game_build;
 pub mod housekeeping;
 pub mod icons;
 pub mod list_service;
-pub mod lootfilter;
 pub mod mechanics;
 pub mod pob;
 pub mod publish;

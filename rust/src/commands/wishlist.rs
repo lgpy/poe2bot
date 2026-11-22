@@ -223,6 +223,7 @@ fn card_for(entry: &CatalogEntry, wanted: &str) -> UniqueCard {
             ],
             footer: "Data & images: poe2wiki.net".into(),
             thumbnail: None,
+            ..Default::default()
         },
         image_url: entry.image_url.clone(),
     }

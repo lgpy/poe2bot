@@ -2,8 +2,7 @@
 
 A Discord bot for a Path of Exile 2 private league. Players paste their Path of Building
 builds. The bot keeps one shared list of every unique people still need, so everyone knows
-what to pick up and who to hand it to. It also makes a loot-filter snippet that highlights
-those uniques' base types.
+what to pick up and who to hand it to.
 
 The bot is only online while the computer running it is on.
 
@@ -72,7 +71,7 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/priority <unique>` | Switches one of your uniques between 🔥 build-enabling and nice to have. |
 | `/unwant <unique>` | Removes one from your Wishlist. |
 | `/unique <name>` | Looks up a unique: picture, base type, item class, who wants it, and a wiki link. |
-| `/filter` | Downloads the loot-filter snippet. |
+| `/guide [public]` | Shows how to use the bot (the text of `docs/player-guide.md`, built into the program, as a few embeds). Set `public` to True to post it in the channel for everyone, for example so an admin can pin it. Public guides are never deleted automatically; private ones stay for at least 5 minutes. |
 | `/setup channel <channel>` | Admins only. Sets where the list lives. |
 | `/setup icons` | Admins only. Uploads the game icons for farming mechanics as server emojis. Needs the Manage Expressions permission. |
 | `/setup refresh-uniques` | Admins only. Reloads the unique list from the PoE2 wiki, for example after a patch. The bot also refreshes it every week by itself. |
@@ -88,8 +87,9 @@ The bot deletes its command replies after a while, so channels don't fill up wit
 - **What's deleted:** every reply to a slash command, public or private, including the extra
   messages of long answers (`/builds`, `/farms`, `/build list`), the "Something went wrong"
   reply, and the answers you get after using a dropdown or the "Keep my builds" button.
-- **Stays longer:** replies with a dropdown (`/build add`, `/farming`) and the `/filter` file
+- **Stays longer:** replies with a dropdown (`/build add`, `/farming`) and a private `/guide`
   stay for at least 5 minutes (at most 14), so there's time to use them.
+- **Public `/guide`:** never deleted, so an admin can pin it.
 - **Never deleted:** the shared wanted list, the reminder DMs about old builds (only the
   reply to the "Keep my builds" button goes), and any other message that isn't a reply to a
   command, dropdown or button.
@@ -100,8 +100,6 @@ Picking is optional, and anything you don't pick counts as nice to have.
 - The shared list shows 🔥 build-enabling items first, grouped by slot (Amulets, Rings,
   Belts…), one per line with who wants them. Within each slot, the most-wanted items come first.
 - Nice-to-have items are packed together, one line per slot.
-- `/filter` gives build-enabling bases a loud style (beam and sound) and nice-to-have bases a
-  quieter one.
 
 ### Mechanic icons
 `/farming` and `/farms` show the game's icon for each mechanic, taken from
@@ -137,14 +135,7 @@ with `/build add file:`.
 
 Maxroll guides: download the build from Maxroll's planner. You get a PoE2 `.build` file.
 Attach it with `/build add file:`. The bot reads the uniques from every stage. Sometimes the
-file doesn't include a unique's base type. Those uniques still appear on the list, but they
-can't go into the loot filter.
-
-## Loot filter
-
-Run `/filter`, open the downloaded file, and paste its contents at the **very top** of your
-`.filter` file. PoE2 filters can't target a unique by name, only by base type, so other
-uniques on the same base will light up too. Re-download it when the list changes.
+file doesn't include a unique's base type. Those uniques still appear on the list.
 
 ## Website
 

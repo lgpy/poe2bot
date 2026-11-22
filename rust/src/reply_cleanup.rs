@@ -42,6 +42,46 @@ pub fn reply_delete_after(
     Some(Duration::from_secs(secs))
 }
 
+/// How long a reply should be kept, on top of the configured delay.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Retention {
+    /// The normal delay (longer when the reply has a dropdown or a file).
+    #[default]
+    Normal,
+    /// As long as a dropdown or file reply, even without one.
+    Long,
+    /// Never deleted, whatever the setting says.
+    Never,
+}
+
+/// [`reply_delete_after`] with an explicit retention.
+pub fn delete_after(
+    setting: Option<&str>,
+    retention: Retention,
+    has_components: bool,
+    has_attachment: bool,
+) -> Option<Duration> {
+    match retention {
+        Retention::Never => None,
+        Retention::Long => reply_delete_after(setting, true, has_attachment),
+        Retention::Normal => reply_delete_after(setting, has_components, has_attachment),
+    }
+}
+
+/// [`delete_after`] for the current setting.
+pub fn delay_with(
+    retention: Retention,
+    has_components: bool,
+    has_attachment: bool,
+) -> Option<Duration> {
+    delete_after(
+        setting().as_deref(),
+        retention,
+        has_components,
+        has_attachment,
+    )
+}
+
 /// The configured delay in seconds, None when deleting is off.
 fn base_seconds(setting: Option<&str>) -> Option<u64> {
     let s = setting.map(str::trim).unwrap_or("");
@@ -220,6 +260,24 @@ mod tests {
         assert_eq!(secs(Some("600"), true, false), Some(600));
         assert_eq!(secs(Some("5000"), false, true), Some(840));
         assert_eq!(secs(Some("abc"), true, false), Some(300));
+    }
+
+    #[test]
+    fn retention_policy() {
+        let d = |s: Option<&str>, r, c, a| delete_after(s, r, c, a).map(|d| d.as_secs());
+        // Normal behaves like reply_delete_after
+        assert_eq!(d(None, Retention::Normal, false, false), Some(60));
+        assert_eq!(d(None, Retention::Normal, true, false), Some(300));
+        // Long = picker delay without a picker
+        assert_eq!(d(None, Retention::Long, false, false), Some(300));
+        assert_eq!(d(Some("600"), Retention::Long, false, false), Some(600));
+        assert_eq!(d(Some("5000"), Retention::Long, false, false), Some(840));
+        assert_eq!(d(Some("0"), Retention::Long, false, false), None);
+        // Never ignores the setting
+        for s in [None, Some("0"), Some("10"), Some("abc")] {
+            assert_eq!(d(s, Retention::Never, true, true), None);
+        }
+        assert_eq!(Retention::default(), Retention::Normal);
     }
 
     #[test]

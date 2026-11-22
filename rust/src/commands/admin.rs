@@ -1,29 +1,14 @@
-//! /setup channel | refresh-uniques | icons, and /filter.
+//! /setup channel | refresh-uniques | icons.
 //!
 //! Non-ASCII characters are written as escapes: \u{2014} em dash.
-
-use std::sync::Mutex;
 
 use serenity::all::ChannelId;
 
 use crate::catalog::CatalogError;
 use crate::commands::{Reply, is_admin, send};
-use crate::db::Database;
-use crate::lootfilter::build_filter;
-use crate::state::{Context, Error, lock_db};
-use crate::wanted::aggregate;
+use crate::state::{Context, Error};
 
 pub const ONLY_ADMINS: &str = "Only admins (Manage Server) can do that.";
-pub const FILTER_NAME: &str = "wanted-uniques.filter";
-
-pub fn handle_filter(db: &Mutex<Database>) -> Result<Reply, Error> {
-    let needs = lock_db(db).remaining_needs()?;
-    let text = build_filter(&aggregate(&needs), None);
-    Ok(Reply {
-        attachment: Some((FILTER_NAME.to_string(), text.into_bytes())),
-        ..Reply::private("Paste this at the **top** of your loot filter file.")
-    })
-}
 
 /// What /setup refresh-uniques says. A wiki problem is a message; other errors are raised.
 pub fn refresh_message(result: Result<Option<usize>, Error>) -> Result<String, Error> {
@@ -42,13 +27,6 @@ pub fn icons_message(added: usize, problems: &[String]) -> String {
     } else {
         problems.join("\n")
     }
-}
-
-/// Download a loot-filter snippet for the wanted uniques
-#[poise::command(slash_command, rename = "filter")]
-pub async fn filter(ctx: Context<'_>) -> Result<(), Error> {
-    let reply = handle_filter(&ctx.data().db)?;
-    send(ctx, reply).await
 }
 
 /// Bot setup (admins only)
@@ -124,25 +102,6 @@ pub async fn setup_icons(ctx: Context<'_>) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::testutil::{db, hh};
-
-    #[test]
-    fn filter_is_an_attachment() {
-        let db = db();
-        lock_db(&db)
-            .upsert_build(7, "Main", "s", &[hh()], "", "")
-            .unwrap();
-        let r = handle_filter(&db).unwrap();
-        assert_eq!(
-            r.content,
-            "Paste this at the **top** of your loot filter file."
-        );
-        assert!(r.ephemeral);
-        let (name, bytes) = r.attachment.unwrap();
-        assert_eq!(name, "wanted-uniques.filter");
-        let text = String::from_utf8(bytes).unwrap();
-        assert!(text.contains("\"Heavy Belt\""));
-    }
 
     #[test]
     fn setup_messages() {
