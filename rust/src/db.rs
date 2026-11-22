@@ -6,7 +6,7 @@ use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, Result, params, params_from_iter};
 
 use crate::catalog::CatalogEntry;
-use crate::mechanics::MECHANICS;
+use crate::mechanics::{MECHANICS, RENAMED};
 use crate::pob::{SLOT_ORDER, UniqueNeed};
 
 const SCHEMA: &str = "
@@ -168,6 +168,13 @@ impl Database {
                     conn.execute("UPDATE builds SET last_active = ?", [now()])?;
                 }
             }
+        }
+        // Renamed mechanics keep their farmers (OR IGNORE: someone already on the new name keeps one row).
+        for (old, new) in RENAMED {
+            conn.execute(
+                "UPDATE OR IGNORE farms SET mechanic = ?2 WHERE mechanic = ?1",
+                params![old, new],
+            )?;
         }
         // Mechanics removed from mechanics.rs stop showing up in /farms.
         let marks = vec!["?"; MECHANICS.len()].join(",");
@@ -1416,6 +1423,22 @@ mod tests {
             Database::open(&p).unwrap().farms_of(A).unwrap(),
             strs(&["Breach"])
         );
+    }
+
+    #[test]
+    fn renamed_mechanics_keep_their_farmers() {
+        let d = TmpDir::new();
+        let p = d.file("v.db");
+        let db = Database::open(&p).unwrap();
+        db.set_farms(A, &strs(&["Breach", "Vaal temple / Incursion"]))
+            .unwrap();
+        // B somehow has both names: ends up with one row, not an error.
+        db.set_farms(B, &strs(&["Vaal temple / Incursion", "Vaal temple"]))
+            .unwrap();
+        drop(db);
+        let db = Database::open(&p).unwrap();
+        assert_eq!(db.farms_of(A).unwrap(), strs(&["Breach", "Vaal temple"]));
+        assert_eq!(db.farms_of(B).unwrap(), strs(&["Vaal temple"]));
     }
 
     #[test]

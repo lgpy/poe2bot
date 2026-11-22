@@ -773,7 +773,7 @@ mod tests {
         assert_eq!(v["mechanics"].as_array().unwrap().len(), MECHANICS.len());
         assert_eq!(
             v["mechanics"][8],
-            json!({"name": "Vaal temple / Incursion", "icon": "img/mech/vaal-temple-incursion.png"})
+            json!({"name": "Vaal temple", "icon": "img/mech/vaal-temple.png"})
         );
         assert_eq!(v["classes"].as_array().unwrap().len(), 8);
         assert_eq!(v["classes"][0], json!({"name": "Ranger", "icon": null}));
@@ -1072,7 +1072,7 @@ mod tests {
         );
         assert!(site.0.join("img/mech/breach.png").is_file());
         assert_eq!(
-            std::fs::read(site.0.join("img/mech/vaal-temple-incursion.png")).unwrap(),
+            std::fs::read(site.0.join("img/mech/vaal-temple.png")).unwrap(),
             ICON_FILES[8].1
         );
         assert_eq!(

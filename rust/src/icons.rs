@@ -95,7 +95,7 @@ pub const ICON_FILES: [(&str, &[u8]); 10] = [
         include_bytes!("../assets/mechanics/chaos.png"),
     ),
     (
-        "Vaal temple / Incursion",
+        "Vaal temple",
         include_bytes!("../assets/mechanics/vaal.png"),
     ),
     (
@@ -645,11 +645,13 @@ mod tests {
     }
 
     #[test]
-    fn assets_fingerprint_is_stable_and_matches_python() {
+    fn assets_fingerprint_is_stable_and_changes_with_names() {
         let icons = all_icons(&no_classes());
         assert_eq!(assets_fingerprint(&icons), assets_fingerprint(&icons));
-        // Value the Python bot computes for the same images (no class icons).
-        assert_eq!(assets_fingerprint(&icons), "dc93989ca372738c");
+        // Before "Vaal temple / Incursion" was renamed to "Vaal temple" the fingerprint
+        // was dc93989ca372738c; a rename must change it so the server emoji is replaced.
+        assert_ne!(assets_fingerprint(&icons), "dc93989ca372738c");
+        assert_eq!(assets_fingerprint(&icons).len(), 16);
     }
 
     #[test]

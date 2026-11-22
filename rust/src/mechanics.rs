@@ -14,9 +14,12 @@ pub const MECHANICS: [&str; 10] = [
     "Essences",
     "Trial of the Sekhemas",
     "Trial of Chaos",
-    "Vaal temple / Incursion",
+    "Vaal temple",
     "Runes of Aldur",
 ];
+
+/// Mechanics that were renamed: (old name, new name). Players' farms move to the new name.
+pub const RENAMED: [(&str, &str); 1] = [("Vaal temple / Incursion", "Vaal temple")];
 
 pub const ICONS: [(&str, &str); 10] = [
     ("Breach", "🖐️"),
@@ -27,7 +30,7 @@ pub const ICONS: [(&str, &str); 10] = [
     ("Essences", "🔮"),
     ("Trial of the Sekhemas", "🏜️"),
     ("Trial of Chaos", "🎲"),
-    ("Vaal temple / Incursion", "🛕"),
+    ("Vaal temple", "\u{1F6D5}"),
     ("Runes of Aldur", "🗿"),
 ];
 
@@ -83,7 +86,7 @@ mod tests {
         assert_eq!(icon("Runes of Aldur"), "\u{1F5FF}");
         assert_eq!(icon("Essences"), "\u{1F52E}");
         assert_eq!(icon("Trial of Chaos"), "\u{1F3B2}");
-        assert_eq!(icon("Vaal temple / Incursion"), "\u{1F6D5}");
+        assert_eq!(icon("Vaal temple"), "\u{1F6D5}");
         assert_eq!(icon("Unknown"), "");
     }
 
