@@ -242,9 +242,13 @@ fn core_entry(l: &WantedLine, name_of: &dyn Fn(i64) -> String) -> String {
             s
         })
         .collect();
-    let budget = FIELD_VALUE_MAX.saturating_sub(units(&head) + 1);
-    format!("{head}\n{}", join_within(&who, budget))
+    // Names as Discord "subtext" (`-# `: smaller, grey) so they sit under the item quietly.
+    let budget = FIELD_VALUE_MAX.saturating_sub(units(&head) + 1 + units(SUBTEXT));
+    format!("{head}\n{SUBTEXT}{}", join_within(&who, budget))
 }
+
+/// Discord's subtext marker: the rest of the line renders smaller and grey.
+const SUBTEXT: &str = "-# ";
 
 /// One inline field per slot; a slot that doesn't fit in 1024 continues in "<Slot> (cont.)".
 fn core_fields(core: &[&WantedLine], name_of: &dyn Fn(i64) -> String) -> Vec<ListField> {
@@ -533,8 +537,8 @@ mod tests {
                             .into(),
                         colour: (232, 118, 58),
                         fields: vec![
-                            field("RINGS", "**Kalandra's Touch**\nRook \u{d7}2"),
-                            field("BELTS", "**Headhunter** (2)\nJess, Mako"),
+                            field("RINGS", "**Kalandra's Touch**\n-# Rook \u{d7}2"),
+                            field("BELTS", "**Headhunter** (2)\n-# Jess, Mako"),
                         ],
                     },
                     ListEmbed {
@@ -584,7 +588,7 @@ mod tests {
         assert_eq!(names, ["HELMETS", "RINGS"]);
         assert_eq!(
             e[0].fields[1].value,
-            "**B Ring** (2)\nJess, Mako\n**A Ring**\nJess\n**C Ring**\nJess"
+            "**B Ring** (2)\n-# Jess, Mako\n**A Ring**\n-# Jess\n**C Ring**\n-# Jess"
         );
         assert_eq!(e[1].description, "**Rings**: Nice B (2), Nice A");
     }
@@ -592,7 +596,10 @@ mod tests {
     #[test]
     fn item_line_is_just_the_name() {
         let msgs = render(&[need(1, "Trenchtimbre", "", "Weapon", 1, true)]);
-        assert_eq!(msgs[0].embeds[0].fields[0].value, "**Trenchtimbre**\nJess");
+        assert_eq!(
+            msgs[0].embeds[0].fields[0].value,
+            "**Trenchtimbre**\n-# Jess"
+        );
     }
 
     #[test]
@@ -655,7 +662,7 @@ mod tests {
         let e = embeds(&msgs);
         assert_eq!(
             e[0].fields[0].value,
-            "**Star\\*Ring**\n\\*\\*Bob\\*\\* @\u{200B}everyone"
+            "**Star\\*Ring**\n-# \\*\\*Bob\\*\\* @\u{200B}everyone"
         );
         assert_eq!(e[1].description, "**Rings**: Nice\\|One");
     }
@@ -729,7 +736,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         for i in 0..400 {
-            assert!(all.contains(&format!("**Build Enabling Ring {i:03}**\nJess")));
+            assert!(all.contains(&format!("**Build Enabling Ring {i:03}**\n-# Jess")));
         }
     }
 
@@ -771,7 +778,7 @@ mod tests {
         let msgs = render_cards(&aggregate(&needs), &long, None, T);
         assert_limits(&msgs);
         let v = &msgs[0].embeds[0].fields[0].value;
-        assert!(v.starts_with("**Headhunter** (100)\nPlayer With A Long Name 0000, "));
+        assert!(v.starts_with("**Headhunter** (100)\n-# Player With A Long Name 0000, "));
         assert!(v.ends_with(" more"), "{v}");
     }
 
