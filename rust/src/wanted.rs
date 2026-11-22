@@ -224,11 +224,13 @@ fn join_within(items: &[String], budget: usize) -> String {
     out
 }
 
-/// "**Item**" then the wanters on the next line; always fits in one field.
-/// No base type or "[k]" count: the columns are narrow and both wrapped onto their own lines
-/// (the names already show how many want it, and the website has the base types).
+/// "**Item** (k)" (count only when 2+ players want it) then the wanters on the next line;
+/// always fits in one field. No base type: the columns are narrow (the website has bases).
 fn core_entry(l: &WantedLine, name_of: &dyn Fn(i64) -> String) -> String {
-    let head = format!("**{}**", clean(&l.name));
+    let mut head = format!("**{}**", clean(&l.name));
+    if l.wanters.len() > 1 {
+        head.push_str(&format!(" ({})", l.wanters.len()));
+    }
     let who: Vec<String> = l
         .wanters
         .iter()
@@ -248,8 +250,10 @@ fn core_entry(l: &WantedLine, name_of: &dyn Fn(i64) -> String) -> String {
 fn core_fields(core: &[&WantedLine], name_of: &dyn Fn(i64) -> String) -> Vec<ListField> {
     let mut fields = Vec::new();
     for (slot, items) in by_slot(core) {
-        let label = slot_plural(slot);
-        let mut name = label.to_string();
+        // Column headers in capitals so they stand apart from the bold item names
+        // (Discord doesn't reliably render underline in embed field names).
+        let label = slot_plural(slot).to_uppercase();
+        let mut name = label.clone();
         let mut value = String::new();
         for l in items {
             let entry = core_entry(l, name_of);
@@ -529,8 +533,8 @@ mod tests {
                             .into(),
                         colour: (232, 118, 58),
                         fields: vec![
-                            field("Rings", "**Kalandra's Touch**\nRook \u{d7}2"),
-                            field("Belts", "**Headhunter**\nJess, Mako"),
+                            field("RINGS", "**Kalandra's Touch**\nRook \u{d7}2"),
+                            field("BELTS", "**Headhunter** (2)\nJess, Mako"),
                         ],
                     },
                     ListEmbed {
@@ -577,10 +581,10 @@ mod tests {
         ]);
         let e = embeds(&msgs);
         let names: Vec<&str> = e[0].fields.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["Helmets", "Rings"]);
+        assert_eq!(names, ["HELMETS", "RINGS"]);
         assert_eq!(
             e[0].fields[1].value,
-            "**B Ring**\nJess, Mako\n**A Ring**\nJess\n**C Ring**\nJess"
+            "**B Ring** (2)\nJess, Mako\n**A Ring**\nJess\n**C Ring**\nJess"
         );
         assert_eq!(e[1].description, "**Rings**: Nice B (2), Nice A");
     }
@@ -676,13 +680,13 @@ mod tests {
         let e = embeds(&msgs);
         let names: Vec<&str> = e[0].fields.iter().map(|f| f.name.as_str()).collect();
         assert!(names.len() > 2);
-        assert_eq!(names[0], "Rings");
+        assert_eq!(names[0], "RINGS");
         assert!(
             names[1..names.len() - 1]
                 .iter()
-                .all(|n| *n == "Rings (cont.)")
+                .all(|n| *n == "RINGS (cont.)")
         );
-        assert_eq!(names[names.len() - 1], "Belts");
+        assert_eq!(names[names.len() - 1], "BELTS");
         // every item sits whole (name line + wanters line) in exactly one field
         for i in 0..90 {
             let entry = format!("**Ring Number {i:02}**\n");
@@ -767,7 +771,7 @@ mod tests {
         let msgs = render_cards(&aggregate(&needs), &long, None, T);
         assert_limits(&msgs);
         let v = &msgs[0].embeds[0].fields[0].value;
-        assert!(v.starts_with("**Headhunter**\nPlayer With A Long Name 0000, "));
+        assert!(v.starts_with("**Headhunter** (100)\nPlayer With A Long Name 0000, "));
         assert!(v.ends_with(" more"), "{v}");
     }
 
