@@ -135,6 +135,9 @@ uniques on the same base will light up too. Re-download it when the list changes
 
 ## Website
 
+By default the bot checks for changes every 60 seconds. To check more often (for example while
+testing), add `SITE_CHECK_SECONDS=15` to `.env` (anything from 10 to 3600) and restart the bot.
+
 While it runs, the bot keeps a small static website up to date in a `site` folder next to
 your `.env` file. The site shows the wanted uniques with filters and search, who plays which class,
 and what everyone is farming. It contains `index.html`, `app.js`, `_headers`, `data.json` and an

@@ -71,6 +71,17 @@ pub const WIKI_PREFIX: &str = "https://www.poe2wiki.net/";
 pub const IMAGE_RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 /// How often the snapshot is rebuilt (files are only rewritten when it changed).
 pub const EXPORT_EVERY: Duration = Duration::from_secs(60);
+/// `.env` key that overrides EXPORT_EVERY, in seconds (clamped to 10..=3600).
+pub const CHECK_SECONDS_KEY: &str = "SITE_CHECK_SECONDS";
+
+/// How often to check for changes: `SITE_CHECK_SECONDS` if set to a number, clamped to
+/// 10 s – 1 h (an upload takes ~10 s, so faster than that only queues uploads), else 60 s.
+pub fn export_interval(setting: Option<&str>) -> Duration {
+    match setting.map(str::trim).and_then(|s| s.parse::<u64>().ok()) {
+        Some(secs) => Duration::from_secs(secs.clamp(10, 3600)),
+        None => EXPORT_EVERY,
+    }
+}
 /// The first export runs this long after startup.
 pub const FIRST_EXPORT_AFTER: Duration = Duration::from_secs(10);
 /// At most this many unique pictures are downloaded per pass, so a fresh install doesn't
@@ -714,6 +725,17 @@ mod tests {
     use crate::pob::UniqueNeed;
     use crate::sources::fake::{Canned, FakeHttp};
     use serde_json::{Value, json};
+
+    #[test]
+    fn export_interval_setting() {
+        assert_eq!(export_interval(None), Duration::from_secs(60));
+        assert_eq!(export_interval(Some("15")), Duration::from_secs(15));
+        assert_eq!(export_interval(Some(" 20 ")), Duration::from_secs(20));
+        assert_eq!(export_interval(Some("1")), Duration::from_secs(10));
+        assert_eq!(export_interval(Some("99999")), Duration::from_secs(3600));
+        assert_eq!(export_interval(Some("fast")), Duration::from_secs(60));
+        assert_eq!(export_interval(Some("")), Duration::from_secs(60));
+    }
     use std::path::PathBuf;
 
     const BIG: i64 = 123_456_789_012_345_678;

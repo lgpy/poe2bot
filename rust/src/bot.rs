@@ -263,9 +263,14 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
     if data.site_dir.is_none() {
         return;
     }
+    let interval = site::export_interval(std::env::var(site::CHECK_SECONDS_KEY).ok().as_deref());
+    tracing::info!(
+        "Checking the website for changes every {} s",
+        interval.as_secs()
+    );
     tokio::spawn(async move {
         tokio::time::sleep(site::FIRST_EXPORT_AFTER).await;
-        every(site::EXPORT_EVERY, move || {
+        every(interval, move || {
             let ctx = ctx.clone();
             let data = data.clone();
             async move { site_pass(&ctx, &data).await }
