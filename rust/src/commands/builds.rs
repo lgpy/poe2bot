@@ -434,7 +434,9 @@ pub async fn builds(
         "Druid",
         "Witch",
         "Sorceress",
-        "Monk"
+        "Monk",
+        "Duelist",
+        "Shadow"
     )]
     class_name: Option<&'static str>,
     #[description = "Post it in the channel for everyone"]

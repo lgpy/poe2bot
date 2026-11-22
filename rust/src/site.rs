@@ -907,7 +907,7 @@ mod tests {
             v["mechanics"][8],
             json!({"name": "Vaal temple", "icon": "img/mech/vaal-temple.png"})
         );
-        assert_eq!(v["classes"].as_array().unwrap().len(), 8);
+        assert_eq!(v["classes"].as_array().unwrap().len(), 10);
         assert_eq!(v["classes"][0], json!({"name": "Ranger", "icon": null}));
     }
 

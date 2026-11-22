@@ -2,11 +2,13 @@
 //!
 //! Order matters: the game (and Maxroll .build files) name ascendancies "<Class><N>", N counting
 //! from 1 in this order. Source: PathOfBuilding-PoE2 src/TreeData/0_5/tree.json.
+//! Duelist and Shadow (PoE2 1.0, December 2026) are from the announcements, before PoB2 had
+//! their data: check their ascendancy names and order against the 1.0 tree data once it ships.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
 
-pub const CLASSES: [(&str, &[&str]); 8] = [
+pub const CLASSES: [(&str, &[&str]); 10] = [
     ("Ranger", &["Deadeye", "Pathfinder"]),
     ("Huntress", &["Amazon", "Spirit Walker", "Ritualist"]),
     ("Warrior", &["Titan", "Warbringer", "Smith of Kitava"]),
@@ -24,6 +26,8 @@ pub const CLASSES: [(&str, &[&str]); 8] = [
         &["Stormweaver", "Chronomancer", "Disciple of Varashta"],
     ),
     ("Monk", &["Martial Artist", "Invoker", "Acolyte of Chayula"]),
+    ("Duelist", &["Knight", "Master of Arms"]),
+    ("Shadow", &["Assassin", "Infiltrator"]),
 ];
 
 /// Class icons uploaded to the server as custom emojis ("<:name:id>").
@@ -119,7 +123,7 @@ mod tests {
     }
 
     #[test]
-    fn test_classes_table_has_all_eight() {
+    fn test_classes_table_has_all_ten() {
         let names: Vec<&str> = CLASSES.iter().map(|(c, _)| *c).collect();
         assert_eq!(
             names,
@@ -131,7 +135,9 @@ mod tests {
                 "Druid",
                 "Witch",
                 "Sorceress",
-                "Monk"
+                "Monk",
+                "Duelist",
+                "Shadow"
             ]
         );
         assert_eq!(CLASSES[5].1.len(), 4);
