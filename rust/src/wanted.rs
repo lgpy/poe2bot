@@ -224,15 +224,11 @@ fn join_within(items: &[String], budget: usize) -> String {
     out
 }
 
-/// "**Item** (Base) **[k]**" then the wanters on the next line; always fits in one field.
+/// "**Item**" then the wanters on the next line; always fits in one field.
+/// No base type or "[k]" count: the columns are narrow and both wrapped onto their own lines
+/// (the names already show how many want it, and the website has the base types).
 fn core_entry(l: &WantedLine, name_of: &dyn Fn(i64) -> String) -> String {
-    let mut head = format!("**{}**", clean(&l.name));
-    if !l.base.trim().is_empty() {
-        head.push_str(&format!(" ({})", clean(&l.base)));
-    }
-    if l.wanters.len() > 1 {
-        head.push_str(&format!(" **[{}]**", l.wanters.len()));
-    }
+    let head = format!("**{}**", clean(&l.name));
     let who: Vec<String> = l
         .wanters
         .iter()
@@ -533,8 +529,8 @@ mod tests {
                             .into(),
                         colour: (232, 118, 58),
                         fields: vec![
-                            field("Rings", "**Kalandra's Touch** (Ring)\nRook \u{d7}2"),
-                            field("Belts", "**Headhunter** (Heavy Belt) **[2]**\nJess, Mako"),
+                            field("Rings", "**Kalandra's Touch**\nRook \u{d7}2"),
+                            field("Belts", "**Headhunter**\nJess, Mako"),
                         ],
                     },
                     ListEmbed {
@@ -584,13 +580,13 @@ mod tests {
         assert_eq!(names, ["Helmets", "Rings"]);
         assert_eq!(
             e[0].fields[1].value,
-            "**B Ring** (Ring) **[2]**\nJess, Mako\n**A Ring** (Ring)\nJess\n**C Ring** (Ring)\nJess"
+            "**B Ring**\nJess, Mako\n**A Ring**\nJess\n**C Ring**\nJess"
         );
         assert_eq!(e[1].description, "**Rings**: Nice B (2), Nice A");
     }
 
     #[test]
-    fn unknown_base_omits_parens() {
+    fn item_line_is_just_the_name() {
         let msgs = render(&[need(1, "Trenchtimbre", "", "Weapon", 1, true)]);
         assert_eq!(msgs[0].embeds[0].fields[0].value, "**Trenchtimbre**\nJess");
     }
@@ -655,14 +651,14 @@ mod tests {
         let e = embeds(&msgs);
         assert_eq!(
             e[0].fields[0].value,
-            "**Star\\*Ring** (Ri\\_ng)\n\\*\\*Bob\\*\\* @\u{200B}everyone"
+            "**Star\\*Ring**\n\\*\\*Bob\\*\\* @\u{200B}everyone"
         );
         assert_eq!(e[1].description, "**Rings**: Nice\\|One");
     }
 
     #[test]
     fn long_core_slot_continues_in_cont_fields() {
-        let needs: Vec<Need> = (0..40)
+        let needs: Vec<Need> = (0..90)
             .map(|i| {
                 need(
                     1 + i % 3,
@@ -688,8 +684,8 @@ mod tests {
         );
         assert_eq!(names[names.len() - 1], "Belts");
         // every item sits whole (name line + wanters line) in exactly one field
-        for i in 0..40 {
-            let entry = format!("**Ring Number {i:02}** (Gold Ring)\n");
+        for i in 0..90 {
+            let entry = format!("**Ring Number {i:02}**\n");
             let hits = e[0]
                 .fields
                 .iter()
@@ -729,7 +725,7 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         for i in 0..400 {
-            assert!(all.contains(&format!("**Build Enabling Ring {i:03}** (Gold Ring)\nJess")));
+            assert!(all.contains(&format!("**Build Enabling Ring {i:03}**\nJess")));
         }
     }
 
@@ -771,9 +767,7 @@ mod tests {
         let msgs = render_cards(&aggregate(&needs), &long, None, T);
         assert_limits(&msgs);
         let v = &msgs[0].embeds[0].fields[0].value;
-        assert!(
-            v.starts_with("**Headhunter** (Heavy Belt) **[100]**\nPlayer With A Long Name 0000, ")
-        );
+        assert!(v.starts_with("**Headhunter**\nPlayer With A Long Name 0000, "));
         assert!(v.ends_with(" more"), "{v}");
     }
 
