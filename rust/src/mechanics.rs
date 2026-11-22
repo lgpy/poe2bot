@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
 
-pub const MECHANICS: [&str; 10] = [
+pub const MECHANICS: [&str; 9] = [
     "Breach",
     "Delirium",
     "Ritual",
@@ -15,13 +15,12 @@ pub const MECHANICS: [&str; 10] = [
     "Trial of the Sekhemas",
     "Trial of Chaos",
     "Vaal temple",
-    "Runes of Aldur",
 ];
 
 /// Mechanics that were renamed: (old name, new name). Players' farms move to the new name.
 pub const RENAMED: [(&str, &str); 1] = [("Vaal temple / Incursion", "Vaal temple")];
 
-pub const ICONS: [(&str, &str); 10] = [
+pub const ICONS: [(&str, &str); 9] = [
     ("Breach", "🖐️"),
     ("Delirium", "🌫️"),
     ("Ritual", "🩸"),
@@ -31,7 +30,6 @@ pub const ICONS: [(&str, &str); 10] = [
     ("Trial of the Sekhemas", "🏜️"),
     ("Trial of Chaos", "🎲"),
     ("Vaal temple", "\u{1F6D5}"),
-    ("Runes of Aldur", "🗿"),
 ];
 
 /// Game icons uploaded to the server as custom emojis ("<:name:id>").
@@ -83,7 +81,7 @@ mod tests {
         assert_eq!(icon("Abyss"), "\u{1F573}\u{FE0F}");
         assert_eq!(icon("Trial of the Sekhemas"), "\u{1F3DC}\u{FE0F}");
         assert_eq!(icon("Ritual"), "\u{1FA78}");
-        assert_eq!(icon("Runes of Aldur"), "\u{1F5FF}");
+        assert_eq!(icon("Runes of Aldur"), "");
         assert_eq!(icon("Essences"), "\u{1F52E}");
         assert_eq!(icon("Trial of Chaos"), "\u{1F3B2}");
         assert_eq!(icon("Vaal temple"), "\u{1F6D5}");

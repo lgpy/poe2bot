@@ -90,11 +90,10 @@ Picking is optional, and anything you don't pick counts as nice to have.
   quieter one.
 
 ### Mechanic icons
-`/farming` and `/farms` show the game's icon for each mechanic: mostly the atlas map icons,
-taken from [poe2db](https://poe2db.tw), with the Runes of Aldur league icon from the
-[PoE2 wiki](https://www.poe2wiki.net). They're stored in `rust/assets/mechanics/` and built into
-the program.
-- **Upload:** the bot uploads them to your server as custom emojis named `poe2_…`. That uses 10
+`/farming` and `/farms` show the game's icon for each mechanic, taken from
+[poe2db](https://poe2db.tw) (atlas map icons, map buttons and minimap icons). They're stored in
+`rust/assets/mechanics/` and built into the program.
+- **Upload:** the bot uploads them to your server as custom emojis named `poe2_…`. That uses 9
   emoji slots and needs the bot's role to have the **Manage Expressions** permission.
 - **When it happens:** the bot uploads any missing icons each time it starts. After granting the
   permission, an admin can run `/setup icons` to upload them right away.
