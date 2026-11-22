@@ -68,7 +68,7 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/found <unique>` | Marks a unique as obtained. It stays found, even for builds you add later. |
 | `/unfound <unique>` | Undoes a `/found`. |
 | `/want <unique> [core]` | Adds a unique to your personal **Wishlist** by name. Start typing and pick a suggestion. Set `core` to True if your build needs it to work. Run it twice to want 2. |
-| `/priority <unique>` | Switches one of your uniques between 🔥 build-enabling and nice to have. |
+| `/priority <unique>` | Switches one of your uniques between build-enabling and nice to have. |
 | `/unwant <unique>` | Removes one from your Wishlist. |
 | `/unique <name>` | Looks up a unique: picture, base type, item class, who wants it, and a wiki link. |
 | `/guide [public]` | Shows how to use the bot (the text of `docs/player-guide.md`, built into the program, as a few embeds). Set `public` to True to post it in the channel for everyone, for example so an admin can pin it. Public guides are never deleted automatically; private ones stay for at least 5 minutes. |
@@ -97,9 +97,12 @@ The bot deletes its command replies after a while, so channels don't fill up wit
 ### Build-enabling vs nice to have
 After `/build add`, the reply has a dropdown: pick the uniques your build **needs to work**.
 Picking is optional, and anything you don't pick counts as nice to have.
-- The shared list shows 🔥 build-enabling items first, grouped by slot (Amulets, Rings,
-  Belts…), one per line with who wants them. Within each slot, the most-wanted items come first.
-- Nice-to-have items are packed together, one line per slot.
+- The shared list is a pair of cards. **WANTED UNIQUES** (orange) shows the build-enabling
+  items in one column per slot (Amulets, Rings, Belts…), each with who wants it. Within each
+  slot, the most-wanted items come first. Its title links to the website when publishing is on,
+  and it says when the list last changed.
+- **NICE TO HAVE** (grey-blue) packs the other items together, one line per slot.
+- A very long list continues in extra "(cont.)" cards and, if needed, extra messages.
 
 ### Mechanic icons
 `/farming` and `/farms` show the game's icon for each mechanic, taken from

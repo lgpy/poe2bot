@@ -6,41 +6,51 @@
 use std::sync::{Arc, Mutex};
 
 use serenity::all::{
-    Cache, ChannelId, CreateAllowedMentions, CreateMessage, EditMessage, GuildId, Http, MessageId,
-    UserId,
+    Cache, ChannelId, Colour, CreateAllowedMentions, CreateEmbed, CreateMessage, EditMessage,
+    GuildId, Http, MessageId, UserId,
 };
+use sha2::{Digest, Sha256};
 
 use crate::db::Database;
 use crate::state::lock_db;
-use crate::wanted::{aggregate, render_list};
+use crate::wanted::{ListEmbed, ListMessage, aggregate, render_cards};
 
 pub const CHANNEL_KEY: &str = "list_channel_id";
 pub const MESSAGES_KEY: &str = "list_message_ids";
-/// Each list message stays under this many UTF-16 units.
-pub const LIST_LIMIT: usize = 1900;
+/// Fingerprint of the last list drawn (without its "Updated" time).
+pub const HASH_KEY: &str = "list_render_hash";
+/// Unix time the list content last changed; shown as "Updated <t:..:R>".
+pub const CHANGED_AT_KEY: &str = "list_changed_at";
 
-/// Website address shown under the list's header (set at startup when publishing is on).
+/// Website the list's title links to (set at startup when publishing is on).
 static SITE_URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 pub fn set_site_url(url: String) {
     let _ = SITE_URL.set(url);
 }
 
-/// Put "Full list, builds and farms: <url>" right under the first line of the first message.
-/// `<…>` stops Discord from adding a big link preview. Kept within Discord's 2000-unit limit.
-pub fn with_site_link(mut chunks: Vec<String>, url: Option<&str>) -> Vec<String> {
-    let (Some(url), Some(first)) = (url, chunks.first_mut()) else {
-        return chunks;
-    };
-    let line = format!("Full list, builds and farms: <{url}>");
-    let updated = match first.split_once('\n') {
-        Some((head, rest)) => format!("{head}\n{line}\n{rest}"),
-        None => format!("{first}\n{line}"),
-    };
-    if crate::text::units(&updated) <= 2000 {
-        *first = updated;
+/// Hash of the rendered messages; equal fingerprints mean nothing to redraw.
+pub fn fingerprint(messages: &[ListMessage]) -> String {
+    let mut h = Sha256::new();
+    for m in messages {
+        h.update(b"\x1emessage\x1f");
+        h.update(m.content.as_bytes());
+        for e in &m.embeds {
+            let (r, g, b) = e.colour;
+            h.update([0x1e, r, g, b]);
+            for part in [&e.title, &e.url, &e.description] {
+                h.update(b"\x1f");
+                h.update(part.as_bytes());
+            }
+            for f in &e.fields {
+                h.update(if f.inline { b"\x1dI" } else { b"\x1dB" });
+                h.update(f.name.as_bytes());
+                h.update(b"\x1f");
+                h.update(f.value.as_bytes());
+            }
+        }
     }
-    chunks
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// A failed Discord call, classified the way the list (and icon) logic cares about.
@@ -90,17 +100,16 @@ pub fn classify(e: &serenity::Error) -> DiscordError {
 pub trait ListChannel {
     /// Make sure the channel exists and the bot can see it.
     async fn resolve(&self, channel_id: u64) -> Result<(), DiscordError>;
-    /// The current text of one of our messages.
-    async fn fetch_message(&self, channel_id: u64, message_id: u64)
-    -> Result<String, DiscordError>;
+    /// Check one of our messages still exists (NotFound if it was deleted).
+    async fn fetch_message(&self, channel_id: u64, message_id: u64) -> Result<(), DiscordError>;
     /// Post a message (no pings); returns its id.
-    async fn send(&self, channel_id: u64, content: &str) -> Result<u64, DiscordError>;
-    /// Replace a message's text (no pings).
+    async fn send(&self, channel_id: u64, message: &ListMessage) -> Result<u64, DiscordError>;
+    /// Replace a message's text and embeds (no pings).
     async fn edit(
         &self,
         channel_id: u64,
         message_id: u64,
-        content: &str,
+        message: &ListMessage,
     ) -> Result<(), DiscordError>;
     async fn delete(&self, channel_id: u64, message_id: u64) -> Result<(), DiscordError>;
     /// A player's display name on the server, or "(left server)".
@@ -143,15 +152,32 @@ impl From<rusqlite::Error> for RefreshError {
     }
 }
 
+/// Current unix time in seconds.
+pub type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
+
 /// Keeps the wanted list current. Refreshes are serialized so two never interleave.
-#[derive(Default)]
 pub struct ListService {
     lock: tokio::sync::Mutex<()>,
+    clock: Clock,
+}
+
+impl Default for ListService {
+    fn default() -> Self {
+        Self::with_clock(Box::new(|| chrono::Utc::now().timestamp()))
+    }
 }
 
 impl ListService {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A service that reads the time from `clock` (tests).
+    pub fn with_clock(clock: Clock) -> Self {
+        Self {
+            lock: tokio::sync::Mutex::new(()),
+            clock,
+        }
     }
 
     /// Ids of the messages that currently make up the list.
@@ -238,14 +264,15 @@ impl ListService {
             tracing::error!("Couldn't save the new list channel: {e}");
             return;
         }
-        Self::report(Self::refresh_inner(db, discord).await);
+        Self::report(Self::refresh_inner(db, discord, (self.clock)()).await);
     }
 
     /// Redraw the list: edit messages in place, post more if it grew, delete extras if it
     /// shrank. If one of our messages was deleted, remove the rest and repost in order.
+    /// Nothing is sent when the rendered list is the same as last time.
     pub async fn refresh(&self, db: &Mutex<Database>, discord: &impl ListChannel) {
         let _guard = self.lock.lock().await;
-        Self::report(Self::refresh_inner(db, discord).await);
+        Self::report(Self::refresh_inner(db, discord, (self.clock)()).await);
     }
 
     fn report(result: Result<(), RefreshError>) {
@@ -266,49 +293,64 @@ impl ListService {
     async fn refresh_inner(
         db: &Mutex<Database>,
         discord: &impl ListChannel,
+        now: i64,
     ) -> Result<(), RefreshError> {
         let Some(cid) = Self::channel(db, discord).await? else {
             return Ok(());
         };
         let needs = lock_db(db).remaining_needs()?;
+        let lines = aggregate(&needs);
         let name_of = |id: i64| discord.name_of(id);
-        let chunks = with_site_link(
-            render_list(&aggregate(&needs), &name_of, LIST_LIMIT),
-            SITE_URL.get().map(String::as_str),
-        );
+        let site = SITE_URL.get().map(String::as_str);
+        // The fingerprint leaves the "Updated" time out (fixed at 0) so only real changes count.
+        let fp = fingerprint(&render_cards(&lines, &name_of, site, 0));
+        let (stored_fp, stored_at) = {
+            let d = lock_db(db);
+            (d.get_setting(HASH_KEY)?, d.get_setting(CHANGED_AT_KEY)?)
+        };
+        let changed = stored_fp.as_deref() != Some(fp.as_str());
+        let changed_at = match stored_at.and_then(|s| s.trim().parse::<i64>().ok()) {
+            Some(t) if !changed => t,
+            _ => now,
+        };
+        let messages = render_cards(&lines, &name_of, site, changed_at);
 
-        let mut msgs: Vec<(u64, String)> = Vec::new();
+        let mut msgs: Vec<u64> = Vec::new();
         let mut missing = false;
         for mid in Self::message_ids(db)? {
             match discord.fetch_message(cid, mid).await {
-                Ok(content) => msgs.push((mid, content)),
+                Ok(()) => msgs.push(mid),
                 Err(DiscordError::NotFound(_)) => missing = true,
                 Err(e) => return Err(e.into()),
             }
         }
         if missing {
             // One of our messages was deleted: remove every survivor and repost so order stays right.
-            for (mid, _) in &msgs {
+            for mid in &msgs {
                 let _ = discord.delete(cid, *mid).await;
             }
             msgs.clear();
         }
+        if !changed && !missing && msgs.len() == messages.len() {
+            return Ok(());
+        }
 
         let mut new_ids: Vec<u64> = Vec::new();
-        for (i, chunk) in chunks.iter().enumerate() {
-            if let Some((mid, content)) = msgs.get(i) {
-                if content != chunk {
-                    discord.edit(cid, *mid, chunk).await?;
-                }
+        for (i, message) in messages.iter().enumerate() {
+            if let Some(mid) = msgs.get(i) {
+                discord.edit(cid, *mid, message).await?;
                 new_ids.push(*mid);
             } else {
-                new_ids.push(discord.send(cid, chunk).await?);
+                new_ids.push(discord.send(cid, message).await?);
             }
         }
         lock_db(db).set_setting(MESSAGES_KEY, &dump_ids(&new_ids))?;
-        for (mid, _) in msgs.iter().skip(chunks.len()) {
+        for mid in msgs.iter().skip(messages.len()) {
             let _ = discord.delete(cid, *mid).await;
         }
+        let d = lock_db(db);
+        d.set_setting(HASH_KEY, &fp)?;
+        d.set_setting(CHANGED_AT_KEY, &changed_at.to_string())?;
         Ok(())
     }
 }
@@ -355,6 +397,23 @@ fn no_mentions() -> CreateAllowedMentions {
     CreateAllowedMentions::new()
 }
 
+fn create_embed(e: &ListEmbed) -> CreateEmbed {
+    let (r, g, b) = e.colour;
+    let mut out = CreateEmbed::new()
+        .title(&e.title)
+        .colour(Colour::from_rgb(r, g, b));
+    if !e.url.is_empty() {
+        out = out.url(&e.url);
+    }
+    if !e.description.is_empty() {
+        out = out.description(&e.description);
+    }
+    for f in &e.fields {
+        out = out.field(&f.name, &f.value, f.inline);
+    }
+    out
+}
+
 impl ListChannel for SerenityList {
     async fn resolve(&self, channel_id_raw: u64) -> Result<(), DiscordError> {
         let cid = channel_id(channel_id_raw)?;
@@ -375,35 +434,37 @@ impl ListChannel for SerenityList {
             .map_err(|e| classify(&e))
     }
 
-    async fn fetch_message(&self, cid: u64, mid: u64) -> Result<String, DiscordError> {
-        let m = self
-            .http
+    async fn fetch_message(&self, cid: u64, mid: u64) -> Result<(), DiscordError> {
+        self.http
             .get_message(channel_id(cid)?, message_id(mid)?)
             .await
-            .map_err(|e| classify(&e))?;
-        Ok(m.content)
+            .map(|_| ())
+            .map_err(|e| classify(&e))
     }
 
-    async fn send(&self, cid: u64, content: &str) -> Result<u64, DiscordError> {
+    async fn send(&self, cid: u64, message: &ListMessage) -> Result<u64, DiscordError> {
+        let mut create = CreateMessage::new()
+            .embeds(message.embeds.iter().map(create_embed).collect())
+            .allowed_mentions(no_mentions());
+        if !message.content.is_empty() {
+            create = create.content(&message.content);
+        }
         let m = channel_id(cid)?
-            .send_message(
-                &self.http,
-                CreateMessage::new()
-                    .content(content)
-                    .allowed_mentions(no_mentions()),
-            )
+            .send_message(&self.http, create)
             .await
             .map_err(|e| classify(&e))?;
         Ok(m.id.get())
     }
 
-    async fn edit(&self, cid: u64, mid: u64, content: &str) -> Result<(), DiscordError> {
+    async fn edit(&self, cid: u64, mid: u64, message: &ListMessage) -> Result<(), DiscordError> {
+        // Setting the content (even to "") clears the text of an old text-only list message.
         channel_id(cid)?
             .edit_message(
                 &self.http,
                 message_id(mid)?,
                 EditMessage::new()
-                    .content(content)
+                    .content(&message.content)
+                    .embeds(message.embeds.iter().map(create_embed).collect())
                     .allowed_mentions(no_mentions()),
             )
             .await
@@ -445,34 +506,32 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::BTreeMap;
 
-    #[test]
-    fn site_link_goes_under_the_header() {
-        let url = Some("https://fat-ark-board.pages.dev");
-        let got = with_site_link(vec!["HEADER\n\nbody".into(), "more".into()], url);
-        assert_eq!(
-            got,
-            [
-                "HEADER\nFull list, builds and farms: <https://fat-ark-board.pages.dev>\n\nbody",
-                "more"
-            ]
-        );
-        // single-line list (nothing wanted)
-        assert_eq!(
-            with_site_link(vec!["Nothing wanted.".into()], url),
-            ["Nothing wanted.\nFull list, builds and farms: <https://fat-ark-board.pages.dev>"]
-        );
-        // no website configured: unchanged
-        assert_eq!(with_site_link(vec!["A\nB".into()], None), ["A\nB"]);
-        // never pushes a message over Discord's limit
-        let full = format!("H\n{}", "x".repeat(1990));
-        assert_eq!(with_site_link(vec![full.clone()], url), [full]);
-    }
+    use std::sync::atomic::{AtomicI64, Ordering};
 
     use crate::pob::UniqueNeed;
 
-    /// In-memory channel: message id -> content.
+    const T1: i64 = 1795300000;
+    const T2: i64 = 1795400000;
+
+    #[test]
+    fn fingerprint_tracks_content() {
+        let a = vec![ListMessage {
+            content: String::new(),
+            embeds: vec![ListEmbed {
+                title: "A".into(),
+                ..Default::default()
+            }],
+        }];
+        let mut b = a.clone();
+        assert_eq!(fingerprint(&a), fingerprint(&b));
+        b[0].embeds[0].url = "https://site.example".into();
+        assert_ne!(fingerprint(&a), fingerprint(&b));
+        assert_eq!(fingerprint(&a).len(), 64);
+    }
+
+    /// In-memory channel: message id -> message.
     struct FakeChannel {
-        messages: RefCell<BTreeMap<u64, String>>,
+        messages: RefCell<BTreeMap<u64, ListMessage>>,
         next: RefCell<u64>,
         edits: RefCell<u32>,
         exists: bool,
@@ -490,12 +549,72 @@ mod tests {
                 log: RefCell::new(Vec::new()),
             }
         }
+        /// An old-style text-only list message.
         fn put(&self, mid: u64, content: &str) {
-            self.messages.borrow_mut().insert(mid, content.to_string());
+            self.messages.borrow_mut().insert(
+                mid,
+                ListMessage {
+                    content: content.to_string(),
+                    embeds: Vec::new(),
+                },
+            );
         }
         fn ids(&self) -> Vec<u64> {
             self.messages.borrow().keys().copied().collect()
         }
+        fn get(&self, mid: u64) -> ListMessage {
+            self.messages.borrow()[&mid].clone()
+        }
+        /// Every message is in the card format.
+        fn all_cards(&self) -> bool {
+            self.messages
+                .borrow()
+                .values()
+                .all(|m| m.content.is_empty() && !m.embeds.is_empty())
+        }
+        fn sends(&self) -> usize {
+            self.log
+                .borrow()
+                .iter()
+                .filter(|l| l.starts_with("send"))
+                .count()
+        }
+    }
+
+    /// All the text of a message's embeds.
+    fn text_of(m: &ListMessage) -> String {
+        m.embeds
+            .iter()
+            .map(|e| {
+                let fields: Vec<String> = e
+                    .fields
+                    .iter()
+                    .map(|f| format!("{}\n{}", f.name, f.value))
+                    .collect();
+                format!("{}\n{}\n{}", e.title, e.description, fields.join("\n"))
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    fn clock(at: &Arc<AtomicI64>) -> ListService {
+        let at = at.clone();
+        ListService::with_clock(Box::new(move || at.load(Ordering::SeqCst)))
+    }
+
+    fn add_build(db: &Mutex<Database>, owner: i64, names: &[String]) {
+        let uniques: Vec<UniqueNeed> = names
+            .iter()
+            .map(|n| UniqueNeed {
+                name: n.clone(),
+                base: "Gold Ring".into(),
+                slot: "Ring".into(),
+                count: 1,
+            })
+            .collect();
+        lock_db(db)
+            .upsert_build(owner, "b", "s", &uniques, "", "")
+            .unwrap();
     }
 
     impl ListChannel for FakeChannel {
@@ -506,23 +625,28 @@ mod tests {
                 Err(not_found("Channel"))
             }
         }
-        async fn fetch_message(&self, _cid: u64, mid: u64) -> Result<String, DiscordError> {
-            self.messages
-                .borrow()
-                .get(&mid)
-                .cloned()
-                .ok_or_else(|| not_found("Message"))
+        async fn fetch_message(&self, _cid: u64, mid: u64) -> Result<(), DiscordError> {
+            if self.messages.borrow().contains_key(&mid) {
+                Ok(())
+            } else {
+                Err(not_found("Message"))
+            }
         }
-        async fn send(&self, cid: u64, content: &str) -> Result<u64, DiscordError> {
+        async fn send(&self, cid: u64, message: &ListMessage) -> Result<u64, DiscordError> {
             self.log.borrow_mut().push(format!("send {cid}"));
             let mut n = self.next.borrow_mut();
             *n += 1;
-            self.put(*n, content);
+            self.messages.borrow_mut().insert(*n, message.clone());
             Ok(*n)
         }
-        async fn edit(&self, _cid: u64, mid: u64, content: &str) -> Result<(), DiscordError> {
+        async fn edit(
+            &self,
+            _cid: u64,
+            mid: u64,
+            message: &ListMessage,
+        ) -> Result<(), DiscordError> {
             *self.edits.borrow_mut() += 1;
-            self.put(mid, content);
+            self.messages.borrow_mut().insert(mid, message.clone());
             Ok(())
         }
         async fn delete(&self, cid: u64, mid: u64) -> Result<(), DiscordError> {
@@ -566,7 +690,7 @@ mod tests {
 
         run(ListService::new().refresh(&db, &ch));
 
-        assert!(ch.messages.borrow().values().all(|c| !c.starts_with("old")));
+        assert!(ch.all_cards());
         let mut stored = stored_ids(&db);
         stored.sort();
         assert_eq!(ch.ids(), stored);
@@ -623,8 +747,123 @@ mod tests {
         run(svc.refresh(&db, &ch));
         assert_eq!(*ch.edits.borrow(), 1);
         assert_eq!(ch.ids(), vec![1001]);
-        let text = ch.messages.borrow()[&1001].clone();
+        let text = text_of(&ch.get(1001));
         assert!(text.contains("Headhunter"), "{text}");
+    }
+
+    #[test]
+    fn converts_old_text_message_into_cards() {
+        let db = db();
+        let ch = FakeChannel::new();
+        ch.put(1, "**WANTED UNIQUES** \u{2014} nothing wanted right now.");
+        {
+            let d = lock_db(&db);
+            d.set_setting(CHANNEL_KEY, "42").unwrap();
+            d.set_setting(MESSAGES_KEY, "[1]").unwrap();
+        }
+        let at = Arc::new(AtomicI64::new(T1));
+        run(clock(&at).refresh(&db, &ch));
+        assert_eq!(*ch.edits.borrow(), 1);
+        assert_eq!(ch.sends(), 0);
+        assert_eq!(ch.ids(), vec![1]);
+        let m = ch.get(1);
+        assert!(m.content.is_empty());
+        assert_eq!(m.embeds.len(), 1);
+        assert_eq!(m.embeds[0].title, "WANTED UNIQUES");
+        assert!(
+            m.embeds[0]
+                .description
+                .ends_with("\nUpdated <t:1795300000:R>")
+        );
+        let d = lock_db(&db);
+        assert_eq!(
+            d.get_setting(CHANGED_AT_KEY).unwrap().unwrap(),
+            "1795300000"
+        );
+        assert_eq!(d.get_setting(HASH_KEY).unwrap().unwrap().len(), 64);
+    }
+
+    #[test]
+    fn no_edit_when_unchanged_even_if_time_passed() {
+        let db = db();
+        let ch = FakeChannel::new();
+        lock_db(&db).set_setting(CHANNEL_KEY, "42").unwrap();
+        add_build(&db, 5, &["Headhunter".to_string()]);
+        let at = Arc::new(AtomicI64::new(T1));
+        let svc = clock(&at);
+        run(svc.refresh(&db, &ch));
+        at.store(T2, Ordering::SeqCst);
+        run(svc.refresh(&db, &ch));
+        assert_eq!(*ch.edits.borrow(), 0);
+        assert_eq!(ch.sends(), 1);
+        assert!(text_of(&ch.get(1001)).contains("<t:1795300000:R>"));
+        assert_eq!(
+            lock_db(&db).get_setting(CHANGED_AT_KEY).unwrap().unwrap(),
+            "1795300000"
+        );
+    }
+
+    #[test]
+    fn edit_when_changed_carries_the_new_time() {
+        let db = db();
+        let ch = FakeChannel::new();
+        lock_db(&db).set_setting(CHANNEL_KEY, "42").unwrap();
+        let at = Arc::new(AtomicI64::new(T1));
+        let svc = clock(&at);
+        run(svc.refresh(&db, &ch));
+        at.store(T2, Ordering::SeqCst);
+        add_build(&db, 5, &["Headhunter".to_string()]);
+        run(svc.refresh(&db, &ch));
+        assert_eq!(*ch.edits.borrow(), 1);
+        let text = text_of(&ch.get(1001));
+        assert!(
+            text.contains("Headhunter") && text.contains("<t:1795400000:R>"),
+            "{text}"
+        );
+        assert_eq!(
+            lock_db(&db).get_setting(CHANGED_AT_KEY).unwrap().unwrap(),
+            "1795400000"
+        );
+    }
+
+    #[test]
+    fn big_list_splits_into_several_messages() {
+        let db = db();
+        let ch = FakeChannel::new();
+        lock_db(&db).set_setting(CHANNEL_KEY, "42").unwrap();
+        let names: Vec<String> = (0..300)
+            .map(|i| format!("Unique Number {i:03} {}", "W".repeat(70)))
+            .collect();
+        add_build(&db, 5, &names);
+        let at = Arc::new(AtomicI64::new(T1));
+        let svc = clock(&at);
+        run(svc.refresh(&db, &ch));
+        let ids = stored_ids(&db);
+        assert!(ids.len() > 1, "{ids:?}");
+        assert_eq!(ch.ids(), ids);
+        assert!(ch.all_cards());
+        let mut all = String::new();
+        for mid in &ids {
+            let m = ch.get(*mid);
+            assert!(m.embeds.len() <= crate::wanted::EMBEDS_PER_MESSAGE);
+            assert!(m.embed_units() <= crate::wanted::MESSAGE_TOTAL_MAX);
+            all.push_str(&text_of(&m));
+        }
+        for n in &names {
+            assert!(all.contains(n.as_str()), "{n}");
+        }
+        // unchanged: nothing sent
+        at.store(T2, Ordering::SeqCst);
+        run(svc.refresh(&db, &ch));
+        assert_eq!((*ch.edits.borrow(), ch.sends()), (0, ids.len()));
+        // a deleted part makes the whole list repost in order, keeping its time
+        ch.messages.borrow_mut().remove(&ids[1]);
+        run(svc.refresh(&db, &ch));
+        let again = stored_ids(&db);
+        assert_eq!(again.len(), ids.len());
+        assert!(again.iter().all(|m| !ids.contains(m)));
+        assert_eq!(ch.ids(), again);
+        assert!(text_of(&ch.get(again[0])).contains("<t:1795300000:R>"));
     }
 
     #[test]
@@ -642,7 +881,7 @@ mod tests {
         run(ListService::new().refresh(&db, &ch));
         assert_eq!(ch.ids(), vec![1]);
         assert_eq!(stored_ids(&db), vec![1]);
-        assert!(!ch.messages.borrow()[&1].starts_with("old"));
+        assert!(ch.all_cards());
     }
 
     #[test]
