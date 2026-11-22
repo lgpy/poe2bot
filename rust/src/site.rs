@@ -151,7 +151,7 @@ pub struct SiteMechanic {
 }
 
 /// Database rows the snapshot is built from. Read under the DB lock, which is then released.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct Rows {
     pub needs: Vec<Need>,
     /// `db::key(name)` -> catalog entry, for the uniques in `needs` that are in the catalog.
@@ -162,6 +162,19 @@ pub struct Rows {
     pub farms: Vec<(i64, String)>,
     /// Secret salt for the player keys (the `site_key_salt` setting).
     pub salt: String,
+}
+
+/// Debug without the salt, so a stray `{:?}` in a log can't leak it.
+impl std::fmt::Debug for Rows {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Rows")
+            .field("needs", &self.needs)
+            .field("catalog", &self.catalog)
+            .field("roster", &self.roster)
+            .field("farms", &self.farms)
+            .field("salt", &"<redacted>")
+            .finish()
+    }
 }
 
 /// Settings key of the player-key salt. Never exported.
@@ -335,6 +348,9 @@ pub fn wanted_images(rows: &Rows) -> Vec<(String, String)> {
 fn player_keys(salt: &str, owners: &BTreeSet<i64>) -> HashMap<i64, String> {
     let mut taken: HashSet<String> = HashSet::new();
     let mut keys = HashMap::new();
+    // `owners` is sorted, so the lower id always keeps the plain key. The higher id's re-hashed
+    // key ("<id>#1", "#2", ...) is stable while both players are on the board, but if the
+    // lower-id player leaves, the higher one goes back to its plain key (its page link changes).
     for owner in owners {
         let mut k = player_key(salt, *owner);
         let mut n = 1;
@@ -1012,6 +1028,13 @@ mod tests {
     }
 
     #[test]
+    fn rows_debug_hides_the_salt() {
+        let text = format!("{:?}", rows());
+        assert!(!text.contains(SALT), "{text}");
+        assert!(text.contains("<redacted>") && text.contains("Contagion Lich"));
+    }
+
+    #[test]
     fn players_get_opaque_keys() {
         let v = snapshot(&Images::default());
         let mut players = serde_json::Map::new();
@@ -1164,6 +1187,10 @@ mod tests {
             );
         }
         assert!(APP_JS.contains("rel=\"noopener noreferrer\""));
+        // item cards: a real <button> on the name (no role="button" wrapper around the links)
+        assert!(!APP_JS.contains("role=\"button\""));
+        assert!(APP_JS.contains("<article class=\"card\""));
+        assert!(APP_JS.contains("<button type=\"button\" class=\"open\" data-item="));
         // no inline handlers anywhere (CSP script-src 'self')
         for page in [INDEX_HTML, APP_JS] {
             let lower = page.to_lowercase();

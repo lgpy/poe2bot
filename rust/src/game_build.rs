@@ -97,11 +97,37 @@ fn str_field(entry: &serde_json::Map<String, Value>, key: &str) -> String {
 /// Hosts a .build file's `"link"` may point to (Maxroll's planner writes its own link there).
 pub const BUILD_FILE_LINK_HOSTS: [&str; 2] = ["maxroll.gg", "www.maxroll.gg"];
 
-/// The .build file's string `"link"` field, if it is an https link on maxroll.gg.
+fn is_id(s: &str, max: usize) -> bool {
+    !s.is_empty()
+        && s.len() <= max
+        && s.chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// The .build file's string `"link"` field, if it is a Maxroll planner link:
+/// `https://maxroll.gg/poe2/planner/<id>` (`www.` allowed), `<id>` and an optional fragment
+/// made of `[A-Za-z0-9_-]`. Normalized to `https://maxroll.gg/poe2/planner/<id>[#fragment]`;
+/// a query string or a trailing slash is dropped, anything else is refused.
 pub fn build_file_link(text: &str) -> Option<String> {
     let data: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
     let link = data.get("link")?.as_str()?;
-    crate::sources::https_link_on(link, &BUILD_FILE_LINK_HOSTS)
+    let checked = crate::sources::https_link_on(link, &BUILD_FILE_LINK_HOSTS)?;
+    let u = url::Url::parse(&checked).ok()?;
+    let path = u.path().strip_suffix('/').unwrap_or(u.path());
+    let id = path.strip_prefix("/poe2/planner/")?;
+    if !is_id(id, 64) {
+        return None;
+    }
+    let mut out = format!("https://maxroll.gg/poe2/planner/{id}");
+    match u.fragment() {
+        None | Some("") => {}
+        Some(f) if is_id(f, 64) => {
+            out.push('#');
+            out.push_str(f);
+        }
+        Some(_) => return None,
+    }
+    Some(out)
 }
 
 pub fn parse_build_file(text: &str) -> Result<ParsedBuild, PobError> {
@@ -370,11 +396,23 @@ mod tests {
             with(json!("https://maxroll.gg/poe2/planner/abc123")).as_deref(),
             Some("https://maxroll.gg/poe2/planner/abc123")
         );
+        // www, trailing slash and query are normalized away; a simple fragment is kept
         assert_eq!(
-            with(json!("https://www.maxroll.gg/poe2/planner/x#2")).as_deref(),
-            Some("https://www.maxroll.gg/poe2/planner/x#2")
+            with(json!("https://www.maxroll.gg/poe2/planner/x_Y-9/?utm=1#2")).as_deref(),
+            Some("https://maxroll.gg/poe2/planner/x_Y-9#2")
+        );
+        assert_eq!(
+            with(json!("https://MAXROLL.gg/poe2/planner/ab#")).as_deref(),
+            Some("https://maxroll.gg/poe2/planner/ab")
         );
         for bad in [
+            json!("https://maxroll.gg/"),
+            json!("https://maxroll.gg/poe2/planner/"),
+            json!("https://maxroll.gg/poe2/build-guides/abc"),
+            json!("https://maxroll.gg/poe2/planner/abc/extra"),
+            json!("https://maxroll.gg/poe2/planner/a%20b"),
+            json!("https://maxroll.gg/poe2/planner/abc#x\"onmouseover"),
+            json!("https://maxroll.gg/poe2/planner/abc#a/b"),
             json!("http://maxroll.gg/poe2/planner/abc"),
             json!("https://maxroll.gg.evil.example/x"),
             json!("https://evil.example/maxroll.gg"),

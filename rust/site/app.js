@@ -29,7 +29,9 @@ function safeUrl(u) {
 const BUILD_HOSTS = new Set(["pobb.in", "poe.ninja", "www.poe.ninja", "pastebin.com", "maxroll.gg", "www.maxroll.gg"]);
 function safeBuildUrl(u) {
   if (typeof u !== "string" || !u || /[\\\s]/.test(u)) return null;
-  if (!/^https:\/\/[^\/?#@:]+(?:[\/?#]|$)/i.test(u)) return null;
+  // The authority exactly as written (no user info, no port) must itself be an allowed host.
+  const m = /^https:\/\/([^\/?#@:]+)(?:[\/?#]|$)/i.exec(u);
+  if (!m || !BUILD_HOSTS.has(m[1].toLowerCase())) return null;
   try {
     const x = new URL(u);
     return x.protocol === "https:" && BUILD_HOSTS.has(x.hostname) && !x.username && !x.password && x.port === "" ? x.href : null;
@@ -172,13 +174,15 @@ function chips(i) {
   return i.wanters.slice().sort((a, b) => a.p.localeCompare(b.p))
     .map(w => playerLink(w.id, `${esc(w.p)}${w.rem > 1 ? ` ×${int(w.rem)}` : ""}`, "chip")).join("");
 }
-// A card is a div with role="button" (not a <button>) so the player chips inside can be links.
+// A card is a plain container. The item name is a real <button> whose ::after overlay covers
+// the whole card (so a click anywhere opens the drawer); the player chips sit above that
+// overlay, so they stay separate links (no interactive element nested in another).
 function itemCard(i) {
-  return `<div class="card" role="button" tabindex="0" data-item="${i.idx}" aria-label="${esc(i.item)}">
+  return `<article class="card">
     <div class="slotbox">${thumb(i.img)}</div>
     <div>${i.wanters.length > 1 ? `<span class="demand">${i.wanters.length} want</span>` : ""}
-      <div class="iname">${esc(i.item)}</div><div class="ibase">${esc(i.base)}</div>
-      <div class="who">${chips(i)}</div></div></div>`;
+      <button type="button" class="open" data-item="${i.idx}"><span class="iname">${esc(i.item)}</span></button><div class="ibase">${esc(i.base)}</div>
+      <div class="who">${chips(i)}</div></div></article>`;
 }
 function itemPill(i) {
   return `<button type="button" class="pill" data-item="${i.idx}">${thumb(i.img, "sm")}${esc(i.item)}${i.wanters.length > 1 ? ` <span class="n">×${i.wanters.length}</span>` : ""}</button>`;
@@ -240,22 +244,29 @@ function openItem(idx) {
     </aside>`;
   $(".drawer .close").focus();
 }
-function closeItem() {
+/** Close the drawer; focus goes back to what opened it unless `restore` is false. */
+function closeItem(restore = true) {
   if (!$("#drawer-root").firstChild) return;
   $("#drawer-root").innerHTML = "";
-  if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
+  if (restore && lastFocus && document.contains(lastFocus)) lastFocus.focus();
+  lastFocus = null;
 }
 document.addEventListener("click", e => {
-  if (e.target.closest("a")) return; // player and build links inside cards just navigate
+  const a = e.target.closest("a");
+  if (a) {
+    // In-page links (player pages, tabs) close the drawer even when the hash doesn't change.
+    const href = a.getAttribute("href") || "";
+    if (href.startsWith("#") && $("#drawer-root").firstChild) {
+      closeItem(false);
+      if (href === location.hash) focusView(); // no hashchange will follow
+    }
+    return;
+  }
   const t = e.target.closest("[data-item]");
   if (t) return openItem(t.dataset.item);
   if (e.target.closest("[data-close]")) closeItem();
 });
-document.addEventListener("keydown", e => {
-  if (e.key === "Escape") return closeItem();
-  const t = e.target instanceof Element && e.target.matches('[role="button"][data-item]') ? e.target : null;
-  if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openItem(t.dataset.item); }
-});
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeItem(); });
 
 // ---------- Builds ----------
 function fillClassFilter() {
@@ -353,7 +364,7 @@ function renderPlayer(id) {
 // ---------- Tabs (hash routing) ----------
 const TABS = ["wanted", "builds", "farms", "players"];
 let READY = false;
-function route() {
+function route(moveFocus) {
   const h = location.hash.slice(1);
   const player = h.startsWith("player-") ? h.slice("player-".length) : null;
   const tab = player !== null ? "players" : TABS.includes(h) ? h : "wanted";
@@ -366,12 +377,22 @@ function route() {
     const nav = a.parentElement, left = a.offsetLeft - nav.offsetLeft;
     if (left < nav.scrollLeft || left + a.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = left - 8;
   });
-  closeItem();
+  // The old view is hidden now: don't send focus back into it.
+  closeItem(false);
   if (player === null) document.title = "Fat Ark League Board";
   else if (READY) { renderPlayer(player); window.scrollTo(0, 0); }
+  if (moveFocus) focusView();
 }
-addEventListener("hashchange", route);
-route();
+/** Focus the visible view's first heading (or the view itself), e.g. after a tab change. */
+function focusView() {
+  const view = [...document.querySelectorAll("main > section")].find(s => !s.hidden);
+  if (!view) return;
+  const target = view.querySelector("h2") || view;
+  target.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
+}
+addEventListener("hashchange", () => route(true));
+route(false);
 
 // ---------- Load ----------
 function showError(detail) {
@@ -398,6 +419,6 @@ fetch("data.json", { cache: "no-store" })
     fillClassFilter();
     renderWanted(); renderBuilds(); renderFarms(); renderPlayers();
     READY = true;
-    route();
+    route(false);
   })
   .catch(err => showError(err instanceof SyntaxError ? "The data file is not valid." : (err && err.message) || "Network error."));

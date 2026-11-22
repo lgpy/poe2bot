@@ -103,8 +103,16 @@ h3.slot { font: 500 .8rem var(--font-body); text-transform: uppercase; letter-sp
   display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start;
   background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--core);
   border-radius: 6px; padding: 10px; cursor: pointer; text-align: left; color: inherit; font: inherit; width: 100%;
+  position: relative;
 }
 .card:hover { background: var(--panel-2); }
+/* The name button's overlay makes the whole card clickable; links in .who sit above it. */
+.card .open { all: unset; cursor: pointer; display: block; }
+.card .open::after { content: ""; position: absolute; inset: 0; border-radius: 6px; }
+.card .open:focus-visible { outline: none; }
+.card .open:focus-visible::after { outline: 2px solid var(--gold); outline-offset: 2px; }
+.card .iname { display: block; }
+.card .who { position: relative; z-index: 1; }
 .slotbox {
   width: 64px; height: 64px; display: grid; place-items: center;
   background: radial-gradient(circle at 50% 45%, #2a2418, #120f0a 70%); border: 1px solid #4a3d29; border-radius: 4px;
@@ -295,6 +303,7 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
       <div class="filters">
         <div class="field grow"><label for="pq">Search</label><input id="pq" type="search" placeholder="Player name"></div>
       </div>
+      <h2 class="sec">Players <small>everyone on the board</small></h2>
       <div class="pcards" id="players"><div class="empty state" role="status"><span class="spinner" aria-hidden="true"></span>Loading players&hellip;</div></div>
     </section>
 
