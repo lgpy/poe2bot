@@ -42,8 +42,8 @@ pub struct Data {
     pub(crate) loops_started: AtomicBool,
     /// True while an icon sync is running, so overlapping `on_ready` runs don't double-upload.
     pub(crate) icon_sync_running: AtomicBool,
-    /// Folder the static website is exported to.
-    pub site_dir: PathBuf,
+    /// Folder the static website is exported to; None when export is disabled (unsafe SITE_DIR).
+    pub site_dir: Option<PathBuf>,
     /// What the last website export wrote (and which pictures failed to download).
     pub(crate) site: Mutex<SiteState>,
     /// Publishes the site to Cloudflare Pages after updates, when configured.
@@ -51,7 +51,7 @@ pub struct Data {
 }
 
 impl Data {
-    pub fn new(db: Database, http: ReqwestHttp, guild_id: u64, site_dir: PathBuf) -> Self {
+    pub fn new(db: Database, http: ReqwestHttp, guild_id: u64, site_dir: Option<PathBuf>) -> Self {
         Self {
             db: Mutex::new(db),
             http,

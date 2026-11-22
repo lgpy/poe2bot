@@ -1,15 +1,44 @@
 //! Start the PoE2 wanted-uniques bot:  cargo run --release
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use poe2bot::db::Database;
 use poe2bot::sources::ReqwestHttp;
 use poe2bot::state::Data;
-use poe2bot::{bot, config, publish};
+use poe2bot::{bot, config, publish, site};
 
 fn fail(msg: &str) -> ! {
     eprintln!("{msg}");
     std::process::exit(1);
+}
+
+/// The website folder, or None (logged) if it would expose the bot's own files.
+fn checked_site_dir(cfg: &config::Config, abs_db: &Path) -> Option<PathBuf> {
+    let site_dir =
+        std::path::absolute(&cfg.site_dir).unwrap_or_else(|_| cfg.site_dir.clone().into());
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let env_dir = cfg.env_dir.clone().unwrap_or(cwd);
+    let db_dir = abs_db
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| env_dir.clone());
+    let wrangler_dir = PathBuf::from(&cfg.wrangler_dir);
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let protected: [&Path; 4] = [&env_dir, &db_dir, &wrangler_dir, crate_dir];
+    match site::site_dir_problem(&site_dir, &protected) {
+        None => {
+            tracing::info!("Website folder: {}", site_dir.display());
+            Some(site_dir)
+        }
+        Some(problem) => {
+            tracing::error!(
+                "Website export and publishing are off: {problem}. Set SITE_DIR in .env to a \
+                 folder used only for the website (the default is \"site\")."
+            );
+            None
+        }
+    }
 }
 
 #[tokio::main]
@@ -24,19 +53,23 @@ async fn main() {
         .unwrap_or_else(|e| fail(&format!("Couldn't open the database {}: {e}", cfg.db_path)));
     let http = ReqwestHttp::new()
         .unwrap_or_else(|e| fail(&format!("Couldn't create the HTTP client: {e}")));
-    let site_dir =
-        std::path::absolute(&cfg.site_dir).unwrap_or_else(|_| cfg.site_dir.clone().into());
-    tracing::info!("Website folder: {}", site_dir.display());
+    let site_dir = checked_site_dir(&cfg, &abs_db);
+    let work_dir =
+        std::path::absolute(&cfg.wrangler_dir).unwrap_or_else(|_| cfg.wrangler_dir.clone().into());
     let mut data = Data::new(db, http, cfg.guild_id, site_dir.clone());
-    match publish::pages_config(|name| std::env::var(name).ok()) {
-        Ok(pages) => {
-            let work_dir = std::path::absolute(&cfg.wrangler_dir)
-                .unwrap_or_else(|_| cfg.wrangler_dir.clone().into());
-            let publisher = publish::Publisher::new(pages, site_dir, work_dir);
-            tracing::info!("Publishing the site to {} after updates", publisher.url());
-            data = data.with_publisher(publisher);
-        }
-        Err(missing) => tracing::info!(
+    match (
+        site_dir,
+        publish::pages_config(|name| std::env::var(name).ok()),
+    ) {
+        (None, _) => tracing::info!("Publishing to Cloudflare Pages is off (no website folder)"),
+        (Some(site_dir), Ok(pages)) => match publish::Publisher::new(pages, site_dir, work_dir) {
+            Ok(publisher) => {
+                tracing::info!("Publishing the site to {} after updates", publisher.url());
+                data = data.with_publisher(publisher);
+            }
+            Err(e) => tracing::error!("Publishing to Cloudflare Pages is off: {e}"),
+        },
+        (Some(_), Err(missing)) => tracing::info!(
             "Publishing to Cloudflare Pages is off (not set in .env: {})",
             missing.join(", ")
         ),

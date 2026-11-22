@@ -137,20 +137,25 @@ uniques on the same base will light up too. Re-download it when the list changes
 
 While it runs, the bot keeps a small static website up to date in a `site` folder next to
 your `.env` file. The site shows the wanted uniques with filters and search, who plays which class,
-and what everyone is farming. It contains `index.html`, `data.json` and an `img` folder with
-item pictures, mechanic icons and class icons.
+and what everyone is farming. It contains `index.html`, `app.js`, `_headers`, `data.json` and an
+`img` folder with item pictures, mechanic icons and class icons. Players appear by their
+display name only. Their Discord ids are replaced with keys like `p0`, `p1`.
 - **How often it updates:** the bot checks once a minute and rewrites the files only when
   something changed. The first update happens about 10 seconds after startup.
 - **Item pictures:** they're downloaded from the PoE2 wiki, at most 10 per minute, so on a
   fresh install they appear gradually. Until a picture arrives, the site shows a blank slot.
+  A failed download is tried again after an hour.
 - **Different folder:** set `SITE_DIR` in `.env`. A relative path is taken from the `.env`
-  folder, the same way as `DB_PATH`.
+  folder, the same way as `DB_PATH`. Use a folder that holds only the website. The bot refuses
+  a `SITE_DIR` that is, or contains, the `.env` folder, the database's folder or the bot's own
+  folders. It also refuses one that already holds `.env`, a `.db` file, `.git` or `Cargo.toml`.
+  If it refuses, the website is switched off and the log says why.
 - **Viewing it:** the page loads `data.json`, so it must be served by a web server. Opening
   the file directly in a browser won't work. To try it locally, run
   `python -m http.server -d site` and open <http://localhost:8000>.
 
-The page itself is `rust/site/index.html` and is built into the program, so rebuild after
-changing it.
+The page itself is `rust/site/index.html` with its script `rust/site/app.js` and the security
+headers in `rust/site/_headers`. They're built into the program, so rebuild after changing them.
 
 ### Publishing to Cloudflare Pages
 The bot can upload the folder to [Cloudflare Pages](https://pages.cloudflare.com) each time the
@@ -159,17 +164,24 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 
 | Key | What it is |
 |---|---|
-| `CLOUDFLARE_PAGES_PROJECT` | The Pages project name, for example `fat-ark-board`. The site is then at `https://fat-ark-board.pages.dev`. |
+| `CLOUDFLARE_PAGES_PROJECT` | The Pages project name, for example `fat-ark-board`: lowercase letters, digits and `-`. The site is then at `https://fat-ark-board.pages.dev`. |
 | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account id. |
 | `CLOUDFLARE_API_TOKEN` | An API token with the **Cloudflare Pages: Edit** permission. Treat it as a password. |
 
 - **Node.js needed:** the computer running the bot needs Node.js (from <https://nodejs.org>),
   because the bot uploads with `npx wrangler pages deploy`.
+- **What gets uploaded:** only the site's own files: the page, its script, `_headers`,
+  `data.json` and the `.png` pictures. They're copied to `.wrangler-work/out` next to `.env`
+  before each upload, so nothing else that ends up in the site folder is ever published.
+- **What wrangler can see:** it gets only the Cloudflare keys and the system variables it
+  needs to run. It never sees the Discord token.
 - **How it runs:** one upload runs at a time. If the site changes during an upload, the bot
-  uploads once more afterwards. An upload taking over 3 minutes is stopped.
+  uploads once more afterwards. An upload taking over 3 minutes is stopped. A failed upload is
+  retried every 10 minutes until it works.
 - **Logs:** the log says "Site published to Cloudflare" after each upload. If an upload fails,
   the log shows the end of wrangler's output, with the token removed.
-- **Scratch folder:** wrangler runs in a `.wrangler-work` folder next to `.env`.
+- **Scratch folder:** wrangler runs in a `.wrangler-work` folder next to `.env`. The bot's
+  folder path must not contain `& | ^ % " < >`, otherwise publishing is switched off.
 - **Turned off:** if any key is missing, the startup log says publishing is off and the site
   is only written locally.
 

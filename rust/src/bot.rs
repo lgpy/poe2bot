@@ -259,7 +259,10 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
             async move { housekeeping_pass(&ctx, &data).await }
         }));
     }
-    // Website export: first ~10 s after startup, then every minute.
+    // Website export: first ~10 s after startup, then every minute (unless SITE_DIR was refused).
+    if data.site_dir.is_none() {
+        return;
+    }
     tokio::spawn(async move {
         tokio::time::sleep(site::FIRST_EXPORT_AFTER).await;
         every(site::EXPORT_EVERY, move || {
@@ -273,10 +276,13 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
 
 /// Rewrite the website folder if anything changed. Errors are logged, never fatal.
 async fn site_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>) {
+    let Some(site_dir) = data.site_dir.as_deref() else {
+        return;
+    };
     let cache = ctx.cache.clone();
     let guild_id = data.guild_id;
     let result = site::export_site(
-        &data.site_dir,
+        site_dir,
         &data.db,
         Some(&data.http),
         class_assets_dir(),
@@ -284,17 +290,25 @@ async fn site_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>)
         |id| display_name(&cache, guild_id, id),
     )
     .await;
-    match result {
+    let publish = match result {
         Ok(true) => {
-            tracing::info!("Site updated: {}", data.site_dir.display());
-            // Own task: the site loop keeps ticking during a (slow) deploy, and a deploy
-            // requested meanwhile is queued by the publisher.
-            if let Some(publisher) = data.publisher.clone() {
-                tokio::spawn(async move { publisher.request().await });
-            }
+            tracing::info!("Site updated: {}", site_dir.display());
+            true
         }
-        Ok(false) => {}
-        Err(e) => tracing::error!("Website export failed ({}): {e}", data.site_dir.display()),
+        // Nothing changed, but retry a failed deploy every 10 minutes.
+        Ok(false) => data
+            .publisher
+            .as_ref()
+            .is_some_and(|p| p.retry_due(std::time::Instant::now())),
+        Err(e) => {
+            tracing::error!("Website export failed ({}): {e}", site_dir.display());
+            false
+        }
+    };
+    // Own task: the site loop keeps ticking during a (slow) deploy, and a deploy requested
+    // meanwhile is queued by the publisher.
+    if publish && let Some(publisher) = data.publisher.clone() {
+        tokio::spawn(async move { publisher.request().await });
     }
 }
 

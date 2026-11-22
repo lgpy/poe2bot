@@ -11,6 +11,8 @@ pub struct Config {
     pub site_dir: String,
     /// Scratch folder wrangler runs in when publishing the site (next to `.env`).
     pub wrangler_dir: String,
+    /// Folder of the `.env` file that was loaded, if any.
+    pub env_dir: Option<std::path::PathBuf>,
 }
 
 /// Default website folder, next to the `.env` file.
@@ -56,6 +58,7 @@ where
         db_path,
         site_dir,
         wrangler_dir: WRANGLER_DIR.to_string(),
+        env_dir: None,
     })
 }
 
@@ -86,6 +89,7 @@ pub fn resolve_paths(cfg: &mut Config, env_dir: Option<&Path>) {
     cfg.db_path = resolve_db_path(&cfg.db_path, env_dir);
     cfg.site_dir = resolve_db_path(&cfg.site_dir, env_dir);
     cfg.wrangler_dir = resolve_db_path(&cfg.wrangler_dir, env_dir);
+    cfg.env_dir = env_dir.map(Path::to_path_buf);
 }
 
 #[cfg(test)]
@@ -150,6 +154,7 @@ mod tests {
                 db_path: "poe2bot.db".into(),
                 site_dir: "site".into(),
                 wrangler_dir: ".wrangler-work".into(),
+                env_dir: None,
             }
         );
     }
@@ -160,6 +165,7 @@ mod tests {
         let dir = Path::new("envdir");
         resolve_paths(&mut c, Some(dir));
         assert_eq!(c.wrangler_dir, dir.join(".wrangler-work").to_string_lossy());
+        assert_eq!(c.env_dir.as_deref(), Some(dir));
     }
 
     #[test]

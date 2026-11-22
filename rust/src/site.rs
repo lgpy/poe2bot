@@ -1,10 +1,12 @@
 //! Static website export: the bot keeps a folder (`SITE_DIR`, default `site/` next to `.env`)
 //! up to date with `index.html`, `data.json` and pictures. Any plain static file server can
-//! serve it; publishing it somewhere is not done by the bot.
+//! serve it; `publish.rs` can also upload it to Cloudflare Pages.
 //!
 //! Folder layout:
 //! ```text
 //! index.html            the page (embedded in the binary from rust/site/index.html)
+//! app.js                its script (embedded, from rust/site/app.js)
+//! _headers              security headers for Cloudflare Pages (embedded, rust/site/_headers)
 //! data.json             the snapshot below
 //! img/items/<slug>.png  unique pictures, downloaded from the wiki a few per pass
 //! img/mech/<slug>.png   mechanic icons (embedded in the binary)
@@ -16,28 +18,29 @@
 //! {
 //!   "generated_at": "<RFC3339 UTC>",
 //!   "slot_order": ["Weapon", "Offhand", ...],          // pob::SLOT_ORDER
-//!   "players": {"<id>": "<display name>"},              // "(left server)" if unknown
+//!   "players": {"<key>": "<display name>"},             // "(left server)" if unknown
 //!   "items": [{
 //!     "name": str, "base": str, "item_class": str, "slot": str,
 //!     "image": "img/items/<slug>.png" | null,           // null until downloaded
-//!     "wiki_url": str | null,
+//!     "wiki_url": "https://www.poe2wiki.net/..." | null,
 //!     "core": bool,                                     // any wanter marked it build-enabling
-//!     "wanters": [{"player": "<id>", "remaining": n, "core": bool}]
+//!     "wanters": [{"player": "<key>", "remaining": n, "core": bool}]
 //!   }],
-//!   "builds": [{"player": "<id>", "name": str, "class": str, "ascendancy": str}],
+//!   "builds": [{"player": "<key>", "name": str, "class": str, "ascendancy": str}],
 //!   "classes": [{"name": str, "icon": "img/classes/<slug>.png" | null}],
 //!   "mechanics": [{"name": str, "icon": "img/mech/<slug>.png"}],
-//!   "farms": {"<mechanic>": ["<id>", ...]}              // every mechanic, maybe empty
+//!   "farms": {"<mechanic>": ["<key>", ...]}             // every mechanic, maybe empty
 //! }
 //! ```
-//! Player ids are strings because JavaScript numbers can't hold a Discord id exactly.
+//! Player keys are opaque ("p0", "p1", ...: the snapshot's distinct Discord ids, sorted, then
+//! numbered) so the public site never exposes Discord user ids.
 //! Items come from `Database::remaining_needs` (aggregated per unique); base, item class, slot
 //! and wiki link come from the catalog when the unique is in it, else from the need itself.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{SecondsFormat, Utc};
 use serde::Serialize;
@@ -54,6 +57,14 @@ use crate::state::{Error, lock_db};
 
 /// The page, written into the site folder on every export.
 pub const INDEX_HTML: &str = include_str!("../site/index.html");
+/// The page's script (a separate file so the CSP can be `script-src 'self'`).
+pub const APP_JS: &str = include_str!("../site/app.js");
+/// Security headers, read by Cloudflare Pages.
+pub const HEADERS: &str = include_str!("../site/_headers");
+/// Only wiki links starting with this are published.
+pub const WIKI_PREFIX: &str = "https://www.poe2wiki.net/";
+/// A picture that failed to download is retried after this long.
+pub const IMAGE_RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 /// How often the snapshot is rebuilt (files are only rewritten when it changed).
 pub const EXPORT_EVERY: Duration = Duration::from_secs(60);
 /// The first export runs this long after startup.
@@ -67,8 +78,17 @@ pub const MAX_NEW_IMAGES: usize = 10;
 pub struct SiteState {
     /// Hash of the last `data.json` written (ignoring `generated_at`).
     last_hash: Option<String>,
-    /// Picture URLs that failed to download; not retried until the bot restarts.
-    failed_images: HashSet<String>,
+    /// Picture URL -> when its download failed; retried after `IMAGE_RETRY_AFTER`.
+    failed_images: HashMap<String, Instant>,
+}
+
+impl SiteState {
+    /// True while a failed picture should not be tried again yet.
+    fn image_blocked(&self, url: &str, now: Instant) -> bool {
+        self.failed_images
+            .get(url)
+            .is_some_and(|at| now.saturating_duration_since(*at) < IMAGE_RETRY_AFTER)
+    }
 }
 
 // --- data.json ------------------------------------------------------------
@@ -264,8 +284,25 @@ pub fn build_snapshot(
     name_of: &dyn Fn(i64) -> String,
     generated_at: &str,
 ) -> SiteData {
-    let mut player_ids: Vec<i64> = Vec::new();
-    let id = |v: i64| v.to_string();
+    // Opaque player keys: every Discord id in the snapshot, sorted, numbered p0, p1, ...
+    let owners: BTreeSet<i64> = rows
+        .needs
+        .iter()
+        .map(|n| n.owner_id)
+        .chain(rows.roster.iter().map(|r| r.0))
+        .chain(
+            rows.farms
+                .iter()
+                .filter(|(_, m)| MECHANICS.contains(&m.as_str()))
+                .map(|f| f.0),
+        )
+        .collect();
+    let keys: HashMap<i64, String> = owners
+        .iter()
+        .enumerate()
+        .map(|(i, owner)| (*owner, format!("p{i}")))
+        .collect();
+    let id = |v: i64| keys.get(&v).cloned().unwrap_or_default();
 
     let items: Vec<SiteItem> = groups(rows)
         .into_iter()
@@ -295,17 +332,15 @@ pub fn build_snapshot(
             let wiki_url = g
                 .entry
                 .and_then(|e| non_empty(&e.wiki_url))
+                .filter(|u| u.starts_with(WIKI_PREFIX))
                 .map(str::to_string);
             let wanters: Vec<SiteWanter> = g
                 .needs
                 .iter()
-                .map(|n| {
-                    player_ids.push(n.owner_id);
-                    SiteWanter {
-                        player: id(n.owner_id),
-                        remaining: n.remaining,
-                        core: n.core,
-                    }
+                .map(|n| SiteWanter {
+                    player: id(n.owner_id),
+                    remaining: n.remaining,
+                    core: n.core,
                 })
                 .collect();
             SiteItem {
@@ -324,14 +359,11 @@ pub fn build_snapshot(
     let builds: Vec<SiteBuild> = rows
         .roster
         .iter()
-        .map(|(owner, name, class, asc)| {
-            player_ids.push(*owner);
-            SiteBuild {
-                player: id(*owner),
-                name: name.clone(),
-                class: class.clone(),
-                ascendancy: asc.clone(),
-            }
+        .map(|(owner, name, class, asc)| SiteBuild {
+            player: id(*owner),
+            name: name.clone(),
+            class: class.clone(),
+            ascendancy: asc.clone(),
         })
         .collect();
 
@@ -346,15 +378,11 @@ pub fn build_snapshot(
             let pid = id(*owner);
             if !list.contains(&pid) {
                 list.push(pid);
-                player_ids.push(*owner);
             }
         }
     }
 
-    let players: BTreeMap<String, String> = player_ids
-        .into_iter()
-        .map(|p| (id(p), name_of(p)))
-        .collect();
+    let players: BTreeMap<String, String> = owners.iter().map(|p| (id(*p), name_of(*p))).collect();
 
     SiteData {
         generated_at: generated_at.to_string(),
@@ -463,20 +491,24 @@ where
         }
     }
 
-    let failed = lock_state(state).failed_images.clone();
     let mut missing: Vec<(String, String)> = Vec::new();
-    for (s, url) in wanted_images(&rows) {
-        if items_dir.join(format!("{s}.png")).is_file() {
-            images.items.insert(s);
-        } else if !failed.contains(&url) {
-            missing.push((s, url));
+    {
+        let st = lock_state(state);
+        let now = Instant::now();
+        for (s, url) in wanted_images(&rows) {
+            if items_dir.join(format!("{s}.png")).is_file() {
+                images.items.insert(s);
+            } else if !st.image_blocked(&url, now) {
+                missing.push((s, url));
+            }
         }
     }
     for (s, url) in missing.into_iter().take(MAX_NEW_IMAGES) {
         let Some(bytes) = fetch_image(http, &url).await else {
-            lock_state(state).failed_images.insert(url);
+            lock_state(state).failed_images.insert(url, Instant::now());
             continue;
         };
+        lock_state(state).failed_images.remove(&url);
         let path = items_dir.join(format!("{s}.png"));
         match write_atomic(&path, &bytes) {
             Ok(()) => {
@@ -489,17 +521,107 @@ where
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
     let snapshot = build_snapshot(&rows, &images, &name_of, &now);
     let hash = content_hash(&snapshot);
-    let index_path = site_dir.join("index.html");
     let data_path = site_dir.join("data.json");
+    let pages = [
+        (site_dir.join("index.html"), INDEX_HTML),
+        (site_dir.join("app.js"), APP_JS),
+        (site_dir.join("_headers"), HEADERS),
+    ];
     let unchanged = lock_state(state).last_hash.as_deref() == Some(hash.as_str());
-    if unchanged && index_path.is_file() && data_path.is_file() {
+    if unchanged && data_path.is_file() && pages.iter().all(|(p, _)| p.is_file()) {
         return Ok(false);
     }
     let json = serde_json::to_vec_pretty(&snapshot)?;
-    write_if_changed(&index_path, INDEX_HTML.as_bytes())?;
+    for (path, text) in &pages {
+        write_if_changed(path, text.as_bytes())?;
+    }
     write_atomic(&data_path, &json)?;
     lock_state(state).last_hash = Some(hash);
     Ok(true)
+}
+
+// --- where the site may live ------------------------------------------------
+
+/// Absolute path with `.` / `..` removed lexically.
+fn normalize(p: &Path) -> PathBuf {
+    use std::path::Component;
+    let abs = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+    let mut out = PathBuf::new();
+    for c in abs.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+/// Canonical form of `p`, even if it doesn't exist yet: the deepest existing ancestor is
+/// canonicalised (symlinks resolved) and the rest appended.
+pub fn canonical(p: &Path) -> PathBuf {
+    let norm = normalize(p);
+    let mut existing = norm.as_path();
+    let mut rest: Vec<&std::ffi::OsStr> = Vec::new();
+    loop {
+        if let Ok(c) = existing.canonicalize() {
+            let mut out = c;
+            for r in rest.iter().rev() {
+                out.push(r);
+            }
+            return out;
+        }
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                existing = parent;
+            }
+            _ => return norm,
+        }
+    }
+}
+
+/// Files whose presence means a folder is not a dedicated website folder.
+const NOT_A_SITE: [&str; 4] = [".env", ".git", "Cargo.toml", ".wrangler-work"];
+
+/// Why `site_dir` must not be used as the website folder, if it mustn't. It is refused when it
+/// is (or contains) one of the `protected` folders (the `.env` folder, the database's folder,
+/// the wrangler folder, the crate), or already holds `.env`, `*.db`, `.git`, `Cargo.toml` or
+/// `.wrangler-work`. This keeps a bad `SITE_DIR` from exporting (and publishing) secrets.
+pub fn site_dir_problem(site_dir: &Path, protected: &[&Path]) -> Option<String> {
+    let site = canonical(site_dir);
+    for p in protected {
+        let pc = canonical(p);
+        if pc.starts_with(&site) {
+            return Some(format!(
+                "SITE_DIR {} is or contains {}",
+                site.display(),
+                pc.display()
+            ));
+        }
+    }
+    for name in NOT_A_SITE {
+        if site.join(name).exists() {
+            return Some(format!(
+                "SITE_DIR {} already contains {name}",
+                site.display()
+            ));
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(&site) {
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            if name.ends_with(".db") {
+                return Some(format!(
+                    "SITE_DIR {} already contains a database file ({name})",
+                    site.display()
+                ));
+            }
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -665,8 +787,8 @@ mod tests {
         assert_eq!(
             hh["wanters"],
             json!([
-                {"player": "1", "remaining": 1, "core": false},
-                {"player": BIG.to_string(), "remaining": 1, "core": true}
+                {"player": "p0", "remaining": 1, "core": false},
+                {"player": "p1", "remaining": 1, "core": true}
             ])
         );
         assert_eq!(item(&v, "Homemade Thing")["core"], false);
@@ -696,6 +818,28 @@ mod tests {
     }
 
     #[test]
+    fn only_poe2wiki_links_are_published() {
+        let mut r = rows();
+        for (url, kept) in [
+            ("javascript:alert(1)", false),
+            ("http://www.poe2wiki.net/wiki/Headhunter", false),
+            ("https://www.poe2wiki.net.evil.example/wiki/x", false),
+            ("https://evil.example/https://www.poe2wiki.net/", false),
+            ("https://www.poe2wiki.net/wiki/Headhunter", true),
+        ] {
+            r.catalog.get_mut("headhunter").unwrap().wiki_url = url.into();
+            let v =
+                serde_json::to_value(build_snapshot(&r, &Images::default(), &names, "t")).unwrap();
+            let got = &item(&v, "Headhunter")["wiki_url"];
+            if kept {
+                assert_eq!(got, url);
+            } else {
+                assert_eq!(got, &Value::Null, "{url}");
+            }
+        }
+    }
+
+    #[test]
     fn images_only_when_downloaded() {
         let v = snapshot(&Images::default());
         assert_eq!(item(&v, "Headhunter")["image"], Value::Null);
@@ -721,20 +865,46 @@ mod tests {
     }
 
     #[test]
-    fn ids_are_strings_and_players_map_names() {
+    fn players_get_opaque_keys() {
         let v = snapshot(&Images::default());
+        // sorted Discord ids -> p0, p1, ...
         assert_eq!(
             v["players"],
-            json!({"1": "Wanners", BIG.to_string(): "<script>alert(1)</script>"})
+            json!({"p0": "Wanners", "p1": "<script>alert(1)</script>"})
         );
         assert_eq!(
             v["builds"],
             json!([
-                {"player": BIG.to_string(), "name": "Contagion Lich", "class": "Witch", "ascendancy": "Lich"},
-                {"player": "1", "name": "Old build", "class": "", "ascendancy": ""}
+                {"player": "p1", "name": "Contagion Lich", "class": "Witch", "ascendancy": "Lich"},
+                {"player": "p0", "name": "Old build", "class": "", "ascendancy": ""}
             ])
         );
-        assert!(v["builds"][0]["player"].is_string());
+    }
+
+    /// No run of 17+ digits (a Discord snowflake) anywhere in data.json.
+    fn has_snowflake(s: &str) -> bool {
+        let mut run = 0;
+        for c in s.chars() {
+            run = if c.is_ascii_digit() { run + 1 } else { 0 };
+            if run >= 17 {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn data_json_has_no_discord_ids() {
+        let d = build_snapshot(&rows(), &Images::default(), &names, "2026-11-21T12:00:00Z");
+        let text = serde_json::to_string_pretty(&d).unwrap();
+        assert!(!has_snowflake(&text), "{text}");
+        assert!(!text.contains(&BIG.to_string()));
+        assert!(has_snowflake(&format!("x{BIG}x"))); // the checker itself works
+        // a farmer of a retired mechanic gets no key
+        let mut r = rows();
+        r.farms.push((999, "Pinnacle Bosses".into()));
+        let v = serde_json::to_value(build_snapshot(&r, &Images::default(), &names, "t")).unwrap();
+        assert_eq!(v["players"].as_object().unwrap().len(), 2);
     }
 
     #[test]
@@ -742,8 +912,8 @@ mod tests {
         let v = snapshot(&Images::default());
         let farms = v["farms"].as_object().unwrap();
         assert_eq!(farms.len(), MECHANICS.len());
-        assert_eq!(farms["Breach"], json!(["1", BIG.to_string()]));
-        assert_eq!(farms["Ritual"], json!(["1"]));
+        assert_eq!(farms["Breach"], json!(["p0", "p1"]));
+        assert_eq!(farms["Ritual"], json!(["p0"]));
         assert_eq!(farms["Delirium"], json!([]));
         assert!(!farms.contains_key("Pinnacle Bosses"));
     }
@@ -766,9 +936,27 @@ mod tests {
 
     #[test]
     fn index_html_is_the_real_page() {
-        assert!(INDEX_HTML.contains("fetch(\"data.json\""));
+        assert!(APP_JS.contains("fetch(\"data.json\""));
+        assert!(INDEX_HTML.contains("<script src=\"app.js\"></script>"));
         assert!(INDEX_HTML.contains("Fat Ark League Board"));
         assert!(INDEX_HTML.contains("poe2wiki.net"));
+        // no inline script and no inline event handlers, so script-src 'self' is enough
+        assert_eq!(INDEX_HTML.matches("<script").count(), 1);
+        assert!(!INDEX_HTML.contains(" onclick=") && !INDEX_HTML.contains(" onerror="));
+        assert!(INDEX_HTML.contains("script-src 'self'"));
+        assert!(!INDEX_HTML.contains("script-src 'unsafe-inline'"));
+        assert!(APP_JS.contains("x.hostname === WIKI_HOST"));
+        // _headers: CSP + nosniff + referrer for everything, no-cache for data.json
+        assert!(HEADERS.starts_with("/*\n"));
+        for h in [
+            "Content-Security-Policy: default-src 'self'; script-src 'self';",
+            "frame-ancestors 'none'",
+            "X-Content-Type-Options: nosniff",
+            "Referrer-Policy: no-referrer",
+            "/data.json\n  Cache-Control: no-cache",
+        ] {
+            assert!(HEADERS.contains(h), "_headers lacks {h:?}");
+        }
         for gone in [
             "Sample data",
             "Minion Army Spirit Walker",
@@ -779,6 +967,7 @@ mod tests {
             "Kalandra's Touch",
         ] {
             assert!(!INDEX_HTML.contains(gone), "index.html still has {gone:?}");
+            assert!(!APP_JS.contains(gone), "app.js still has {gone:?}");
         }
     }
 
@@ -866,7 +1055,15 @@ mod tests {
             .filter(|i| i["image"].is_string())
             .count();
         assert_eq!(with_image, MAX_NEW_IMAGES);
-        assert_eq!(v["players"], json!({"7": "Jess"}));
+        assert_eq!(v["players"], json!({"p0": "Jess"}));
+        assert_eq!(
+            std::fs::read_to_string(site.0.join("app.js")).unwrap(),
+            APP_JS
+        );
+        assert_eq!(
+            std::fs::read_to_string(site.0.join("_headers")).unwrap(),
+            HEADERS
+        );
         assert_eq!(
             std::fs::read(site.0.join("img/items/unique-00.png")).unwrap(),
             PNG
@@ -926,11 +1123,66 @@ mod tests {
         );
         let v: Value =
             serde_json::from_slice(&std::fs::read(site.0.join("data.json")).unwrap()).unwrap();
-        assert_eq!(v["farms"]["Breach"], json!(["7"]));
+        assert_eq!(v["farms"]["Breach"], json!(["p0"]));
+        // a missing app.js forces a rewrite too
+        std::fs::remove_file(site.0.join("app.js")).unwrap();
+        assert!(
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name)
+                .await
+                .unwrap()
+        );
+        assert!(site.0.join("app.js").is_file());
+    }
+
+    #[test]
+    fn failed_images_are_retried_after_an_hour() {
+        let mut st = SiteState::default();
+        let now = Instant::now();
+        assert!(!st.image_blocked("u", now));
+        st.failed_images.insert("u".into(), now);
+        assert!(st.image_blocked("u", now));
+        assert!(st.image_blocked("u", now + Duration::from_secs(59 * 60)));
+        assert!(!st.image_blocked("u", now + IMAGE_RETRY_AFTER));
+        assert!(!st.image_blocked("other", now));
+    }
+
+    #[test]
+    fn site_dir_guard() {
+        let root = TmpDir::new("guard");
+        let env_dir = root.0.join("bot");
+        let crate_dir = env_dir.join("rust");
+        let wrangler = env_dir.join(".wrangler-work");
+        std::fs::create_dir_all(&crate_dir).unwrap();
+        let protected: [&Path; 3] = [&env_dir, &crate_dir, &wrangler];
+        // the default, a fresh folder next to .env, is fine (even before it exists)
+        assert_eq!(site_dir_problem(&env_dir.join("site"), &protected), None);
+        // the .env folder itself, a parent of it, or "." tricks are refused
+        assert!(site_dir_problem(&env_dir, &protected).is_some());
+        assert!(site_dir_problem(&root.0, &protected).is_some());
+        assert!(site_dir_problem(&env_dir.join("site").join(".."), &protected).is_some());
+        assert!(site_dir_problem(&env_dir.join("x").join("..").join("."), &protected).is_some());
+        // the wrangler folder (or inside the crate's parent chain)
+        assert!(site_dir_problem(&wrangler, &protected).is_some());
+        assert!(site_dir_problem(&crate_dir, &protected).is_some());
+        // a folder that already holds secrets / a repo / a database
+        for bad in [".env", "Cargo.toml", "poe2bot.DB"] {
+            let d = root.0.join(format!("other-{}", bad.replace('.', "_")));
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(d.join(bad), "x").unwrap();
+            assert!(site_dir_problem(&d, &protected).is_some(), "{bad}");
+        }
+        let d = root.0.join("has-git");
+        std::fs::create_dir_all(d.join(".git")).unwrap();
+        assert!(site_dir_problem(&d, &protected).is_some());
+        // a normal existing site folder with our files is fine
+        let ok = root.0.join("ok-site");
+        std::fs::create_dir_all(ok.join("img")).unwrap();
+        std::fs::write(ok.join("data.json"), "{}").unwrap();
+        assert_eq!(site_dir_problem(&ok, &protected), None);
     }
 
     #[tokio::test]
-    async fn failed_downloads_are_not_retried() {
+    async fn failed_downloads_are_not_retried_right_away() {
         let site = TmpDir::new("failed");
         let db = db_with(&[unique(1, "failed")]);
         let state = Mutex::new(SiteState::default());
