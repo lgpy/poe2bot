@@ -13,7 +13,9 @@ use serenity::all::{
 use crate::catalog::CatalogError;
 use crate::commands::{ComponentAction, Reply, builds, farms, offered_options};
 use crate::housekeeping::{self, MemberSnapshot, SerenityDm};
-use crate::list_service::ListService;
+use crate::icons::class_assets_dir;
+use crate::list_service::{ListService, display_name};
+use crate::site;
 use crate::state::{BotData, Command, Error};
 
 /// Reply sent when a command fails, so players never see a command hang.
@@ -236,7 +238,8 @@ async fn on_ready(ctx: &serenity::all::Context, data: &BotData) {
 }
 
 /// Daily catalog check and 6-hourly housekeeping; both run once right away, like discord.py
-/// `tasks.loop`. Each pass runs in its own task so a panic doesn't kill the loop.
+/// `tasks.loop`. Plus the website export every minute. Each pass runs in its own task so a
+/// panic doesn't kill the loop.
 fn start_loops(ctx: serenity::all::Context, data: BotData) {
     {
         let ctx = ctx.clone();
@@ -247,11 +250,45 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
             async move { catalog_pass(&ctx, &data).await }
         }));
     }
-    tokio::spawn(every(HOUSEKEEPING_EVERY, move || {
+    {
         let ctx = ctx.clone();
         let data = data.clone();
-        async move { housekeeping_pass(&ctx, &data).await }
-    }));
+        tokio::spawn(every(HOUSEKEEPING_EVERY, move || {
+            let ctx = ctx.clone();
+            let data = data.clone();
+            async move { housekeeping_pass(&ctx, &data).await }
+        }));
+    }
+    // Website export: first ~10 s after startup, then every minute.
+    tokio::spawn(async move {
+        tokio::time::sleep(site::FIRST_EXPORT_AFTER).await;
+        every(site::EXPORT_EVERY, move || {
+            let ctx = ctx.clone();
+            let data = data.clone();
+            async move { site_pass(&ctx, &data).await }
+        })
+        .await
+    });
+}
+
+/// Rewrite the website folder if anything changed. Errors are logged, never fatal.
+async fn site_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>) {
+    let cache = ctx.cache.clone();
+    let guild_id = data.guild_id;
+    let result = site::export_site(
+        &data.site_dir,
+        &data.db,
+        Some(&data.http),
+        class_assets_dir(),
+        &data.site,
+        |id| display_name(&cache, guild_id, id),
+    )
+    .await;
+    match result {
+        Ok(true) => tracing::info!("Site updated: {}", data.site_dir.display()),
+        Ok(false) => {}
+        Err(e) => tracing::error!("Website export failed ({}): {e}", data.site_dir.display()),
+    }
 }
 
 async fn every<F, Fut>(period: Duration, mut pass: F)

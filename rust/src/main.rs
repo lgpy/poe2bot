@@ -1,4 +1,4 @@
-﻿//! Start the PoE2 wanted-uniques bot:  cargo run --release
+//! Start the PoE2 wanted-uniques bot:  cargo run --release
 
 use std::sync::Arc;
 
@@ -24,7 +24,10 @@ async fn main() {
         .unwrap_or_else(|e| fail(&format!("Couldn't open the database {}: {e}", cfg.db_path)));
     let http = ReqwestHttp::new()
         .unwrap_or_else(|e| fail(&format!("Couldn't create the HTTP client: {e}")));
-    let data = Arc::new(Data::new(db, http, cfg.guild_id));
+    let site_dir =
+        std::path::absolute(&cfg.site_dir).unwrap_or_else(|_| cfg.site_dir.clone().into());
+    tracing::info!("Website folder: {}", site_dir.display());
+    let data = Arc::new(Data::new(db, http, cfg.guild_id, site_dir));
     if let Err(e) = bot::run(&cfg.token, data, bot::commands()).await {
         tracing::error!("Bot stopped: {e}");
         std::process::exit(1);

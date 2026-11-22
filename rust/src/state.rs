@@ -1,6 +1,7 @@
 //! Shared bot state (`Data`) and the catalog refresh that goes with it.
 
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, MutexGuard};
 
@@ -10,6 +11,7 @@ use crate::catalog::{CatalogEntry, CatalogError, fetch_catalog};
 use crate::db::Database;
 use crate::icons::{SerenityGuild, class_assets_dir, sync_icons};
 use crate::list_service::{ListService, SerenityList};
+use crate::site::SiteState;
 use crate::sources::ReqwestHttp;
 
 /// Error type for commands and event handlers.
@@ -39,10 +41,14 @@ pub struct Data {
     pub(crate) loops_started: AtomicBool,
     /// True while an icon sync is running, so overlapping `on_ready` runs don't double-upload.
     pub(crate) icon_sync_running: AtomicBool,
+    /// Folder the static website is exported to.
+    pub site_dir: PathBuf,
+    /// What the last website export wrote (and which pictures failed to download).
+    pub(crate) site: Mutex<SiteState>,
 }
 
 impl Data {
-    pub fn new(db: Database, http: ReqwestHttp, guild_id: u64) -> Self {
+    pub fn new(db: Database, http: ReqwestHttp, guild_id: u64, site_dir: PathBuf) -> Self {
         Self {
             db: Mutex::new(db),
             http,
@@ -50,6 +56,8 @@ impl Data {
             guild_id,
             loops_started: AtomicBool::new(false),
             icon_sync_running: AtomicBool::new(false),
+            site_dir,
+            site: Mutex::new(SiteState::default()),
         }
     }
 

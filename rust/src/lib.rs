@@ -13,6 +13,7 @@ pub mod lootfilter;
 pub mod mechanics;
 pub mod pob;
 pub mod roster;
+pub mod site;
 pub mod sources;
 pub mod state;
 pub mod text;

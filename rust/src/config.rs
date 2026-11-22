@@ -7,7 +7,12 @@ pub struct Config {
     pub token: String,
     pub guild_id: u64,
     pub db_path: String,
+    /// Folder the static website is written to (`SITE_DIR`, default "site").
+    pub site_dir: String,
 }
+
+/// Default website folder, next to the `.env` file.
+pub const DEFAULT_SITE_DIR: &str = "site";
 
 /// Pure config parser: `get` looks up a variable by name.
 pub fn parse_config<F>(get: F) -> Result<Config, String>
@@ -35,10 +40,17 @@ where
     } else {
         db_path
     };
+    let site_dir = get("SITE_DIR").unwrap_or_default().trim().to_string();
+    let site_dir = if site_dir.is_empty() {
+        DEFAULT_SITE_DIR.to_string()
+    } else {
+        site_dir
+    };
     Ok(Config {
         token,
         guild_id,
         db_path,
+        site_dir,
     })
 }
 
@@ -54,13 +66,19 @@ pub fn resolve_db_path(db_path: &str, env_dir: Option<&Path>) -> String {
 }
 
 /// Load `.env` (if present, searching parent folders), then parse the process environment.
-/// A relative `DB_PATH` is resolved against the folder holding the `.env` that was found.
+/// A relative `DB_PATH` / `SITE_DIR` is resolved against the folder holding the `.env` that was
+/// found.
 pub fn load_config() -> Result<Config, String> {
     let env_file = dotenvy::dotenv().ok();
     let mut cfg = parse_config(|name| std::env::var(name).ok())?;
-    let env_dir = env_file.as_deref().and_then(Path::parent);
-    cfg.db_path = resolve_db_path(&cfg.db_path, env_dir);
+    resolve_paths(&mut cfg, env_file.as_deref().and_then(Path::parent));
     Ok(cfg)
+}
+
+/// Resolve the relative paths in `cfg` (database file, website folder) against the `.env` folder.
+pub fn resolve_paths(cfg: &mut Config, env_dir: Option<&Path>) {
+    cfg.db_path = resolve_db_path(&cfg.db_path, env_dir);
+    cfg.site_dir = resolve_db_path(&cfg.site_dir, env_dir);
 }
 
 #[cfg(test)]
@@ -122,9 +140,47 @@ mod tests {
             Config {
                 token: "tok".into(),
                 guild_id: 42,
-                db_path: "poe2bot.db".into()
+                db_path: "poe2bot.db".into(),
+                site_dir: "site".into(),
             }
         );
+    }
+
+    #[test]
+    fn site_dir_default_custom_and_resolved_like_db_path() {
+        let c = cfg(&[
+            ("DISCORD_TOKEN", "t"),
+            ("GUILD_ID", "1"),
+            ("SITE_DIR", "  "),
+        ])
+        .unwrap();
+        assert_eq!(c.site_dir, "site");
+        let c = cfg(&[
+            ("DISCORD_TOKEN", "t"),
+            ("GUILD_ID", "1"),
+            ("SITE_DIR", " public/board "),
+        ])
+        .unwrap();
+        assert_eq!(c.site_dir, "public/board");
+        // same rule as DB_PATH: relative -> next to .env, absolute or no .env -> unchanged
+        let dir = Path::new("envdir");
+        let mut d = cfg(&[("DISCORD_TOKEN", "t"), ("GUILD_ID", "1")]).unwrap();
+        resolve_paths(&mut d, Some(dir));
+        assert_eq!(d.site_dir, dir.join("site").to_string_lossy());
+        assert_eq!(d.db_path, dir.join("poe2bot.db").to_string_lossy());
+        let mut d = cfg(&[("DISCORD_TOKEN", "t"), ("GUILD_ID", "1")]).unwrap();
+        resolve_paths(&mut d, None);
+        assert_eq!(d.site_dir, "site");
+        let abs = std::env::temp_dir().join("board");
+        let abs = abs.to_string_lossy().into_owned();
+        let mut d = cfg(&[
+            ("DISCORD_TOKEN", "t"),
+            ("GUILD_ID", "1"),
+            ("SITE_DIR", &abs),
+        ])
+        .unwrap();
+        resolve_paths(&mut d, Some(dir));
+        assert_eq!(d.site_dir, abs);
     }
 
     #[test]

@@ -133,6 +133,26 @@ Run `/filter`, open the downloaded file, and paste its contents at the **very to
 `.filter` file. PoE2 filters can't target a unique by name, only by base type, so other
 uniques on the same base will light up too. Re-download it when the list changes.
 
+## Website
+
+While it runs, the bot keeps a small static website up to date in a `site` folder next to
+your `.env` file. The site shows the wanted uniques with filters and search, who plays which class,
+and what everyone is farming. It contains `index.html`, `data.json` and an `img` folder with
+item pictures, mechanic icons and class icons.
+- **How often it updates:** the bot checks once a minute and rewrites the files only when
+  something changed. The first update happens about 10 seconds after startup.
+- **Item pictures:** they're downloaded from the PoE2 wiki, at most 10 per minute, so on a
+  fresh install they appear gradually. Until a picture arrives, the site shows a blank slot.
+- **Different folder:** set `SITE_DIR` in `.env`. A relative path is taken from the `.env`
+  folder, the same way as `DB_PATH`.
+- **Viewing it:** the page loads `data.json`, so it must be served by a web server. Opening
+  the file directly in a browser won't work. To try it locally, run
+  `python -m http.server -d site` and open <http://localhost:8000>.
+
+Publishing the folder to the internet (GitHub Pages, Cloudflare Pages and so on) isn't set up
+yet. The page itself is `rust/site/index.html` and is built into the program, so rebuild after
+changing it.
+
 ## Running the tests
 
 From the `rust` folder:
