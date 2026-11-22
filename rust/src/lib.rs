@@ -13,6 +13,7 @@ pub mod lootfilter;
 pub mod mechanics;
 pub mod pob;
 pub mod publish;
+pub mod reply_cleanup;
 pub mod roster;
 pub mod site;
 pub mod sources;

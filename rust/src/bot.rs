@@ -15,8 +15,8 @@ use crate::commands::{ComponentAction, Reply, builds, farms, offered_options};
 use crate::housekeeping::{self, MemberSnapshot, SerenityDm};
 use crate::icons::class_assets_dir;
 use crate::list_service::{ListService, display_name};
-use crate::site;
 use crate::state::{BotData, Command, Error};
+use crate::{reply_cleanup, site};
 
 /// Reply sent when a command fails, so players never see a command hang.
 pub const SORRY: &str = "Something went wrong running that command \u{2014} please try again. (The error was logged for the admin.)";
@@ -40,6 +40,10 @@ pub async fn run(token: &str, data: BotData, commands: Vec<Command>) -> Result<(
     if guild_id == 0 {
         return Err("GUILD_ID must be a number (your Discord server id).".into());
     }
+    tracing::info!(
+        "{}",
+        reply_cleanup::startup_message(reply_cleanup::setting().as_deref())
+    );
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
             commands,
@@ -92,7 +96,8 @@ async fn on_error(err: FrameworkError<'_, BotData, Error>) {
             return; // autocomplete can't take a message
         }
         let reply = CreateReply::default().content(SORRY).ephemeral(true);
-        if let Err(e) = ctx.send(reply).await {
+        let after = reply_cleanup::delay_for(false, false);
+        if let Err(e) = reply_cleanup::send_reply(ctx, reply, after).await {
             tracing::warn!("Couldn't send the error reply: {e}");
         }
         return;
@@ -208,6 +213,14 @@ async fn handle_component(
             CreateInteractionResponse::Message(reply.interaction_message()),
         )
         .await?;
+    // Deletes only this response (in a DM, the Keep reply), never the message clicked on.
+    reply_cleanup::schedule(
+        ctx.http.clone(),
+        component.id,
+        component.token.clone(),
+        reply_cleanup::Target::Original,
+        reply_cleanup::delay_for(false, false),
+    );
     if reply.refresh_list {
         data.refresh_list(ctx).await;
     }

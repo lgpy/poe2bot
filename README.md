@@ -80,6 +80,20 @@ live. A dedicated channel like `#wanted-uniques` works best.
 The bot gets unique names, base types and pictures from the
 [PoE2 wiki](https://www.poe2wiki.net).
 
+### Replies clean themselves up
+The bot deletes its command replies after a while, so channels don't fill up with them. Set
+`REPLY_DELETE_SECONDS` in `.env` and restart the bot to change how long they stay:
+- **Default:** 60 seconds. Any number from 5 to 840 works (smaller or larger values are moved
+  into that range); `0` means replies are never deleted.
+- **What's deleted:** every reply to a slash command, public or private, including the extra
+  messages of long answers (`/builds`, `/farms`, `/build list`), the "Something went wrong"
+  reply, and the answers you get after using a dropdown or the "Keep my builds" button.
+- **Stays longer:** replies with a dropdown (`/build add`, `/farming`) and the `/filter` file
+  stay for at least 5 minutes (at most 14), so there's time to use them.
+- **Never deleted:** the shared wanted list, the reminder DMs about old builds (only the
+  reply to the "Keep my builds" button goes), and any other message that isn't a reply to a
+  command, dropdown or button.
+
 ### Build-enabling vs nice to have
 After `/build add`, the reply has a dropdown: pick the uniques your build **needs to work**.
 Picking is optional, and anything you don't pick counts as nice to have.

@@ -21,6 +21,7 @@ use serenity::all::{
 };
 
 use crate::housekeeping::KEEP_ID;
+use crate::reply_cleanup;
 use crate::state::{Command, Context, Error};
 
 /// Discord's limit for autocomplete choices and dropdown options.
@@ -198,15 +199,18 @@ fn select_row(s: &Select) -> CreateActionRow {
     )
 }
 
-/// Send a reply (plus its follow-ups), then redraw the list if asked.
+/// Send a reply (plus its follow-ups), then redraw the list if asked. Each message is deleted
+/// after `REPLY_DELETE_SECONDS` (longer for a dropdown or a file); see [`reply_cleanup`].
 pub async fn send(ctx: Context<'_>, reply: Reply) -> Result<(), Error> {
-    ctx.send(reply.create_reply()).await?;
+    let after = reply_cleanup::delay_for(reply.components().is_some(), reply.attachment.is_some());
+    reply_cleanup::send_reply(ctx, reply.create_reply(), after).await?;
+    let followup_after = reply_cleanup::delay_for(false, false);
     for extra in &reply.followups {
         let r = CreateReply::default()
             .content(extra)
             .ephemeral(reply.ephemeral)
             .allowed_mentions(CreateAllowedMentions::new());
-        ctx.send(r).await?;
+        reply_cleanup::send_reply(ctx, r, followup_after).await?;
     }
     if reply.refresh_list {
         ctx.data().refresh_list(ctx.serenity_context()).await;
