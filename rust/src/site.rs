@@ -947,7 +947,9 @@ mod tests {
         assert!(!INDEX_HTML.contains("script-src 'unsafe-inline'"));
         assert!(APP_JS.contains("x.hostname === WIKI_HOST"));
         // _headers: CSP + nosniff + referrer for everything, no-cache for data.json
-        assert!(HEADERS.starts_with("/*\n"));
+        // (line endings may be CRLF after a Windows checkout)
+        let headers = HEADERS.replace("\r\n", "\n");
+        assert!(headers.starts_with("/*\n"));
         for h in [
             "Content-Security-Policy: default-src 'self'; script-src 'self';",
             "frame-ancestors 'none'",
@@ -955,7 +957,7 @@ mod tests {
             "Referrer-Policy: no-referrer",
             "/data.json\n  Cache-Control: no-cache",
         ] {
-            assert!(HEADERS.contains(h), "_headers lacks {h:?}");
+            assert!(headers.contains(h), "_headers lacks {h:?}");
         }
         for gone in [
             "Sample data",
