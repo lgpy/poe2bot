@@ -19,6 +19,30 @@ pub const MESSAGES_KEY: &str = "list_message_ids";
 /// Each list message stays under this many UTF-16 units.
 pub const LIST_LIMIT: usize = 1900;
 
+/// Website address shown under the list's header (set at startup when publishing is on).
+static SITE_URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+pub fn set_site_url(url: String) {
+    let _ = SITE_URL.set(url);
+}
+
+/// Put "Full list, builds and farms: <url>" right under the first line of the first message.
+/// `<…>` stops Discord from adding a big link preview. Kept within Discord's 2000-unit limit.
+pub fn with_site_link(mut chunks: Vec<String>, url: Option<&str>) -> Vec<String> {
+    let (Some(url), Some(first)) = (url, chunks.first_mut()) else {
+        return chunks;
+    };
+    let line = format!("Full list, builds and farms: <{url}>");
+    let updated = match first.split_once('\n') {
+        Some((head, rest)) => format!("{head}\n{line}\n{rest}"),
+        None => format!("{first}\n{line}"),
+    };
+    if crate::text::units(&updated) <= 2000 {
+        *first = updated;
+    }
+    chunks
+}
+
 /// A failed Discord call, classified the way the list (and icon) logic cares about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DiscordError {
@@ -248,7 +272,10 @@ impl ListService {
         };
         let needs = lock_db(db).remaining_needs()?;
         let name_of = |id: i64| discord.name_of(id);
-        let chunks = render_list(&aggregate(&needs), &name_of, LIST_LIMIT);
+        let chunks = with_site_link(
+            render_list(&aggregate(&needs), &name_of, LIST_LIMIT),
+            SITE_URL.get().map(String::as_str),
+        );
 
         let mut msgs: Vec<(u64, String)> = Vec::new();
         let mut missing = false;
@@ -417,6 +444,29 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::collections::BTreeMap;
+
+    #[test]
+    fn site_link_goes_under_the_header() {
+        let url = Some("https://fat-ark-board.pages.dev");
+        let got = with_site_link(vec!["HEADER\n\nbody".into(), "more".into()], url);
+        assert_eq!(
+            got,
+            [
+                "HEADER\nFull list, builds and farms: <https://fat-ark-board.pages.dev>\n\nbody",
+                "more"
+            ]
+        );
+        // single-line list (nothing wanted)
+        assert_eq!(
+            with_site_link(vec!["Nothing wanted.".into()], url),
+            ["Nothing wanted.\nFull list, builds and farms: <https://fat-ark-board.pages.dev>"]
+        );
+        // no website configured: unchanged
+        assert_eq!(with_site_link(vec!["A\nB".into()], None), ["A\nB"]);
+        // never pushes a message over Discord's limit
+        let full = format!("H\n{}", "x".repeat(1990));
+        assert_eq!(with_site_link(vec![full.clone()], url), [full]);
+    }
 
     use crate::pob::UniqueNeed;
 

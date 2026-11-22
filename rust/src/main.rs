@@ -65,6 +65,7 @@ async fn main() {
         (Some(site_dir), Ok(pages)) => match publish::Publisher::new(pages, site_dir, work_dir) {
             Ok(publisher) => {
                 tracing::info!("Publishing the site to {} after updates", publisher.url());
+                poe2bot::list_service::set_site_url(publisher.url());
                 data = data.with_publisher(publisher);
             }
             Err(e) => tracing::error!("Publishing to Cloudflare Pages is off: {e}"),
