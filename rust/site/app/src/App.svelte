@@ -11,6 +11,7 @@
   import Builds from './views/Builds.svelte';
   import EmptyView from './views/EmptyView.svelte';
   import FoundUniques from './views/FoundUniques.svelte';
+  import Guide from './views/Guide.svelte';
   import Home from './views/Home.svelte';
   import Farms from './views/Farms.svelte';
   import Player from './views/Player.svelte';
@@ -87,6 +88,8 @@
     <Updated phone />
     {#if router.current.page === 'home'}
       <Home />
+    {:else if router.current.page === 'guide'}
+      <Guide part={router.current.guidePart} />
     {:else if router.current.tab === 'wanted'}
       <Wishlist />
     {:else if router.current.player !== null}

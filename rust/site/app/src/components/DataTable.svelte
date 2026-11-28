@@ -4,7 +4,7 @@
   interface Props {
     heads: string[];
     /** Each kind has its own minimum width and phone layout. */
-    kind: 'btable' | 'ptable' | 'ntable' | 'ftable';
+    kind: 'btable' | 'ptable' | 'ntable' | 'ftable' | 'gtable';
     /** The table has a heading row per slot instead of a Slot column. */
     grouped?: boolean;
     /** The body rows, as <tr> elements. */
