@@ -283,6 +283,24 @@ h3.rsec::before { content: ""; width: 4px; height: 1.1em; border-radius: 2px; ba
 .launch-label { font: 700 1rem var(--font-display); color: var(--gold); letter-spacing: .03em; }
 .launch-time { font: 500 1rem var(--font-mono); font-variant-numeric: tabular-nums; color: var(--fg); }
 .launch-note { color: var(--muted); font-size: .85rem; }
+/* Recently found sidebar (right on wide screens, below the board on narrow ones) */
+.layout { display: grid; gap: 28px; }
+@media (min-width: 1100px) {
+  .wrap { max-width: 1440px; }
+  .layout { grid-template-columns: minmax(0, 1fr) 290px; align-items: start; }
+  aside.found { position: sticky; top: 232px; max-height: calc(100vh - 250px); overflow-y: auto; }
+}
+aside.found { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 2px 14px 12px; }
+aside.found h2.sec { margin-top: 12px; color: var(--gold); }
+.flist { list-style: none; margin: 0; padding: 0; }
+.flist li { display: grid; grid-template-columns: 44px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.flist li:first-child { border-top: 0; }
+.flist img, .flist .ph { width: 44px; height: 44px; object-fit: contain; }
+.flist .fn { font-weight: 700; color: var(--unique); overflow-wrap: anywhere; text-decoration: none; }
+.flist a.fn:hover { text-decoration: underline; }
+.flist .fm { display: block; color: var(--muted); font-size: .85rem; }
+.flist .fm a { color: var(--fg); }
+.flist li.fempty { display: block; color: var(--muted); font-size: .9rem; }
 .chev { height: 1em; width: auto; flex: none; color: var(--ok); }
 h1.gtitle { font: 700 clamp(1.4rem, 3vw, 1.8rem)/1.15 var(--font-display); color: var(--gold); margin: 22px 0 6px; text-wrap: balance; }
 @media (max-width: 600px) {
@@ -328,6 +346,7 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
     </nav>
   </header>
 
+  <div class="layout">
   <main>
     <section id="view-wanted">
       <div class="filters">
@@ -448,6 +467,11 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
       <div id="pview"><div class="empty state" role="status"><span class="spinner" aria-hidden="true"></span>Loading player&hellip;</div></div>
     </section>
   </main>
+  <aside class="found" aria-labelledby="found-h">
+    <h2 class="sec" id="found-h">Recently found</h2>
+    <ol class="flist" id="found"><li class="fempty">Loading&hellip;</li></ol>
+  </aside>
+  </div>
 
   <footer class="note">This board comes from the league's Discord bot and updates within a minute of any change. Item data and pictures: <a href="https://www.poe2wiki.net" target="_blank" rel="noopener noreferrer">poe2wiki.net</a>.</footer>
 </div>

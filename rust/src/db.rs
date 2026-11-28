@@ -624,6 +624,16 @@ impl Database {
         rows.collect()
     }
 
+    /// The most recent finds (count > 0), newest first: (owner, unique name, RFC3339 time).
+    pub fn recent_found(&self, limit: usize) -> Result<Vec<(i64, String, String)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT owner_id, name, updated_at FROM found WHERE count > 0 \
+             ORDER BY updated_at DESC, key LIMIT ?",
+        )?;
+        let rows = stmt.query_map([limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        rows.collect()
+    }
+
     pub fn remaining_needs(&self) -> Result<Vec<Need>> {
         let mut stmt = self.conn.prepare(
             "
@@ -1110,6 +1120,21 @@ mod tests {
         mark(&db, A, "Ventor's Gamble");
         ub(&db, A, "b", "s", &[ring2()]);
         assert_eq!(needs_of(&db, A), map(&[("Ventor's Gamble", 1)]));
+    }
+
+    #[test]
+    fn recent_found_newest_first() {
+        let (_d, db) = setup();
+        db.mark_found(A, "Headhunter", FoundSource::Manual, 1).unwrap();
+        db.conn
+            .execute("UPDATE found SET updated_at = '2026-01-01T00:00:00+00:00'", [])
+            .unwrap();
+        db.mark_found(A, "Mageblood", FoundSource::Manual, 1).unwrap();
+        db.mark_found(A, "Voices", FoundSource::Manual, 1).unwrap();
+        db.unmark_found(A, "Voices").unwrap();
+        let got: Vec<String> = db.recent_found(10).unwrap().into_iter().map(|r| r.1).collect();
+        assert_eq!(got, vec!["Mageblood".to_string(), "Headhunter".to_string()]);
+        assert_eq!(db.recent_found(1).unwrap().len(), 1);
     }
 
     #[test]

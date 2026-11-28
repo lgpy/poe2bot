@@ -54,7 +54,7 @@ const UNKNOWN_CLASS = "Unknown class";
 
 // ---------- Data (filled from data.json) ----------
 let ALL = [], PLAYERS = [], SLOT_ORDER = [], BUILDS = [], CLASSES = [], MECHS = [], FARMS = new Map(), GENERATED = null;
-let NAMES = new Map(), EVERYONE = [];
+let NAMES = new Map(), EVERYONE = [], FOUND = [];
 const nameOf = id => (NAMES.has(id) ? NAMES.get(id) : LEFT);
 const slotRank = s => { const i = SLOT_ORDER.indexOf(s); return i < 0 ? SLOT_ORDER.length : i; };
 
@@ -83,6 +83,10 @@ function load(d) {
   CLASSES = list(d.classes).map(c => ({ name: str(c && c.name), icon: safePath(c && c.icon) })).filter(c => c.name);
   MECHS = list(d.mechanics).map(m => ({ name: str(m && m.name), icon: safePath(m && m.icon) })).filter(m => m.name);
   FARMS = new Map(MECHS.map(m => [m.name, own(d.farms, m.name) ? list(d.farms[m.name]).map(str) : []]));
+  FOUND = list(d.found).map(f => {
+    const id = str(f && f.player), at = Date.parse(str(f && f.at));
+    return { id, name: str(f && f.name), img: safePath(f && f.image), wiki: safeUrl(f && f.wiki_url), at: Number.isFinite(at) ? at : null };
+  }).filter(f => f.name);
   const t = Date.parse(str(d.generated_at));
   GENERATED = Number.isFinite(t) ? t : null;
   const ids = new Set([...ALL.flatMap(i => i.wanters.map(w => w.id)), ...BUILDS.map(b => b.id)]);
@@ -132,6 +136,16 @@ function relTime(ms) {
   const h = Math.round(m / 60);
   if (h < 24) return plural(h, "hour") + " ago";
   return plural(Math.round(h / 24), "day") + " ago";
+}
+// ---------- Recently found (sidebar) ----------
+function renderFound() {
+  const box = $("#found");
+  if (!FOUND.length) { box.innerHTML = `<li class="fempty">Nothing found yet. Use /found in Discord when you get one.</li>`; return; }
+  box.innerHTML = FOUND.map(f => {
+    const name = f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`;
+    const when = f.at == null ? "" : ` · <time datetime="${esc(new Date(f.at).toISOString())}" title="${esc(new Date(f.at).toLocaleString())}">${esc(relTime(f.at))}</time>`;
+    return `<li>${thumb(f.img)}<div>${name}<span class="fm">by ${playerLink(f.id, esc(nameOf(f.id)), "plink")}${when}</span></div></li>`;
+  }).join("");
 }
 function renderUpdated() {
   const el = $("#updated");
@@ -431,6 +445,7 @@ function showError(detail) {
   $("#farms").innerHTML = box;
   $("#players").innerHTML = box;
   $("#pview").innerHTML = box;
+  $("#found").innerHTML = "";
 }
 
 fetch("data.json", { cache: "no-store" })
@@ -439,11 +454,11 @@ fetch("data.json", { cache: "no-store" })
     load(d);
     document.body.dataset.state = "ready";
     renderUpdated();
-    setInterval(renderUpdated, 60 * 1000);
+    setInterval(() => { renderUpdated(); renderFound(); }, 60 * 1000);
     renderStats();
     fillWantedFilters();
     fillClassFilter();
-    renderWanted(); renderBuilds(); renderFarms(); renderPlayers();
+    renderWanted(); renderBuilds(); renderFarms(); renderPlayers(); renderFound();
     READY = true;
     route(false);
   })

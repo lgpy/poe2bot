@@ -30,7 +30,9 @@
 //!               "link": "https://pobb.in/..." | null}],     // only allowlisted hosts
 //!   "classes": [{"name": str, "icon": "img/classes/<slug>.png" | null}],
 //!   "mechanics": [{"name": str, "icon": "img/mech/<slug>.png"}],
-//!   "farms": {"<mechanic>": ["<key>", ...]}             // every mechanic, maybe empty
+//!   "farms": {"<mechanic>": ["<key>", ...]},            // every mechanic, maybe empty
+//!   "found": [{"player": "<key>", "name": str,          // newest first, at most RECENT_FOUND
+//!              "image": "img/items/<slug>.png" | null, "wiki_url": str | null, "at": "<RFC3339>"}]
 //! }
 //! ```
 //! Player keys are opaque and stable: "p" + the first 10 hex characters of
@@ -89,6 +91,8 @@ pub const FIRST_EXPORT_AFTER: Duration = Duration::from_secs(10);
 /// At most this many unique pictures are downloaded per pass, so a fresh install doesn't
 /// hammer the wiki.
 pub const MAX_NEW_IMAGES: usize = 10;
+/// How many recent finds the site lists.
+pub const RECENT_FOUND: usize = 20;
 
 /// What the export loop remembers between passes.
 #[derive(Debug, Default)]
@@ -120,6 +124,17 @@ pub struct SiteData {
     pub classes: Vec<SiteClass>,
     pub mechanics: Vec<SiteMechanic>,
     pub farms: BTreeMap<String, Vec<String>>,
+    pub found: Vec<SiteFound>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SiteFound {
+    pub player: String,
+    pub name: String,
+    pub image: Option<String>,
+    pub wiki_url: Option<String>,
+    /// When it was marked found (RFC3339).
+    pub at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -173,6 +188,8 @@ pub struct Rows {
     pub roster: Vec<RosterRow>,
     /// (owner, mechanic).
     pub farms: Vec<(i64, String)>,
+    /// Recent finds, newest first: (owner, unique name, RFC3339 time).
+    pub found: Vec<(i64, String, String)>,
     /// Secret salt for the player keys (the `site_key_salt` setting).
     pub salt: String,
 }
@@ -185,6 +202,7 @@ impl std::fmt::Debug for Rows {
             .field("catalog", &self.catalog)
             .field("roster", &self.roster)
             .field("farms", &self.farms)
+            .field("found", &self.found)
             .field("salt", &"<redacted>")
             .finish()
     }
@@ -238,13 +256,15 @@ pub fn safe_build_link(link: &str) -> Option<String> {
 impl Rows {
     pub fn load(db: &Database) -> Result<Self, Error> {
         let needs = db.remaining_needs()?;
+        let found = db.recent_found(RECENT_FOUND)?;
         let mut catalog = HashMap::new();
-        for n in &needs {
-            let k = key(&n.name);
+        let names = needs.iter().map(|n| &n.name).chain(found.iter().map(|f| &f.1));
+        for name in names {
+            let k = key(name);
             if catalog.contains_key(&k) {
                 continue;
             }
-            if let Some(e) = db.catalog_get(&n.name)? {
+            if let Some(e) = db.catalog_get(name)? {
                 catalog.insert(k, e);
             }
         }
@@ -253,6 +273,7 @@ impl Rows {
             catalog,
             roster: db.roster_with_links()?,
             farms: db.all_farms()?,
+            found,
             salt: key_salt(db)?,
         })
     }
@@ -354,7 +375,28 @@ pub fn wanted_images(rows: &Rows) -> Vec<(String, String)> {
             out.push((s, url.to_string()));
         }
     }
+    // Pictures for the "recently found" list too.
+    for (_, name, _) in &rows.found {
+        let Some(e) = rows.catalog.get(&key(name)) else {
+            continue;
+        };
+        let Some(url) = non_empty(&e.image_url) else {
+            continue;
+        };
+        let s = slug(found_display_name(rows, name));
+        if !s.is_empty() && seen.insert(s.clone()) {
+            out.push((s, url.to_string()));
+        }
+    }
     out
+}
+
+/// A found unique's name as the catalog spells it, else as stored.
+fn found_display_name<'a>(rows: &'a Rows, name: &'a str) -> &'a str {
+    rows.catalog
+        .get(&key(name))
+        .and_then(|e| non_empty(&e.name))
+        .unwrap_or_else(|| name.trim())
 }
 
 /// `player_key` for each owner. In the (40-bit, practically impossible) case of two owners
@@ -398,6 +440,7 @@ pub fn build_snapshot(
                 .filter(|(_, m)| MECHANICS.contains(&m.as_str()))
                 .map(|f| f.0),
         )
+        .chain(rows.found.iter().map(|f| f.0))
         .collect();
     let keys = player_keys(&rows.salt, &owners);
     let id = |v: i64| keys.get(&v).cloned().unwrap_or_default();
@@ -481,6 +524,28 @@ pub fn build_snapshot(
         }
     }
 
+    let found: Vec<SiteFound> = rows
+        .found
+        .iter()
+        .map(|(owner, raw, at)| {
+            let name = found_display_name(rows, raw).to_string();
+            let s = slug(&name);
+            let entry = rows.catalog.get(&key(raw));
+            let has_picture = entry.is_some_and(|e| non_empty(&e.image_url).is_some());
+            SiteFound {
+                player: id(*owner),
+                image: (has_picture && !s.is_empty() && images.items.contains(&s))
+                    .then(|| item_image_path(&s)),
+                wiki_url: entry
+                    .and_then(|e| non_empty(&e.wiki_url))
+                    .filter(|u| u.starts_with(WIKI_PREFIX))
+                    .map(str::to_string),
+                name,
+                at: at.clone(),
+            }
+        })
+        .collect();
+
     let players: BTreeMap<String, String> = owners.iter().map(|p| (id(*p), name_of(*p))).collect();
 
     SiteData {
@@ -504,6 +569,7 @@ pub fn build_snapshot(
             })
             .collect(),
         farms,
+        found,
     }
 }
 
@@ -812,6 +878,7 @@ mod tests {
                 (1, "Ritual".into()),
                 (1, "Pinnacle Bosses".into()),
             ],
+            found: vec![],
             salt: SALT.into(),
         }
     }
@@ -866,6 +933,32 @@ mod tests {
     }
 
     #[test]
+    fn found_list_in_snapshot() {
+        let mut r = rows();
+        r.found = vec![
+            (BIG, "headhunter".into(), "2026-11-21T12:00:00+00:00".into()),
+            (7, "Homemade Thing".into(), "2026-11-20T12:00:00+00:00".into()),
+        ];
+        let images = Images {
+            items: HashSet::from(["headhunter".to_string()]),
+            ..Images::default()
+        };
+        let v = serde_json::to_value(build_snapshot(&r, &images, &|_| "Someone".into(), "x")).unwrap();
+        let f = v["found"].as_array().unwrap();
+        assert_eq!(f.len(), 2);
+        assert_eq!(f[0]["name"], "Headhunter");
+        assert_eq!(f[0]["player"], k(BIG));
+        assert_eq!(f[0]["image"], "img/items/headhunter.png");
+        assert_eq!(f[0]["at"], "2026-11-21T12:00:00+00:00");
+        assert!(f[0]["wiki_url"].as_str().unwrap().starts_with(WIKI_PREFIX));
+        assert_eq!(f[1]["image"], serde_json::Value::Null);
+        // a finder with no builds still gets a name
+        assert_eq!(v["players"][k(7)], "Someone");
+        // found pictures are downloaded too
+        assert!(wanted_images(&r).iter().any(|(s, _)| s == "headhunter"));
+    }
+
+    #[test]
     fn snapshot_shape() {
         let v = snapshot(&Images::default());
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
@@ -876,6 +969,7 @@ mod tests {
                 "builds",
                 "classes",
                 "farms",
+                "found",
                 "generated_at",
                 "items",
                 "mechanics",
