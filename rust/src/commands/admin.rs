@@ -45,7 +45,7 @@ pub async fn setup(_ctx: Context<'_>) -> Result<(), Error> {
 #[poise::command(slash_command, rename = "channel")]
 pub async fn setup_channel(
     ctx: Context<'_>,
-    #[description = "Channel for the wanted-uniques list"]
+    #[description = "Channel for the wishlist"]
     #[channel_types("Text", "News")]
     channel: ChannelId,
 ) -> Result<(), Error> {

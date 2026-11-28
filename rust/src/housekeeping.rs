@@ -61,7 +61,7 @@ impl std::fmt::Display for HousekeepingResult {
 pub fn reminder_text(builds: &[BuildRow]) -> String {
     let names: Vec<String> = builds.iter().map(|b| format!("**{}**", b.name)).collect();
     format!(
-        "Hi! Your build(s) {} on the PoE2 wanted-uniques list haven't been touched in \
+        "Hi! Your build(s) {} on the PoE2 wishlist haven't been touched in \
          {STALE_DAYS} days. Still playing? Click below to keep them \u{2014} otherwise they'll be \
          removed from the list in {GRACE_DAYS} days.",
         names.join(", ")
@@ -294,7 +294,7 @@ mod tests {
         assert_eq!(sent[0].0, 2);
         assert_eq!(
             sent[0].1,
-            "Hi! Your build(s) **Old Build** on the PoE2 wanted-uniques list haven't been touched \
+            "Hi! Your build(s) **Old Build** on the PoE2 wishlist haven't been touched \
              in 21 days. Still playing? Click below to keep them \u{2014} otherwise they'll be \
              removed from the list in 3 days."
         );

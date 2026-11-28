@@ -5,13 +5,12 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
 
-pub const MECHANICS: [&str; 9] = [
+pub const MECHANICS: [&str; 8] = [
     "Breach",
     "Delirium",
     "Ritual",
     "Expedition",
     "Abyss",
-    "Essences",
     "Trial of the Sekhemas",
     "Trial of Chaos",
     "Vaal temple",
@@ -20,13 +19,12 @@ pub const MECHANICS: [&str; 9] = [
 /// Mechanics that were renamed: (old name, new name). Players' farms move to the new name.
 pub const RENAMED: [(&str, &str); 1] = [("Vaal temple / Incursion", "Vaal temple")];
 
-pub const ICONS: [(&str, &str); 9] = [
+pub const ICONS: [(&str, &str); 8] = [
     ("Breach", "🖐️"),
     ("Delirium", "🌫️"),
     ("Ritual", "🩸"),
     ("Expedition", "⛏️"),
     ("Abyss", "🕳️"),
-    ("Essences", "🔮"),
     ("Trial of the Sekhemas", "🏜️"),
     ("Trial of Chaos", "🎲"),
     ("Vaal temple", "\u{1F6D5}"),
@@ -82,7 +80,7 @@ mod tests {
         assert_eq!(icon("Trial of the Sekhemas"), "\u{1F3DC}\u{FE0F}");
         assert_eq!(icon("Ritual"), "\u{1FA78}");
         assert_eq!(icon("Runes of Aldur"), "");
-        assert_eq!(icon("Essences"), "\u{1F52E}");
+        assert_eq!(icon("Essences"), "");
         assert_eq!(icon("Trial of Chaos"), "\u{1F3B2}");
         assert_eq!(icon("Vaal temple"), "\u{1F6D5}");
         assert_eq!(icon("Unknown"), "");

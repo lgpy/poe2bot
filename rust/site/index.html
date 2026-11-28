@@ -381,6 +381,47 @@ a.chip[class*="cc-"]:hover{border-color:var(--cc);color:var(--fg)}
 .stat{border-left:3px solid var(--st,var(--line));background:linear-gradient(90deg,color-mix(in srgb,var(--st,transparent) 14%,transparent),transparent 80%),var(--panel)}
 .stat b{color:var(--st,var(--fg))}
 .stat.core{--st:var(--gold)}.stat.nice{--st:#7fa6c9}.stat.players{--st:#7fb86a}.stat.builds{--st:#b48ad8}
+/* Item showcase: in-game style tooltips */
+.sc-how{color:var(--muted);font-size:.9rem;margin:-4px 0 14px}
+.sc-how code{font:500 .85rem var(--font-mono);color:var(--gold);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.seg button[aria-pressed="true"].r-rare{color:#e2c060}.seg button[aria-pressed="true"].r-unique{color:var(--unique)}.seg button[aria-pressed="true"].r-magic{color:#8888ff}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;align-items:start}
+.tip{--rc:#c8c8c8;background:#080706;border:1px solid var(--rc);border-radius:3px;box-shadow:0 0 0 1px #000,0 6px 18px rgba(0,0,0,.5);overflow:hidden;min-width:0}
+.tip.rare{--rc:#e2c060}.tip.unique{--rc:#c0702e}.tip.magic{--rc:#8888ff}
+.tip .hd{position:relative;text-align:center;padding:9px 14px 8px;background:linear-gradient(180deg,color-mix(in srgb,var(--rc) 30%,#120e08),color-mix(in srgb,var(--rc) 10%,#0c0a07));border-bottom:1px solid color-mix(in srgb,var(--rc) 60%,transparent)}
+.tip .nm{font:700 1.18rem/1.15 var(--font-display);color:var(--rc);letter-spacing:.02em;overflow-wrap:anywhere}
+.tip .bs{font:500 1rem/1.2 var(--font-display);color:var(--rc)}
+.tip .art{display:grid;place-items:center;padding:12px 0 2px}
+.tip .art img{max-height:110px;max-width:120px}
+.tip .art .ph{width:64px;height:64px}
+.tip .bd{text-align:center;padding:4px 14px 10px;font-size:.93rem;line-height:1.38;overflow-wrap:anywhere}
+.tip .sep{height:1px;margin:7px auto;width:70%;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--rc) 60%,transparent),transparent)}
+.tip .p{color:#7f7f7f}.tip .p b{color:#fff;font-weight:500}.tip .p b.aug{color:#8888ff}
+.tip .m{color:#8888ff}
+.tip .m .t{font:500 .66rem var(--font-mono);color:#6f6553;margin-left:5px;vertical-align:1px;white-space:nowrap}
+.tip .m.fractured{color:#a29162}
+.tip .m.desecrated .t{color:#c2643e}
+.tip .m.rune,.tip .m.enchant{color:#9ad1e3}
+.tip .cr{color:#d20000}
+.tip .fl{color:#a38d6d;font-style:italic;font-size:.88rem;white-space:pre-line}
+.tip .note{padding:8px 12px 9px;background:var(--panel);border-top:1px solid var(--line);font-size:.9rem;overflow-wrap:anywhere}
+.tip .note::before{content:"\201C";color:var(--gold);font:700 1.2rem/0 var(--font-display);margin-right:3px;vertical-align:-3px}
+.tip .poster{display:flex;align-items:center;gap:10px;padding:9px 12px;background:linear-gradient(90deg,color-mix(in srgb,var(--cc,var(--gold)) 22%,var(--panel)),var(--panel) 85%);border-bottom:1px solid var(--line);border-left:4px solid var(--cc,var(--gold))}
+.tip .pav{width:38px;height:38px;flex:none;border-radius:50%;display:grid;place-items:center;border:2px solid var(--cc,var(--gold));background:radial-gradient(circle,color-mix(in srgb,var(--cc,var(--gold)) 25%,#15120c),#15120c);font:700 1rem var(--font-display);color:var(--cc,var(--gold))}
+.tip .pav img{width:26px;height:26px;object-fit:contain}
+.tip .pwho{display:flex;flex-direction:column;min-width:0}
+.tip .pnm{font:700 1.15rem/1.1 var(--font-display);color:var(--cc,var(--gold));text-decoration:none;letter-spacing:.02em;overflow-wrap:anywhere}
+.tip .pnm:hover{text-decoration:underline}
+.tip .psub{color:var(--muted);font-size:.84rem}
+.stat.showcase{--st:#e2c060}
+
+/* Farms: --mc is the mechanic colour */
+.m-abyss{--mc:#6fbf5a}.m-ritual{--mc:#e0503c}.m-expedition{--mc:#4f8fd9}.m-breach{--mc:#9b6ad8}.m-delirium{--mc:#d8dbe0}.m-trial-of-the-sekhemas{--mc:#d9a95a}.m-trial-of-chaos{--mc:#c23a6b}.m-vaal-temple{--mc:#9e2b25}
+.farm[class*="m-"]{border-left:3px solid var(--mc);background:linear-gradient(90deg,color-mix(in srgb,var(--mc) 14%,transparent),transparent 65%),var(--panel)}
+.farm[class*="m-"] .fname{color:var(--mc)}
+.farm[class*="m-"] img{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--mc) 55%,transparent))}
+.farm[class*="m-"] .fcount{color:color-mix(in srgb,var(--mc) 70%,var(--fg))}
+.farm.zero{opacity:.62}
 </style>
 </head>
 <body data-state="loading">
@@ -393,10 +434,11 @@ a.chip[class*="cc-"]:hover{border-color:var(--cc);color:var(--fg)}
     </div>
     <div class="stats" id="stats"></div>
     <nav class="tabs" aria-label="Sections">
-      <a href="#wanted" data-tab="wanted">Wanted uniques</a>
+      <a href="#wanted" data-tab="wanted">Wishlist</a>
       <a href="#builds" data-tab="builds">Builds</a>
       <a href="#farms" data-tab="farms">Farms</a>
       <a href="#players" data-tab="players">Players</a>
+      <a href="#showcase" data-tab="showcase">Item showcase</a>
       <a href="#guide" data-tab="guide">New player tips</a>
       <a href="#resources" data-tab="resources">Resources</a>
     </nav>
@@ -441,6 +483,32 @@ a.chip[class*="cc-"]:hover{border-color:var(--cc);color:var(--fg)}
       </div>
       <h2 class="sec">Players <small>everyone on the board</small></h2>
       <div class="pcards" id="players"><div class="empty state" role="status"><span class="spinner" aria-hidden="true"></span>Loading players&hellip;</div></div>
+    </section>
+
+    <section id="view-showcase" hidden>
+      <div class="filters">
+        <div class="field grow"><label for="sq">Search</label><input id="sq" type="search" placeholder="Item, base or mod, e.g. evasion"></div>
+        <div class="field"><label>How it was got</label>
+          <div class="seg" role="group" aria-label="How it was got">
+            <button type="button" data-src="" aria-pressed="true">All</button>
+            <button type="button" data-src="crafted" aria-pressed="false">Crafted</button>
+            <button type="button" data-src="dropped" aria-pressed="false">Dropped</button>
+          </div>
+        </div>
+        <div class="field"><label>Rarity</label>
+          <div class="seg" role="group" aria-label="Rarity">
+            <button type="button" data-rar="" aria-pressed="true">All</button>
+            <button type="button" class="r-rare" data-rar="rare" aria-pressed="false">Rare</button>
+            <button type="button" class="r-unique" data-rar="unique" aria-pressed="false">Unique</button>
+            <button type="button" class="r-magic" data-rar="magic" aria-pressed="false">Magic</button>
+          </div>
+        </div>
+        <div class="field"><label for="sslot">Slot</label><select id="sslot"><option value="">All slots</option></select></div>
+        <div class="field"><label for="splayer">Player</label><select id="splayer"><option value="">Everyone</option></select></div>
+      </div>
+      <h2 class="sec">Item showcase <small>the league's best crafts and drops, newest first</small></h2>
+      <p class="sc-how">Paste any item from the game into <code>/showcase add</code> on Discord and it shows up here within a minute. Changed your mind? <code>/showcase remove</code> takes it down.</p>
+      <div class="sgrid" id="showcase"><div class="empty state" role="status"><span class="spinner" aria-hidden="true"></span>Loading the showcase&hellip;</div></div>
     </section>
 
     <section id="view-guide" hidden>

@@ -22,7 +22,7 @@ pub const HASH_KEY: &str = "list_render_hash";
 /// Unix time the list content last changed; shown as "Updated <t:..:R>".
 pub const CHANGED_AT_KEY: &str = "list_changed_at";
 
-/// Website the list's title links to (set at startup when publishing is on).
+/// Website the list's logo thumbnail comes from (set at startup when publishing is on).
 static SITE_URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 pub fn set_site_url(url: String) {
@@ -38,7 +38,7 @@ pub fn fingerprint(messages: &[ListMessage]) -> String {
         for e in &m.embeds {
             let (r, g, b) = e.colour;
             h.update([0x1e, r, g, b]);
-            for part in [&e.title, &e.url, &e.description] {
+            for part in [&e.title, &e.url, &e.description, &e.thumbnail] {
                 h.update(b"\x1f");
                 h.update(part.as_bytes());
             }
@@ -405,6 +405,9 @@ fn create_embed(e: &ListEmbed) -> CreateEmbed {
     if !e.url.is_empty() {
         out = out.url(&e.url);
     }
+    if !e.thumbnail.is_empty() {
+        out = out.thumbnail(&e.thumbnail);
+    }
     if !e.description.is_empty() {
         out = out.description(&e.description);
     }
@@ -526,6 +529,9 @@ mod tests {
         assert_eq!(fingerprint(&a), fingerprint(&b));
         b[0].embeds[0].url = "https://site.example".into();
         assert_ne!(fingerprint(&a), fingerprint(&b));
+        let mut c = a.clone();
+        c[0].embeds[0].thumbnail = "https://site.example/img/site/logo.png".into();
+        assert_ne!(fingerprint(&a), fingerprint(&c));
         assert_eq!(fingerprint(&a).len(), 64);
     }
 
@@ -769,7 +775,7 @@ mod tests {
         let m = ch.get(1);
         assert!(m.content.is_empty());
         assert_eq!(m.embeds.len(), 1);
-        assert_eq!(m.embeds[0].title, "WANTED UNIQUES");
+        assert_eq!(m.embeds[0].title, "WISHLIST");
         assert!(
             m.embeds[0]
                 .description

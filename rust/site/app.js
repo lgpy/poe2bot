@@ -56,7 +56,7 @@ const UNKNOWN_CLASS = "Unknown class";
 
 // ---------- Data (filled from data.json) ----------
 let ALL = [], PLAYERS = [], SLOT_ORDER = [], BUILDS = [], CLASSES = [], MECHS = [], FARMS = new Map(), GENERATED = null;
-let NAMES = new Map(), EVERYONE = [], FOUND = [];
+let NAMES = new Map(), EVERYONE = [], FOUND = [], SHOWCASE = [];
 const nameOf = id => (NAMES.has(id) ? NAMES.get(id) : LEFT);
 const slotRank = s => { const i = SLOT_ORDER.indexOf(s); return i < 0 ? SLOT_ORDER.length : i; };
 
@@ -89,6 +89,20 @@ function load(d) {
     const id = str(f && f.player), at = Date.parse(str(f && f.at));
     return { id, name: str(f && f.name), img: safePath(f && f.image), wiki: safeUrl(f && f.wiki_url), at: Number.isFinite(at) ? at : null };
   }).filter(f => f.name);
+  const RARITIES = new Set(["normal", "magic", "rare", "unique"]);
+  const KINDS = new Set(["explicit", "implicit", "rune", "enchant", "fractured", "desecrated"]);
+  const mods = v => list(v).map(m => ({ text: str(m && m.text), kind: KINDS.has(str(m && m.kind)) ? str(m.kind) : "explicit", tier: m && m.tier != null ? int(m.tier) : null })).filter(m => m.text);
+  SHOWCASE = list(d.showcase).map(s => {
+    const it = (s && typeof s.item === "object" && s.item) || {}, at = Date.parse(str(s && s.at));
+    return {
+      id: str(s && s.player), source: str(s && s.source) === "dropped" ? "dropped" : "crafted", note: str(s && s.note),
+      at: Number.isFinite(at) ? at : null, slot: str(s && s.slot) || "Other", img: safePath(s && s.image),
+      rarity: RARITIES.has(str(it.rarity)) ? str(it.rarity) : "normal", name: str(it.name), base: str(it.base), cls: str(it.item_class),
+      props: list(it.props).map(p => ({ name: str(p && p.name), value: str(p && p.value), aug: !!(p && p.augmented) })).filter(p => p.name),
+      requires: str(it.requires), reqAug: !!it.requires_augmented, sockets: str(it.sockets), ilvl: it.item_level != null ? int(it.item_level) : null,
+      implicits: mods(it.implicits), mods: mods(it.mods), flavour: str(it.flavour), corrupted: !!it.corrupted,
+    };
+  }).filter(s => s.name);
   const t = Date.parse(str(d.generated_at));
   GENERATED = Number.isFinite(t) ? t : null;
   const ids = new Set([...ALL.flatMap(i => i.wanters.map(w => w.id)), ...BUILDS.map(b => b.id)]);
@@ -163,6 +177,7 @@ function renderStats() {
     [ALL.filter(i => !i.core).length, "nice to have", "nice"],
     [PLAYERS.length, "players", "players"],
     [BUILDS.length, "builds", "builds"],
+    [SHOWCASE.length, "items showcased", "showcase"],
   ].map(([n, l, c]) => `<div class="stat ${c}"><b>${int(n)}</b><span>${esc(l)}</span></div>`).join("");
 }
 
@@ -332,10 +347,12 @@ function renderBuilds() {
 $("#cls").addEventListener("change", renderBuilds);
 
 // ---------- Farms ----------
+// m-<slug> sets the mechanic colour (--mc) in CSS.
+const mechClass = name => { const k = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); return k ? ` m-${k}` : ""; };
 function renderFarms() {
   const rows = MECHS.map((m, i) => ({ m: m.name, icon: m.icon, i, who: (FARMS.get(m.name) || []).map(id => ({ id, p: nameOf(id) })).sort((a, b) => a.p.localeCompare(b.p)) }))
     .sort((a, b) => b.who.length - a.who.length || a.i - b.i);
-  $("#farms").innerHTML = rows.length ? rows.map(r => `<div class="farm${r.who.length ? "" : " zero"}">${thumb(r.icon)}
+  $("#farms").innerHTML = rows.length ? rows.map(r => `<div class="farm${mechClass(r.m)}${r.who.length ? "" : " zero"}">${thumb(r.icon)}
     <div><div class="fname">${esc(r.m)}</div><div class="fcount">${plural(r.who.length, "player")}</div>
     <div class="fwho">${r.who.length ? r.who.map(w => playerLink(w.id, esc(w.p), "plink")).join(", ") : "Nobody right now"}</div></div></div>`).join("")
     : `<div class="empty">No mechanics listed.</div>`;
@@ -392,7 +409,75 @@ function renderPlayer(id) {
 }
 
 // ---------- Tabs (hash routing) ----------
-const TABS = ["wanted", "builds", "farms", "players", "guide", "resources"];
+// ---------- Item showcase ----------
+const sstate = { q: "", src: "", rar: "", slot: "", player: "" };
+const singular = c => ({ "Body Armours": "Body Armour", Boots: "Boots", Gloves: "Gloves", Staves: "Staff", Quarterstaves: "Quarterstaff", Foci: "Focus" }[c] || c.replace(/ies$/, "y").replace(/([^s])s$/, "$1"));
+function fillShowcaseFilters() {
+  const slots = [...new Set(SHOWCASE.map(s => s.slot))].sort((a, b) => slotRank(a) - slotRank(b) || a.localeCompare(b));
+  $("#sslot").innerHTML = `<option value="">All slots</option>` + slots.map(s => `<option value="${esc(s)}">${esc(slotLabel(s))}</option>`).join("");
+  const ids = [...new Set(SHOWCASE.map(s => s.id))].map(id => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name));
+  $("#splayer").innerHTML = `<option value="">Everyone</option>` + ids.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+}
+function showcaseMatches(s) {
+  if (sstate.src && s.source !== sstate.src) return false;
+  if (sstate.rar && s.rarity !== sstate.rar) return false;
+  if (sstate.slot && s.slot !== sstate.slot) return false;
+  if (sstate.player && s.id !== sstate.player) return false;
+  const q = sstate.q.trim().toLowerCase();
+  if (q && !([s.name, s.base, s.cls, s.note, nameOf(s.id), ...s.mods.map(m => m.text), ...s.implicits.map(m => m.text)].join(" ").toLowerCase().includes(q))) return false;
+  return true;
+}
+function modLine(m) {
+  const tag = [m.tier != null ? `T${m.tier}` : "", m.kind === "fractured" || m.kind === "desecrated" ? m.kind.toUpperCase() : ""].filter(Boolean).join(" ");
+  return `<div class="m ${esc(m.kind)}">${esc(m.text)}${tag ? `<span class="t">${esc(tag)}</span>` : ""}</div>`;
+}
+function tooltip(s) {
+  const sep = `<div class="sep"></div>`, parts = [];
+  parts.push([`<div class="p">${esc(singular(s.cls))}</div>`, ...s.props.map(p => `<div class="p">${esc(p.name)}: <b${p.aug ? ` class="aug"` : ""}>${esc(p.value)}</b></div>`)].join(""));
+  const req = [];
+  if (s.requires) req.push(`<div class="p">Requires <b${s.reqAug ? ` class="aug"` : ""}>${esc(s.requires)}</b></div>`);
+  const lv = [s.ilvl != null ? `Item Level: <b>${s.ilvl}</b>` : "", s.sockets ? `Sockets: <b>${esc(s.sockets)}</b>` : ""].filter(Boolean).join(" &nbsp;·&nbsp; ");
+  if (lv) req.push(`<div class="p">${lv}</div>`);
+  if (req.length) parts.push(req.join(""));
+  if (s.implicits.length) parts.push(s.implicits.map(modLine).join(""));
+  if (s.mods.length) parts.push(s.mods.map(modLine).join(""));
+  if (s.flavour) parts.push(`<div class="fl">${esc(s.flavour)}</div>`);
+  if (s.corrupted) parts.push(`<div class="cr">Corrupted</div>`);
+  const base = s.base && s.base !== s.name ? `<div class="bs">${esc(s.base)}</div>` : "";
+  let when = "";
+  if (s.at != null) {
+    const d = new Date(s.at);
+    when = `<time datetime="${esc(d.toISOString())}" title="${esc(d.toLocaleString())}">${esc(d.toLocaleDateString(undefined, { day: "numeric", month: "short" }))}</time>`;
+  }
+  const builds = BUILDS.filter(b => b.id === s.id), main = mainClass(builds);
+  const asc = (builds.find(b => b.cls === main && b.asc) || {}).asc || main;
+  const icon = classIcon(main), who = nameOf(s.id);
+  // The poster leads the card: class-coloured banner with their class icon, name and build.
+  return `<article class="tip ${esc(s.rarity)}">
+    <div class="poster${ccClass(main)}"><span class="pav">${icon ? `<img src="${esc(icon)}" alt="">` : esc((who[0] || "?").toUpperCase())}</span><div class="pwho">${playerLink(s.id, esc(who), "pnm")}<span class="psub">${asc ? esc(asc) + " · " : ""}${s.source === "dropped" ? "dropped" : "crafted"} ${when}</span></div></div>
+    <div class="hd"><div class="nm">${esc(s.name)}</div>${base}</div>
+    <div class="art">${thumb(s.img)}</div>
+    <div class="bd">${parts.join(sep)}</div>
+    ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</article>`;
+}
+function renderShowcase() {
+  const box = $("#showcase");
+  if (!SHOWCASE.length) { box.innerHTML = `<div class="empty">Nothing showcased yet. Use /showcase add in Discord to post your best craft or drop.</div>`; return; }
+  const items = SHOWCASE.filter(showcaseMatches);
+  box.innerHTML = items.length ? items.map(tooltip).join("") : `<div class="empty">No showcased items match these filters.</div>`;
+}
+$("#sq").addEventListener("input", e => { sstate.q = e.target.value; renderShowcase(); });
+$("#sslot").addEventListener("change", e => { sstate.slot = e.target.value; renderShowcase(); });
+$("#splayer").addEventListener("change", e => { sstate.player = e.target.value; renderShowcase(); });
+for (const [attr, key] of [["data-src", "src"], ["data-rar", "rar"]]) {
+  document.querySelectorAll(`#view-showcase [${attr}]`).forEach(b => b.addEventListener("click", () => {
+    sstate[key] = b.getAttribute(attr);
+    document.querySelectorAll(`#view-showcase [${attr}]`).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    renderShowcase();
+  }));
+}
+
+const TABS = ["wanted", "builds", "farms", "players", "showcase", "guide", "resources"];
 let READY = false;
 function route(moveFocus) {
   const h = location.hash.slice(1);
@@ -460,6 +545,7 @@ function showError(detail) {
   $("#classes").innerHTML = box;
   $("#farms").innerHTML = box;
   $("#players").innerHTML = box;
+  $("#showcase").innerHTML = box;
   $("#pview").innerHTML = box;
   $("#found").innerHTML = "";
 }
@@ -474,7 +560,8 @@ fetch("data.json", { cache: "no-store" })
     renderStats();
     fillWantedFilters();
     fillClassFilter();
-    renderWanted(); renderBuilds(); renderFarms(); renderPlayers(); renderFound();
+    fillShowcaseFilters();
+    renderWanted(); renderBuilds(); renderFarms(); renderPlayers(); renderFound(); renderShowcase();
     READY = true;
     route(false);
   })

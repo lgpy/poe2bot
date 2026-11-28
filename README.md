@@ -97,7 +97,7 @@ The bot deletes its command replies after a while, so channels don't fill up wit
 ### Build-enabling vs nice to have
 After `/build add`, the reply has a dropdown: pick the uniques your build **needs to work**.
 Picking is optional, and anything you don't pick counts as nice to have.
-- The shared list is a pair of cards. **WANTED UNIQUES** (orange) shows the build-enabling
+- The shared list is a pair of cards. **WISHLIST** (orange) shows the build-enabling
   items in one column per slot (Amulets, Rings, Belts…), each with who wants it. Within each
   slot, the most-wanted items come first. Its title links to the website when publishing is on,
   and it says when the list last changed.

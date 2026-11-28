@@ -14,6 +14,7 @@ pub mod pob;
 pub mod publish;
 pub mod reply_cleanup;
 pub mod roster;
+pub mod showcase;
 pub mod site;
 pub mod sources;
 pub mod state;

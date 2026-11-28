@@ -1,7 +1,7 @@
 //! Combine everyone's needs into the shared list and render it as Discord embed cards.
 //!
-//! The list is two cards: build-enabling items (one inline field per slot) and the
-//! nice-to-have items (one description line per slot). [`render_cards`] builds them and the
+//! The list is two cards, build-enabling (gold) and nice to have (blue-grey): each a bold
+//! header per slot and one line per item, most wanted first. [`render_cards`] builds them and the
 //! pure packers below split them so every Discord limit holds, without ever cutting an item.
 
 use std::cmp::Reverse;
@@ -9,11 +9,15 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::db::Need;
 use crate::pob::slot_rank as slot_index;
-use crate::text::{WRAP, units, wrap_items};
+use crate::text::units;
 
-pub const CORE_TITLE: &str = "WANTED UNIQUES";
+pub const CORE_TITLE: &str = "WISHLIST";
+/// The website tab the first card's title links to.
+pub const SITE_TAB: &str = "#wanted";
 pub const NICE_TITLE: &str = "NICE TO HAVE";
-pub const CORE_COLOUR: (u8, u8, u8) = (232, 118, 58);
+/// The gem logo on the website, shown as the first card's thumbnail.
+pub const LOGO_PATH: &str = "img/site/logo.png";
+pub const CORE_COLOUR: (u8, u8, u8) = (201, 163, 91);
 pub const NICE_COLOUR: (u8, u8, u8) = (127, 157, 179);
 pub const EMPTY_TEXT: &str = "Nothing wanted right now. Add a build with `/build add`.";
 pub const NO_CORE_TEXT: &str = "Nothing build-enabling wanted right now.";
@@ -104,6 +108,8 @@ pub struct ListEmbed {
     pub description: String,
     pub colour: (u8, u8, u8),
     pub fields: Vec<ListField>,
+    /// Thumbnail picture URL; empty for none.
+    pub thumbnail: String,
 }
 
 impl ListEmbed {
@@ -224,12 +230,15 @@ fn join_within(items: &[String], budget: usize) -> String {
     out
 }
 
-/// "**Item** (k)" (count only when 2+ players want it) then the wanters on the next line;
-/// always fits in one field. No base type: the columns are narrow (the website has bases).
-fn core_entry(l: &WantedLine, name_of: &dyn Fn(i64) -> String) -> String {
+/// Longest a wanters list may get on one line before the rest becomes "+N more".
+const WHO_MAX: usize = 900;
+
+/// "**Item** \u{b7} Jess, Mako \u{d7}2" with " \u{d7}k" after the name when k players want it.
+/// One line per item; the website has the base types.
+fn item_line(l: &WantedLine, name_of: &dyn Fn(i64) -> String) -> String {
     let mut head = format!("**{}**", clean(&l.name));
     if l.wanters.len() > 1 {
-        head.push_str(&format!(" ({})", l.wanters.len()));
+        head.push_str(&format!(" \u{d7}{}", l.wanters.len()));
     }
     let who: Vec<String> = l
         .wanters
@@ -242,67 +251,19 @@ fn core_entry(l: &WantedLine, name_of: &dyn Fn(i64) -> String) -> String {
             s
         })
         .collect();
-    // Names as Discord "subtext" (`-# `: smaller, grey) so they sit under the item quietly.
-    let budget = FIELD_VALUE_MAX.saturating_sub(units(&head) + 1 + units(SUBTEXT));
-    format!("{head}\n{SUBTEXT}{}", join_within(&who, budget))
+    format!("{head} \u{b7} {}", join_within(&who, WHO_MAX))
 }
 
-/// Discord's subtext marker: the rest of the line renders smaller and grey.
-const SUBTEXT: &str = "-# ";
-
-/// One inline field per slot; a slot that doesn't fit in 1024 continues in "<Slot> (cont.)".
-fn core_fields(core: &[&WantedLine], name_of: &dyn Fn(i64) -> String) -> Vec<ListField> {
-    let mut fields = Vec::new();
-    for (slot, items) in by_slot(core) {
-        // Column headers in capitals so they stand apart from the bold item names
-        // (Discord doesn't reliably render underline in embed field names).
-        let label = slot_plural(slot).to_uppercase();
-        let mut name = label.clone();
-        let mut value = String::new();
-        for l in items {
-            let entry = core_entry(l, name_of);
-            if !value.is_empty() && units(&value) + 1 + units(&entry) > FIELD_VALUE_MAX {
-                fields.push(ListField {
-                    name: std::mem::replace(&mut name, format!("{label} (cont.)")),
-                    value: std::mem::take(&mut value),
-                    inline: true,
-                });
-            }
-            if !value.is_empty() {
-                value.push('\n');
-            }
-            value.push_str(&entry);
-        }
-        fields.push(ListField {
-            name,
-            value,
-            inline: true,
-        });
-    }
-    fields
-}
-
-/// "**Rings**: Item (2), Item" per slot, wrapped into "**Rings** (cont.): ..." lines.
-fn nice_lines(nice: &[&WantedLine]) -> Vec<String> {
+/// Description lines: a bold slot header, then one line per item (most wanted first), with a
+/// blank line between slots.
+fn slot_lines(lines: &[&WantedLine], name_of: &dyn Fn(i64) -> String) -> Vec<String> {
     let mut out = Vec::new();
-    for (slot, items) in by_slot(nice) {
-        let labels: Vec<String> = items
-            .iter()
-            .map(|l| {
-                if l.wanters.len() > 1 {
-                    format!("{} ({})", clean(&l.name), l.wanters.len())
-                } else {
-                    clean(&l.name)
-                }
-            })
-            .collect();
-        let label = slot_plural(slot);
-        out.extend(wrap_items(
-            &format!("**{label}**: "),
-            &format!("**{label}** (cont.): "),
-            &labels,
-            WRAP,
-        ));
+    for (slot, items) in by_slot(lines) {
+        if !out.is_empty() {
+            out.push(String::new());
+        }
+        out.push(format!("**{}**", slot_plural(slot)));
+        out.extend(items.iter().map(|l| item_line(l, name_of)));
     }
     out
 }
@@ -379,18 +340,25 @@ pub fn pack_messages(embeds: Vec<ListEmbed>) -> Vec<ListMessage> {
     out
 }
 
-/// The whole list as Discord messages. `site_url` links the first card's title; `updated`
-/// (unix seconds) is when the list content last changed.
+/// The whole list as Discord messages. `site_url` (when publishing) gives the first card its
+/// logo thumbnail and links its title to the site's Wishlist tab; no other card has a link.
+/// `updated` (unix seconds) is when the list content last changed.
 pub fn render_cards(
     lines: &[WantedLine],
     name_of: &dyn Fn(i64) -> String,
     site_url: Option<&str>,
     updated: i64,
 ) -> Vec<ListMessage> {
-    let url = site_url.unwrap_or("");
+    let thumb = site_url
+        .map(|u| format!("{}/{LOGO_PATH}", u.trim_end_matches('/')))
+        .unwrap_or_default();
+    let link = site_url
+        .map(|u| format!("{}/{SITE_TAB}", u.trim_end_matches('/')))
+        .unwrap_or_default();
     let stamp = format!("Updated <t:{updated}:R>");
     if lines.is_empty() {
-        let mut e = ListEmbed::new(CORE_TITLE, url, CORE_COLOUR);
+        let mut e = ListEmbed::new(CORE_TITLE, &link, CORE_COLOUR);
+        e.thumbnail = thumb;
         e.description = format!("{EMPTY_TEXT}\n{stamp}");
         return pack_messages(vec![e]);
     }
@@ -401,7 +369,7 @@ pub fn render_cards(
     let core: Vec<&WantedLine> = lines.iter().filter(|l| l.core).collect();
     let nice: Vec<&WantedLine> = lines.iter().filter(|l| !l.core).collect();
 
-    let mut description = vec![
+    let mut core_text = vec![
         format!(
             "{} build-enabling \u{b7} {} nice to have \u{b7} {}",
             core.len(),
@@ -409,22 +377,26 @@ pub fn render_cards(
             plural(players.len(), "player")
         ),
         stamp,
+        String::new(),
     ];
     if core.is_empty() {
-        description.push(NO_CORE_TEXT.to_string());
+        core_text.push(NO_CORE_TEXT.to_string());
+    } else {
+        core_text.extend(slot_lines(&core, name_of));
     }
-    let mut first = ListEmbed::new(CORE_TITLE, url, CORE_COLOUR);
-    first.description = description.join("\n");
-    let mut embeds = pack_fields(
-        first,
+    let mut embeds = pack_lines(
+        CORE_TITLE,
         &format!("{CORE_TITLE} (cont.)"),
-        core_fields(&core, name_of),
+        CORE_COLOUR,
+        &core_text,
     );
+    embeds[0].thumbnail = thumb;
+    embeds[0].url = link;
 
     let nice_text = if nice.is_empty() {
         vec![NO_NICE_TEXT.to_string()]
     } else {
-        nice_lines(&nice)
+        slot_lines(&nice, name_of)
     };
     embeds.extend(pack_lines(
         NICE_TITLE,
@@ -530,25 +502,34 @@ mod tests {
                 content: String::new(),
                 embeds: vec![
                     ListEmbed {
-                        title: "WANTED UNIQUES".into(),
-                        url: "https://site.example".into(),
+                        title: "WISHLIST".into(),
+                        url: "https://site.example/#wanted".into(),
                         description: "2 build-enabling \u{b7} 3 nice to have \u{b7} 3 players\n\
-                                      Updated <t:1795300000:R>"
+                                      Updated <t:1795300000:R>\n\
+                                      \n\
+                                      **Rings**\n\
+                                      **Kalandra's Touch** \u{b7} Rook \u{d7}2\n\
+                                      \n\
+                                      **Belts**\n\
+                                      **Headhunter** \u{d7}2 \u{b7} Jess, Mako"
                             .into(),
-                        colour: (232, 118, 58),
-                        fields: vec![
-                            field("RINGS", "**Kalandra's Touch**\n-# Rook \u{d7}2"),
-                            field("BELTS", "**Headhunter** (2)\n-# Jess, Mako"),
-                        ],
+                        colour: (201, 163, 91),
+                        fields: vec![],
+                        thumbnail: "https://site.example/img/site/logo.png".into(),
                     },
                     ListEmbed {
                         title: "NICE TO HAVE".into(),
                         url: String::new(),
-                        description: "**Rings**: Ventor's Gamble (2), Evergrasping Ring\n\
-                                      **Belts**: Soul Tether"
+                        description: "**Rings**\n\
+                                      **Ventor's Gamble** \u{d7}2 \u{b7} Jess, Mako\n\
+                                      **Evergrasping Ring** \u{b7} Rook\n\
+                                      \n\
+                                      **Belts**\n\
+                                      **Soul Tether** \u{b7} Rook"
                             .into(),
                         colour: (127, 157, 179),
                         fields: vec![],
+                        thumbnail: String::new(),
                     },
                 ],
             }]
@@ -556,18 +537,22 @@ mod tests {
     }
 
     #[test]
-    fn no_site_means_no_title_link() {
-        let msgs = render_cards(
-            &aggregate(&[need(1, "Headhunter", "Heavy Belt", "Belt", 1, true)]),
-            &name_of,
-            None,
-            T,
+    fn site_link_and_logo_only_on_the_first_card_with_a_site() {
+        let needs = [need(1, "Headhunter", "Heavy Belt", "Belt", 1, false)];
+        let rendered = render(&needs);
+        let e = embeds(&rendered);
+        assert_eq!(e[0].url, "https://site.example/#wanted");
+        assert!(e[1..].iter().all(|e| e.url.is_empty()));
+        assert_eq!(
+            render_cards(&[], &name_of, Some("https://site.example/"), T)[0].embeds[0].url,
+            "https://site.example/#wanted"
         );
-        assert!(embeds(&msgs).iter().all(|e| e.url.is_empty()));
-        assert!(
-            render_cards(&[], &name_of, None, T)[0].embeds[0]
-                .url
-                .is_empty()
+        let msgs = render_cards(&aggregate(&needs), &name_of, None, T);
+        assert!(embeds(&msgs).iter().all(|e| e.url.is_empty() && e.thumbnail.is_empty()));
+        assert!(render_cards(&[], &name_of, None, T)[0].embeds[0].thumbnail.is_empty());
+        assert_eq!(
+            render_cards(&[], &name_of, Some("https://site.example/"), T)[0].embeds[0].thumbnail,
+            "https://site.example/img/site/logo.png"
         );
     }
 
@@ -584,22 +569,22 @@ mod tests {
             need(2, "Nice B", "Ring", "Ring", 1, false),
         ]);
         let e = embeds(&msgs);
-        let names: Vec<&str> = e[0].fields.iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, ["HELMETS", "RINGS"]);
+        assert!(e[0].description.ends_with(
+            "**Helmets**\n**A Helm** \u{b7} Jess\n\n\
+             **Rings**\n**B Ring** \u{d7}2 \u{b7} Jess, Mako\n**A Ring** \u{b7} Jess\n**C Ring** \u{b7} Jess"
+        ));
         assert_eq!(
-            e[0].fields[1].value,
-            "**B Ring** (2)\n-# Jess, Mako\n**A Ring**\n-# Jess\n**C Ring**\n-# Jess"
+            e[1].description,
+            "**Rings**\n**Nice B** \u{d7}2 \u{b7} Jess, Mako\n**Nice A** \u{b7} Jess"
         );
-        assert_eq!(e[1].description, "**Rings**: Nice B (2), Nice A");
     }
 
     #[test]
-    fn item_line_is_just_the_name() {
+    fn item_line_is_name_and_players_with_no_emojis() {
         let msgs = render(&[need(1, "Trenchtimbre", "", "Weapon", 1, true)]);
-        assert_eq!(
-            msgs[0].embeds[0].fields[0].value,
-            "**Trenchtimbre**\n-# Jess"
-        );
+        let d = &msgs[0].embeds[0].description;
+        assert!(d.ends_with("\n\n**Weapons**\n**Trenchtimbre** \u{b7} Jess"), "{d}");
+        assert!(d.chars().all(|c| (c as u32) < 0x2000 || "\u{b7}\u{d7}".contains(c)));
     }
 
     #[test]
@@ -609,13 +594,14 @@ mod tests {
             vec![ListMessage {
                 content: String::new(),
                 embeds: vec![ListEmbed {
-                    title: "WANTED UNIQUES".into(),
-                    url: "https://site.example".into(),
+                    title: "WISHLIST".into(),
+                    url: "https://site.example/#wanted".into(),
                     description: "Nothing wanted right now. Add a build with `/build add`.\n\
                                   Updated <t:1795300000:R>"
                         .into(),
-                    colour: (232, 118, 58),
+                    colour: (201, 163, 91),
                     fields: vec![],
+                    thumbnail: "https://site.example/img/site/logo.png".into(),
                 }],
             }]
         );
@@ -629,10 +615,11 @@ mod tests {
             e[0].description,
             "0 build-enabling \u{b7} 1 nice to have \u{b7} 1 player\n\
              Updated <t:1795300000:R>\n\
+             \n\
              Nothing build-enabling wanted right now."
         );
         assert!(e[0].fields.is_empty());
-        assert_eq!(e[1].description, "**Belts**: Headhunter");
+        assert_eq!(e[1].description, "**Belts**\n**Headhunter** \u{b7} Jess");
 
         let core_only = render(&[need(1, "Headhunter", "Heavy Belt", "Belt", 1, true)]);
         let e = embeds(&core_only);
@@ -660,55 +647,17 @@ mod tests {
             T,
         );
         let e = embeds(&msgs);
+        assert!(e[0].description.ends_with(
+            "**Star\\*Ring** \u{b7} \\*\\*Bob\\*\\* @\u{200B}everyone"
+        ));
         assert_eq!(
-            e[0].fields[0].value,
-            "**Star\\*Ring**\n-# \\*\\*Bob\\*\\* @\u{200B}everyone"
+            e[1].description,
+            "**Rings**\n**Nice\\|One** \u{b7} \\*\\*Bob\\*\\* @\u{200B}everyone"
         );
-        assert_eq!(e[1].description, "**Rings**: Nice\\|One");
     }
 
     #[test]
-    fn long_core_slot_continues_in_cont_fields() {
-        let needs: Vec<Need> = (0..90)
-            .map(|i| {
-                need(
-                    1 + i % 3,
-                    &format!("Ring Number {i:02}"),
-                    "Gold Ring",
-                    "Ring",
-                    1,
-                    true,
-                )
-            })
-            .chain([need(1, "Headhunter", "Heavy Belt", "Belt", 1, true)])
-            .collect();
-        let msgs = render(&needs);
-        assert_limits(&msgs);
-        let e = embeds(&msgs);
-        let names: Vec<&str> = e[0].fields.iter().map(|f| f.name.as_str()).collect();
-        assert!(names.len() > 2);
-        assert_eq!(names[0], "RINGS");
-        assert!(
-            names[1..names.len() - 1]
-                .iter()
-                .all(|n| *n == "RINGS (cont.)")
-        );
-        assert_eq!(names[names.len() - 1], "BELTS");
-        // every item sits whole (name line + wanters line) in exactly one field
-        for i in 0..90 {
-            let entry = format!("**Ring Number {i:02}**\n");
-            let hits = e[0]
-                .fields
-                .iter()
-                .filter(|f| f.value.contains(&entry))
-                .count();
-            assert_eq!(hits, 1, "{entry}");
-        }
-        assert!(e[0].fields.iter().all(|f| !f.value.ends_with(')')));
-    }
-
-    #[test]
-    fn many_fields_spill_into_a_cont_embed() {
+    fn long_list_continues_in_a_cont_embed() {
         let needs: Vec<Need> = (0..400)
             .map(|i| {
                 need(
@@ -724,48 +673,16 @@ mod tests {
         let msgs = render(&needs);
         assert_limits(&msgs);
         let e = embeds(&msgs);
-        assert_eq!(e[0].title, "WANTED UNIQUES");
-        assert_eq!(e[1].title, "WANTED UNIQUES (cont.)");
+        assert_eq!(e[0].title, "WISHLIST");
+        assert_eq!(e[1].title, "WISHLIST (cont.)");
         assert_eq!(e[1].colour, CORE_COLOUR);
-        assert!(e[1].description.is_empty() && e[1].url.is_empty());
-        assert!(!e[1].fields.is_empty());
+        assert!(e[1].url.is_empty() && e[1].thumbnail.is_empty());
         assert_eq!(e[e.len() - 1].title, "NICE TO HAVE");
-        let all: String = e
-            .iter()
-            .flat_map(|x| x.fields.iter().map(|f| f.value.as_str()))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let all: String = e.iter().map(|x| x.description.as_str()).collect::<Vec<_>>().join("\n");
         for i in 0..400 {
-            assert!(all.contains(&format!("**Build Enabling Ring {i:03}**\n-# Jess")));
-        }
-    }
-
-    #[test]
-    fn long_nice_line_wraps_into_cont_lines() {
-        let needs: Vec<Need> = (0..60)
-            .map(|i| {
-                need(
-                    1,
-                    &format!("Nice Ring Number {i:02}"),
-                    "Ring",
-                    "Ring",
-                    1,
-                    false,
-                )
-            })
-            .collect();
-        let msgs = render(&needs);
-        let nice = embeds(&msgs)[1].description.clone();
-        let lines: Vec<&str> = nice.lines().collect();
-        assert!(lines.len() > 1);
-        assert!(lines[0].starts_with("**Rings**: Nice Ring Number 00, "));
-        assert!(
-            lines[1..]
-                .iter()
-                .all(|l| l.starts_with("**Rings** (cont.): "))
-        );
-        for i in 0..60 {
-            assert!(nice.contains(&format!("Nice Ring Number {i:02}")));
+            // every item sits whole on exactly one line
+            let line = format!("**Build Enabling Ring {i:03}** \u{b7} Jess");
+            assert_eq!(all.lines().filter(|l| *l == line).count(), 1, "{line}");
         }
     }
 
@@ -777,9 +694,14 @@ mod tests {
             .collect();
         let msgs = render_cards(&aggregate(&needs), &long, None, T);
         assert_limits(&msgs);
-        let v = &msgs[0].embeds[0].fields[0].value;
-        assert!(v.starts_with("**Headhunter** (100)\n-# Player With A Long Name 0000, "));
-        assert!(v.ends_with(" more"), "{v}");
+        let line = msgs[0].embeds[0]
+            .description
+            .lines()
+            .find(|l| l.starts_with("**Headhunter**"))
+            .unwrap()
+            .to_string();
+        assert!(line.starts_with("**Headhunter** \u{d7}100 \u{b7} Player With A Long Name 0000, "));
+        assert!(line.ends_with(" more"), "{line}");
     }
 
     #[test]
@@ -808,9 +730,9 @@ mod tests {
         assert_limits(&msgs);
         assert!(msgs.len() > 1, "{} messages", msgs.len());
         let e = embeds(&msgs);
-        assert!(e.iter().any(|x| x.title == "WANTED UNIQUES (cont.)"));
+        assert!(e.iter().any(|x| x.title == "WISHLIST (cont.)"));
         assert!(e.iter().any(|x| x.title == "NICE TO HAVE (cont.)"));
-        assert_eq!(e.iter().filter(|x| x.title == "WANTED UNIQUES").count(), 1);
+        assert_eq!(e.iter().filter(|x| x.title == "WISHLIST").count(), 1);
         assert_eq!(e.iter().filter(|x| x.title == "NICE TO HAVE").count(), 1);
         let all: String = e
             .iter()

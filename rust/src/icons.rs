@@ -70,7 +70,7 @@ const REPLACE_PROBLEM: &str =
 const UPLOAD_PROBLEM: &str =
     "The bot needs the **Manage Expressions** permission to upload the icons.";
 
-pub const ICON_FILES: [(&str, &[u8]); 9] = [
+pub const ICON_FILES: [(&str, &[u8]); 8] = [
     ("Breach", include_bytes!("../assets/mechanics/breach.png")),
     (
         "Delirium",
@@ -82,10 +82,6 @@ pub const ICON_FILES: [(&str, &[u8]); 9] = [
         include_bytes!("../assets/mechanics/expedition.png"),
     ),
     ("Abyss", include_bytes!("../assets/mechanics/abyss.png")),
-    (
-        "Essences",
-        include_bytes!("../assets/mechanics/essences.png"),
-    ),
     (
         "Trial of the Sekhemas",
         include_bytes!("../assets/mechanics/sekhemas.png"),

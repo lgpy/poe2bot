@@ -32,7 +32,10 @@
 //!   "mechanics": [{"name": str, "icon": "img/mech/<slug>.png"}],
 //!   "farms": {"<mechanic>": ["<key>", ...]},            // every mechanic, maybe empty
 //!   "found": [{"player": "<key>", "name": str,          // newest first, at most RECENT_FOUND
-//!              "image": "img/items/<slug>.png" | null, "wiki_url": str | null, "at": "<RFC3339>"}]
+//!              "image": "img/items/<slug>.png" | null, "wiki_url": str | null, "at": "<RFC3339>"}],
+//!   "showcase": [{"id": n, "player": "<key>", "source": "crafted" | "dropped",  // newest first
+//!                 "note": str, "at": "<RFC3339>", "slot": str,
+//!                 "image": "img/items/<slug>.png" | null, "item": <showcase::Item>}]
 //! }
 //! ```
 //! Player keys are opaque and stable: "p" + the first 10 hex characters of
@@ -54,7 +57,8 @@ use sha2::{Digest, Sha256};
 
 use crate::catalog::CatalogEntry;
 use crate::classes::CLASSES;
-use crate::db::{Database, Need, RosterRow, key};
+use crate::db::{Database, Need, RosterRow, Showcase, key};
+use crate::showcase;
 use crate::icons::{ICON_FILES, class_icon_files};
 use crate::mechanics::MECHANICS;
 use crate::pob::SLOT_ORDER;
@@ -93,6 +97,8 @@ pub const FIRST_EXPORT_AFTER: Duration = Duration::from_secs(10);
 pub const MAX_NEW_IMAGES: usize = 10;
 /// How many recent finds the site lists.
 pub const RECENT_FOUND: usize = 20;
+/// Most item showcases on the site.
+pub const SHOWCASE_LIMIT: usize = 300;
 
 /// What the export loop remembers between passes.
 #[derive(Debug, Default)]
@@ -125,6 +131,19 @@ pub struct SiteData {
     pub mechanics: Vec<SiteMechanic>,
     pub farms: BTreeMap<String, Vec<String>>,
     pub found: Vec<SiteFound>,
+    pub showcase: Vec<SiteShowcase>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SiteShowcase {
+    pub id: i64,
+    pub player: String,
+    pub source: String,
+    pub note: String,
+    pub at: String,
+    pub slot: String,
+    pub image: Option<String>,
+    pub item: showcase::Item,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -190,6 +209,8 @@ pub struct Rows {
     pub farms: Vec<(i64, String)>,
     /// Recent finds, newest first: (owner, unique name, RFC3339 time).
     pub found: Vec<(i64, String, String)>,
+    /// Item showcases, newest first (at most SHOWCASE_LIMIT).
+    pub showcases: Vec<Showcase>,
     /// Secret salt for the player keys (the `site_key_salt` setting).
     pub salt: String,
 }
@@ -203,6 +224,7 @@ impl std::fmt::Debug for Rows {
             .field("roster", &self.roster)
             .field("farms", &self.farms)
             .field("found", &self.found)
+            .field("showcases", &self.showcases)
             .field("salt", &"<redacted>")
             .finish()
     }
@@ -274,6 +296,7 @@ impl Rows {
             roster: db.roster_with_links()?,
             farms: db.all_farms()?,
             found,
+            showcases: db.showcases(SHOWCASE_LIMIT)?,
             salt: key_salt(db)?,
         })
     }
@@ -391,6 +414,31 @@ pub fn wanted_images(rows: &Rows) -> Vec<(String, String)> {
     out
 }
 
+/// The local picture slug for a showcase's wiki picture URL: its file name, slugged
+/// ("Slipstrike_Vest_inventory_icon.png" -> "slipstrike-vest-inventory-icon").
+pub fn showcase_image_slug(url: &str) -> Option<String> {
+    let file = url.rsplit('/').next()?;
+    let stem = file.strip_suffix(".png").unwrap_or(file);
+    let s = slug(stem);
+    (!s.is_empty()).then_some(s)
+}
+
+/// (slug, picture URL) for every showcase with a wiki picture.
+pub fn showcase_images(rows: &Rows) -> Vec<(String, String)> {
+    let mut seen = HashSet::new();
+    rows.showcases
+        .iter()
+        .filter_map(|s| {
+            let url = non_empty(&s.image_url)?.to_string();
+            if !url.starts_with(WIKI_PREFIX) {
+                return None;
+            }
+            let slug = showcase_image_slug(&url)?;
+            seen.insert(slug.clone()).then_some((slug, url))
+        })
+        .collect()
+}
+
 /// A found unique's name as the catalog spells it, else as stored.
 fn found_display_name<'a>(rows: &'a Rows, name: &'a str) -> &'a str {
     rows.catalog
@@ -441,6 +489,7 @@ pub fn build_snapshot(
                 .map(|f| f.0),
         )
         .chain(rows.found.iter().map(|f| f.0))
+        .chain(rows.showcases.iter().map(|s| s.owner_id))
         .collect();
     let keys = player_keys(&rows.salt, &owners);
     let id = |v: i64| keys.get(&v).cloned().unwrap_or_default();
@@ -546,6 +595,29 @@ pub fn build_snapshot(
         })
         .collect();
 
+    let showcase: Vec<SiteShowcase> = rows
+        .showcases
+        .iter()
+        .filter_map(|s| {
+            let item = showcase::parse(&s.item_text).ok()?;
+            let image = non_empty(&s.image_url)
+                .filter(|u| u.starts_with(WIKI_PREFIX))
+                .and_then(showcase_image_slug)
+                .filter(|slug| images.items.contains(slug))
+                .map(|slug| item_image_path(&slug));
+            Some(SiteShowcase {
+                id: s.id,
+                player: id(s.owner_id),
+                source: showcase::Source::from_db(&s.source).as_str().to_string(),
+                note: s.note.clone(),
+                at: s.posted_at.clone(),
+                slot: item.slot(),
+                image,
+                item,
+            })
+        })
+        .collect();
+
     let players: BTreeMap<String, String> = owners.iter().map(|p| (id(*p), name_of(*p))).collect();
 
     SiteData {
@@ -570,6 +642,7 @@ pub fn build_snapshot(
             .collect(),
         farms,
         found,
+        showcase,
     }
 }
 
@@ -666,7 +739,7 @@ where
     {
         let st = lock_state(state);
         let now = Instant::now();
-        for (s, url) in wanted_images(&rows) {
+        for (s, url) in wanted_images(&rows).into_iter().chain(showcase_images(&rows)) {
             if items_dir.join(format!("{s}.png")).is_file() {
                 images.items.insert(s);
             } else if !st.image_blocked(&url, now) {
@@ -879,6 +952,7 @@ mod tests {
                 (1, "Pinnacle Bosses".into()),
             ],
             found: vec![],
+            showcases: vec![],
             salt: SALT.into(),
         }
     }
@@ -959,6 +1033,64 @@ mod tests {
     }
 
     #[test]
+    fn showcase_in_snapshot() {
+        let mut r = rows();
+        r.showcases = vec![
+            Showcase {
+                id: 3,
+                owner_id: 1,
+                item_text: "Item Class: Body Armours
+Rarity: Rare
+Woe Suit
+Slipstrike Vest
+--------
+Item Level: 82
+--------
++295(262-300) to Evasion Rating
+".into(),
+                source: "crafted".into(),
+                note: "lucky".into(),
+                image_url: "https://www.poe2wiki.net/images/a/ab/Slipstrike_Vest_inventory_icon.png".into(),
+                channel_id: 0,
+                message_id: 0,
+                posted_at: "2026-11-28T12:58:00+00:00".into(),
+            },
+            Showcase {
+                id: 2,
+                owner_id: 1,
+                item_text: "not an item".into(),
+                source: "dropped".into(),
+                note: String::new(),
+                image_url: "https://evil.example/x.png".into(),
+                channel_id: 0,
+                message_id: 0,
+                posted_at: "2026-11-28T12:00:00+00:00".into(),
+            },
+        ];
+        assert_eq!(
+            showcase_images(&r),
+            [(
+                "slipstrike-vest-inventory-icon".to_string(),
+                "https://www.poe2wiki.net/images/a/ab/Slipstrike_Vest_inventory_icon.png".to_string()
+            )]
+        );
+        let mut images = Images::default();
+        let v = serde_json::to_value(build_snapshot(&r, &images, &names, "t")).unwrap();
+        let sc = v["showcase"].as_array().unwrap();
+        assert_eq!(sc.len(), 1, "unreadable items are skipped");
+        assert_eq!(sc[0]["player"], k(1));
+        assert_eq!(sc[0]["slot"], "Body Armour");
+        assert_eq!(sc[0]["image"], Value::Null);
+        assert_eq!(sc[0]["item"]["name"], "Woe Suit");
+        assert_eq!(sc[0]["item"]["rarity"], "rare");
+        assert_eq!(sc[0]["item"]["mods"][0]["text"], "+295 to Evasion Rating");
+        assert_eq!(sc[0]["item"]["mods"][0]["tier"], Value::Null);
+        images.items.insert("slipstrike-vest-inventory-icon".into());
+        let v = serde_json::to_value(build_snapshot(&r, &images, &names, "t")).unwrap();
+        assert_eq!(v["showcase"][0]["image"], "img/items/slipstrike-vest-inventory-icon.png");
+    }
+
+    #[test]
     fn snapshot_shape() {
         let v = snapshot(&Images::default());
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
@@ -974,6 +1106,7 @@ mod tests {
                 "items",
                 "mechanics",
                 "players",
+                "showcase",
                 "slot_order"
             ]
         );
@@ -1006,7 +1139,7 @@ mod tests {
         assert_eq!(order, ["Headhunter", "Homemade Thing", "Sacred Flame"]);
         assert_eq!(v["mechanics"].as_array().unwrap().len(), MECHANICS.len());
         assert_eq!(
-            v["mechanics"][8],
+            v["mechanics"][7],
             json!({"name": "Vaal temple", "icon": "img/mech/vaal-temple.png"})
         );
         assert_eq!(v["classes"].as_array().unwrap().len(), 10);
@@ -1468,7 +1601,7 @@ mod tests {
         assert!(site.0.join("img/mech/breach.png").is_file());
         assert_eq!(
             std::fs::read(site.0.join("img/mech/vaal-temple.png")).unwrap(),
-            ICON_FILES[8].1
+            ICON_FILES[7].1
         );
         assert_eq!(
             std::fs::read(site.0.join("img/classes/monk.png")).unwrap(),

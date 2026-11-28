@@ -12,12 +12,13 @@ pub mod builds;
 pub mod farms;
 pub mod found;
 pub mod guide;
+pub mod showcase;
 pub mod wishlist;
 
 use poise::CreateReply;
 use serenity::all::{
     Colour, CreateActionRow, CreateAllowedMentions, CreateAttachment, CreateAutocompleteResponse,
-    CreateEmbed, CreateEmbedFooter, CreateInteractionResponseMessage, CreateSelectMenu,
+    CreateEmbed, CreateEmbedAuthor, CreateEmbedFooter, CreateInteractionResponseMessage, CreateSelectMenu,
     CreateSelectMenuKind, CreateSelectMenuOption, Message, ReactionType,
 };
 
@@ -44,6 +45,7 @@ pub fn all() -> Vec<Command> {
         farms::farming(),
         farms::farms(),
         guide::guide(),
+        showcase::showcase(),
         admin::setup(),
     ]
 }
@@ -59,6 +61,9 @@ pub struct Card {
     pub fields: Vec<(String, String, bool)>,
     pub footer: String,
     pub thumbnail: Option<String>,
+    /// Small line above the title (e.g. who posted it), with an optional picture.
+    pub author: String,
+    pub author_icon: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -168,7 +173,7 @@ impl Reply {
     }
 }
 
-fn card_embed(c: &Card) -> CreateEmbed {
+pub(crate) fn card_embed(c: &Card) -> CreateEmbed {
     let (r, g, b) = c.colour;
     let mut e = CreateEmbed::new()
         .title(&c.title)
@@ -187,6 +192,13 @@ fn card_embed(c: &Card) -> CreateEmbed {
     }
     if let Some(t) = &c.thumbnail {
         e = e.thumbnail(t);
+    }
+    if !c.author.is_empty() {
+        let mut a = CreateEmbedAuthor::new(&c.author);
+        if let Some(icon) = &c.author_icon {
+            a = a.icon_url(icon);
+        }
+        e = e.author(a);
     }
     e
 }
@@ -455,6 +467,8 @@ mod tests {
             "farming",
             "farms",
             "setup icons",
+            "showcase add",
+            "showcase remove",
         ] {
             assert!(names.iter().any(|n| n == want), "missing /{want}");
         }
@@ -463,7 +477,7 @@ mod tests {
             top,
             [
                 "build", "builds", "found", "unfound", "want", "unwant", "priority", "unique",
-                "farming", "farms", "guide", "setup"
+                "farming", "farms", "guide", "showcase", "setup"
             ]
         );
         // every command and option has a description (Discord requires one)

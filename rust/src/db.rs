@@ -51,6 +51,17 @@ CREATE TABLE IF NOT EXISTS uniques (
     image_url TEXT NOT NULL,
     wiki_url TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS showcases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL,
+    item_text TEXT NOT NULL,
+    source TEXT NOT NULL,
+    note TEXT NOT NULL,
+    image_url TEXT NOT NULL,
+    channel_id INTEGER NOT NULL DEFAULT 0,
+    message_id INTEGER NOT NULL DEFAULT 0,
+    posted_at TEXT NOT NULL
+);
 ";
 
 pub const WISHLIST: &str = "Wishlist";
@@ -157,6 +168,20 @@ fn slot_index(slot: &str) -> usize {
         .iter()
         .position(|x| *x == slot)
         .unwrap_or(SLOT_ORDER.len())
+}
+
+/// One stored item showcase.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Showcase {
+    pub id: i64,
+    pub owner_id: i64,
+    pub item_text: String,
+    pub source: String,
+    pub note: String,
+    pub image_url: String,
+    pub channel_id: u64,
+    pub message_id: u64,
+    pub posted_at: String,
 }
 
 pub struct Database {
@@ -903,6 +928,63 @@ impl Database {
     }
 
     // --- settings ---------------------------------------------------------
+    // --- item showcase -------------------------------------------------------
+
+    /// Store a showcase; returns its id.
+    pub fn add_showcase(
+        &self,
+        owner_id: i64,
+        item_text: &str,
+        source: &str,
+        note: &str,
+        image_url: &str,
+    ) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO showcases (owner_id, item_text, source, note, image_url, posted_at)              VALUES (?, ?, ?, ?, ?, ?)",
+            params![owner_id, item_text, source, note, image_url, now()],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Remember the Discord message that shows a showcase, so removing it can delete it too.
+    pub fn set_showcase_message(&self, id: i64, channel_id: u64, message_id: u64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE showcases SET channel_id = ?, message_id = ? WHERE id = ?",
+            params![channel_id as i64, message_id as i64, id],
+        )?;
+        Ok(())
+    }
+
+    /// Newest first, at most `limit`.
+    pub fn showcases(&self, limit: usize) -> Result<Vec<Showcase>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, owner_id, item_text, source, note, image_url, channel_id, message_id, posted_at              FROM showcases ORDER BY posted_at DESC, id DESC LIMIT ?",
+        )?;
+        let rows = stmt.query_map([limit as i64], |r| {
+            Ok(Showcase {
+                id: r.get(0)?,
+                owner_id: r.get(1)?,
+                item_text: r.get(2)?,
+                source: r.get(3)?,
+                note: r.get(4)?,
+                image_url: r.get(5)?,
+                channel_id: r.get::<_, i64>(6)? as u64,
+                message_id: r.get::<_, i64>(7)? as u64,
+                posted_at: r.get(8)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Delete a showcase; returns it if it existed.
+    pub fn remove_showcase(&self, id: i64) -> Result<Option<Showcase>> {
+        let found = self.showcases(usize::MAX >> 1)?.into_iter().find(|s| s.id == id);
+        if found.is_some() {
+            self.conn.execute("DELETE FROM showcases WHERE id = ?", [id])?;
+        }
+        Ok(found)
+    }
+
     pub fn get_setting(&self, k: &str) -> Result<Option<String>> {
         self.conn
             .query_row("SELECT value FROM settings WHERE key = ?", [k], |r| {
