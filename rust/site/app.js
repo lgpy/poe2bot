@@ -362,7 +362,7 @@ function renderPlayer(id) {
 }
 
 // ---------- Tabs (hash routing) ----------
-const TABS = ["wanted", "builds", "farms", "players", "guide"];
+const TABS = ["wanted", "builds", "farms", "players", "guide", "resources"];
 let READY = false;
 function route(moveFocus) {
   const h = location.hash.slice(1);
