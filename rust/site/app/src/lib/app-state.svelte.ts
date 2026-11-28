@@ -9,6 +9,8 @@ export class AppState {
   now = $state(Date.now());
   /** The top bar search, which is the Wishlist's search. */
   search = $state('');
+  /** The Builds view's class filter. Filters live here so they survive a change of view. */
+  buildsClass = $state('');
   menuOpen = $state(false);
   searchOpen = $state(false);
 

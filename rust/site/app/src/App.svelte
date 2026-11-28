@@ -6,6 +6,7 @@
   import Updated from './components/Updated.svelte';
   import { AppState, provideApp } from './lib/app-state.svelte';
   import { Router, titleFor, type Route } from './lib/route.svelte';
+  import Builds from './views/Builds.svelte';
   import EmptyView from './views/EmptyView.svelte';
   import Farms from './views/Farms.svelte';
 
@@ -73,6 +74,8 @@
     <Updated phone />
     {#if router.current.tab === 'farms'}
       <Farms />
+    {:else if router.current.tab === 'builds'}
+      <Builds />
     {:else}
       <EmptyView route={router.current} />
     {/if}

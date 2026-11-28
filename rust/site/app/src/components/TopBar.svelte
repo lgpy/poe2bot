@@ -23,7 +23,7 @@
   // "/" jumps to the search box, unless the player is already typing somewhere.
   function slash(e: KeyboardEvent) {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
+    if (e.target instanceof Element && e.target.closest('input, select, textarea, [role="combobox"], [role="listbox"]')) return;
     e.preventDefault();
     void openSearch(true);
   }
