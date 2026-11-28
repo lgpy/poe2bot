@@ -236,6 +236,28 @@ a.blink:hover { border-color: var(--gold); }
 .mech img { width: 32px; height: 32px; object-fit: contain; }
 .mech .ph { width: 32px; height: 32px; }
 
+/* New player guide tab (static content) */
+.gpanel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.gtable { width: 100%; border-collapse: collapse; }
+.gtable th, .gtable td { text-align: left; vertical-align: top; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.gtable tr:last-child td { border-bottom: 0; }
+.gtable th { font-weight: 500; font-size: .9rem; color: var(--muted); background: var(--panel-2); }
+.gtable td.slot { font-weight: 700; width: 34%; }
+.gmod { display: flex; align-items: center; gap: 8px; }
+.gmod + .gmod { margin-top: 6px; }
+.gtips { margin: 0; padding-left: 22px; }
+.gtips li + li { margin-top: 6px; }
+.chev { height: 1em; width: auto; flex: none; color: var(--ok); }
+h1.gtitle { font: 700 clamp(1.4rem, 3vw, 1.8rem)/1.15 var(--font-display); color: var(--gold); margin: 22px 0 6px; text-wrap: balance; }
+@media (max-width: 600px) {
+  .gtable { font-size: .9rem; }
+  .gtable thead { display: none; }
+  .gtable tr { display: grid; padding-block: 10px; border-bottom: 1px solid var(--line); }
+  .gtable tr:last-child { border-bottom: 0; }
+  .gtable td { display: flow-root; border: 0; padding: 3px 14px; width: auto; }
+  .gtable td.slot { width: auto; }
+}
+
 footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-top: 1px solid var(--line); padding-top: 12px; }
 
 @media (max-width: 520px) {
@@ -264,6 +286,7 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
       <a href="#builds" data-tab="builds">Builds</a>
       <a href="#farms" data-tab="farms">Farms</a>
       <a href="#players" data-tab="players">Players</a>
+      <a href="#guide" data-tab="guide">New player guide</a>
     </nav>
   </header>
 
@@ -305,6 +328,36 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
       </div>
       <h2 class="sec">Players <small>everyone on the board</small></h2>
       <div class="pcards" id="players"><div class="empty state" role="status"><span class="spinner" aria-hidden="true"></span>Loading players&hellip;</div></div>
+    </section>
+
+    <section id="view-guide" hidden>
+      <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <symbol id="c3" viewBox="0 0 14 16"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,6.5 7,1.2 12.5,6.5"/><polyline points="3,10.4 7,6.4 11,10.4"/><polyline points="4.5,14.4 7,11.8 9.5,14.4"/></g></symbol>
+        <symbol id="c2" viewBox="0 0 14 16"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,8.5 7,3.2 12.5,8.5"/><polyline points="3,12.4 7,8.4 11,12.4"/></g></symbol>
+      </svg>
+      <h1 class="gtitle">Path of Exile 2: New Player Quick Start Guide</h1>
+      <h2 class="sec">Recommended builds for new players</h2>
+      <h2 class="sec">Gear: key modifiers to look for in the campaign</h2>
+      <div class="gpanel">
+        <table class="gtable">
+          <thead><tr><th>Slot</th><th>Modifier to look for</th></tr></thead>
+          <tbody>
+          <tr><td class="slot">Weapons (attack skill users)</td><td><div class="gmod"><span>Flat physical damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div><div class="gmod"><span>% increased Physical Damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Second priority"><use href="#c2"/></svg></div></td></tr>
+          <tr><td class="slot">Gloves, rings (attack skill users)</td><td><div class="gmod"><span>Flat damage, e.g. &ldquo;Adds 37 to 64 Physical Damage to Attacks&rdquo;</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div></td></tr>
+          <tr><td class="slot">Wands, staves (spell skill users)</td><td><div class="gmod"><span>+ Level of all Spell Skills</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div><div class="gmod"><span>% increased Spell Damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Second priority"><use href="#c2"/></svg></div></td></tr>
+          <tr><td class="slot">Boots</td><td><div class="gmod"><span>Movement speed</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div></td></tr>
+          <tr><td class="slot">Any gear</td><td><div class="gmod"><span>Additional life</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div><div class="gmod"><span>Resistances</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Second priority"><use href="#c2"/></svg></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h2 class="sec">Campaign tips</h2>
+      <ul class="gtips">
+        <li><strong>Grab every permanent buff.</strong> The campaign hands out permanent stat rewards along the way. <a href="https://maxroll.gg/poe2/getting-started/permanent-stats-from-campaign" target="_blank" rel="noopener noreferrer">See the full list on Maxroll</a>.</li>
+        <li><strong>Check town vendors for upgrades.</strong> Most build guides include a regex you can paste into the vendor search to highlight the good items.</li>
+        <li><strong>Keep your flasks current.</strong> Swap in a better life or mana flask as soon as you find one.</li>
+        <li><strong>Identify rares before selling.</strong> Rare items fetch more from vendors once you've identified them with a Scroll of Wisdom.</li>
+        <li><strong>Pick up optional league mechanic rewards.</strong> <a href="https://mobalytics.gg/poe-2/guides/league-mechanic-campaign-reward-cheat-sheet" target="_blank" rel="noopener noreferrer">See the league mechanic reward cheat sheet on Mobalytics</a>.</li>
+      </ul>
     </section>
 
     <section id="view-player" hidden>
