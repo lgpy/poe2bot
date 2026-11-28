@@ -694,16 +694,20 @@ fn short_prop(name: &str) -> &str {
     }
 }
 
-/// The line above the card: "<@id> crafted a **Woe Suit**". The mention shows the poster's
-/// name highlighted; the message is sent with no allowed mentions, so nobody is pinged.
-pub fn lead(user_id: i64, source: Source, item: &Item) -> String {
+/// The line above the card: "**Lar Ping** crafted a **Woe Suit**". The poster is written as a
+/// plain name, never a mention, so the bot never pings anyone.
+pub fn lead(poster: &str, source: Source, item: &Item) -> String {
     let verb = match source {
         Source::Crafted => "crafted",
         Source::Dropped => "dropped",
     };
     let first = item.name.chars().next().unwrap_or('x').to_ascii_lowercase();
     let article = if "aeiou".contains(first) { "an" } else { "a" };
-    format!("<@{user_id}> {verb} {article} **{}**", item.name.replace('*', ""))
+    let poster: String = poster
+        .chars()
+        .filter(|c| !matches!(c, '*' | '_' | '`' | '@' | '<' | '>' | '~' | '|'))
+        .collect();
+    format!("**{poster}** {verb} {article} **{}**", item.name.replace('*', ""))
 }
 
 /// Who posted it, as shown on the card: their Discord picture, name and build.
@@ -1057,9 +1061,9 @@ Note: ~price 1 exalted
     #[test]
     fn lead_line() {
         let i = parse(WOE_SUIT).unwrap();
-        assert_eq!(lead(42, Source::Crafted, &i), "<@42> crafted a **Woe Suit**");
+        assert_eq!(lead("Lar Ping", Source::Crafted, &i), "**Lar Ping** crafted a **Woe Suit**");
         let mut u = i.clone();
         u.name = "Astramentis".into();
-        assert_eq!(lead(42, Source::Dropped, &u), "<@42> dropped an **Astramentis**");
+        assert_eq!(lead("<@1> *x*", Source::Dropped, &u), "**1 x** dropped an **Astramentis**");
     }
 }

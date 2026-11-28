@@ -71,10 +71,10 @@ pub async fn add(
         (!picture.is_empty()).then(|| picture.clone()),
         site_url.as_deref(),
     );
-    // No allowed mentions: the poster's name shows highlighted but nobody is pinged.
+    // Plain names only and no allowed mentions: the bot never pings anyone.
     let msg = CreateReply::default()
         .allowed_mentions(CreateAllowedMentions::new())
-        .content(showcase::lead(uid, how, &item))
+        .content(showcase::lead(&poster.name, how, &item))
         .embed(card_embed(&card));
     let handle = ctx.send(msg).await?;
     match handle.message().await {
@@ -236,13 +236,24 @@ pub fn log_found_paste(db: &Mutex<Database>, uid: i64, unique: &str) -> Result<F
     Ok(FoundPaste { name, own, left, wanters, repeat: false })
 }
 
-/// The line posted above the found card.
-pub fn found_lead(uid: i64, f: &FoundPaste) -> String {
-    format!("<@{uid}> found **{}**.{}", f.name.replace('*', ""), found_suffix(f))
+/// The line posted above the found card. Players are written as plain names, never as
+/// mentions, so the bot can't ping anyone.
+pub fn found_lead(finder: &str, f: &FoundPaste, name_of: &dyn Fn(i64) -> String) -> String {
+    format!(
+        "**{}** found **{}**.{}",
+        plain(finder),
+        f.name.replace('*', ""),
+        found_suffix(f, name_of)
+    )
 }
 
-/// " Off their wishlist. Also on the wishlist of <@8>." (empty when neither applies).
-pub fn found_suffix(f: &FoundPaste) -> String {
+/// A display name with Markdown and mention characters taken out.
+fn plain(name: &str) -> String {
+    name.chars().filter(|c| !matches!(c, '*' | '_' | '`' | '@' | '<' | '>' | '~' | '|')).collect()
+}
+
+/// " Off their wishlist. Also on the wishlist of Lar Ping." (empty when neither applies).
+pub fn found_suffix(f: &FoundPaste, name_of: &dyn Fn(i64) -> String) -> String {
     let mut s = String::new();
     if f.own {
         s.push_str(if f.left > 0 {
@@ -252,7 +263,7 @@ pub fn found_suffix(f: &FoundPaste) -> String {
         });
     }
     if !f.wanters.is_empty() {
-        let who: Vec<String> = f.wanters.iter().map(|w| format!("<@{w}>")).collect();
+        let who: Vec<String> = f.wanters.iter().map(|w| plain(&name_of(*w))).collect();
         s.push_str(&format!(" Also on the wishlist of {}.", who.join(", ")));
     }
     s
@@ -265,8 +276,8 @@ async fn complain(ctx: &serenity::Context, msg: &serenity::Message, text: &str) 
         .send_message(
             &ctx.http,
             serenity::CreateMessage::new()
-                .content(format!("<@{}> {text}", msg.author.id.get()))
-                .allowed_mentions(CreateAllowedMentions::new())
+                .content(text)
+                .allowed_mentions(CreateAllowedMentions::new().replied_user(false))
                 .reference_message(msg),
         )
         .await?;
@@ -320,12 +331,13 @@ async fn on_found_message(
     card.url = site_url
         .map(|u| format!("{}/#wanted", u.trim_end_matches('/')))
         .unwrap_or_default();
-    // Names are highlighted but nobody is pinged (no allowed mentions).
+    // Plain names only and no allowed mentions: the bot never pings anyone.
+    let name_of = |id: i64| data.name_of(ctx, id);
     msg.channel_id
         .send_message(
             &ctx.http,
             serenity::CreateMessage::new()
-                .content(found_lead(uid, &found))
+                .content(found_lead(&poster.name, &found, &name_of))
                 .embed(card_embed(&card))
                 .allowed_mentions(CreateAllowedMentions::new()),
         )
@@ -391,9 +403,10 @@ pub async fn on_message(
     } else {
         None
     };
-    let mut lead = showcase::lead(uid, how, &item);
+    let mut lead = showcase::lead(&poster.name, how, &item);
     if let Some(f) = &found {
-        let suffix = found_suffix(f);
+        let name_of = |id: i64| data.name_of(ctx, id);
+        let suffix = found_suffix(f, &name_of);
         if !suffix.is_empty() {
             lead.push('.');
             lead.push_str(&suffix);
@@ -570,16 +583,19 @@ mod tests {
         assert_eq!(again.wanters, vec![8]);
         assert_eq!(lock_db(&db).found_counts(7).unwrap()["Headhunter"], 1);
         lock_db(&db).backdate_found_for_tests();
+        let names = |id: i64| format!("P{id}");
+        let lead = found_lead("Lar Ping", &f, &names);
         assert_eq!(
-            found_lead(7, &f),
-            "<@7> found **Headhunter**. Marked found on their wishlist. Also on the wishlist of <@8>."
+            lead,
+            "**Lar Ping** found **Headhunter**. Marked found on their wishlist. Also on the wishlist of P8."
         );
+        assert!(!lead.contains("<@"), "the bot never writes a mention");
         // Not on the finder's list: only logged for Recently found; nobody's list changes.
         let f = log_found_paste(&db, 9, "Headhunter").unwrap();
         assert!(!f.own && f.left == 0);
         assert_eq!(f.wanters, vec![7, 8]);
         let f = log_found_paste(&db, 9, "Astramentis").unwrap();
-        assert_eq!(found_lead(9, &f), "<@9> found **Astramentis**.");
+        assert_eq!(found_lead("Kesh", &f, &names), "**Kesh** found **Astramentis**.");
         let recent: Vec<(i64, String)> = lock_db(&db)
             .recent_found(10)
             .unwrap()
@@ -599,7 +615,7 @@ mod tests {
         assert_eq!(still, vec![7, 8]);
         // Last copy comes off the list.
         let f = log_found_paste(&db, 7, "Headhunter").unwrap();
-        assert!(found_lead(7, &f).contains("Off their wishlist."));
+        assert!(found_lead("Lar Ping", &f, &names).contains("Off their wishlist."));
     }
 
     #[test]
