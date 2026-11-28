@@ -163,6 +163,17 @@ function renderFound() {
     return `<li>${thumb(f.img)}<div>${name}<span class="fm">by ${playerLink(f.id, esc(nameOf(f.id)), "plink")}${when}</span></div></li>`;
   }).join("") + (FOUND.length > RECENT_FOUND ? `<li class="fempty"><a href="#found-all">See all ${FOUND.length} found uniques</a></li>` : "");
 }
+/** The Home page's "Latest finds": the newest few, as small cards. */
+function renderHomeFound() {
+  const box = $("#home-found");
+  if (!FOUND.length) { box.innerHTML = `<li class="fempty" style="display:block">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</li>`; return; }
+  box.innerHTML = FOUND.slice(0, HOME_FOUND).map(f => {
+    const name = f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`;
+    const when = f.at == null ? "" : ` · <time datetime="${esc(new Date(f.at).toISOString())}" title="${esc(new Date(f.at).toLocaleString())}">${esc(relTime(f.at))}</time>`;
+    return `<li>${thumb(f.img)}<div>${name}<span class="fm">by ${playerLink(f.id, esc(nameOf(f.id)), "plink")}${when}</span></div></li>`;
+  }).join("");
+}
+const HOME_FOUND = 4;
 /** The sidebar shows this many; the Found uniques tab shows them all. */
 const RECENT_FOUND = 20;
 
@@ -211,6 +222,7 @@ function renderStats() {
     [BUILDS.length, "builds", "builds"],
     [SHOWCASE.length, "items showcased", "showcase"],
   ].map(([n, l, c]) => `<div class="stat ${c}"><b>${int(n)}</b><span>${esc(l)}</span></div>`).join("");
+  $("#home-stats").innerHTML = $("#stats").innerHTML;
 }
 
 // ---------- Wanted ----------
@@ -509,14 +521,25 @@ for (const [attr, key] of [["data-src", "src"], ["data-rar", "rar"]]) {
   }));
 }
 
-const TABS = ["wanted", "builds", "farms", "players", "showcase", "found-all", "guide", "resources"];
+// Top-level pages (main menu) and the League Board's own tabs. An empty hash is the Home page;
+// #guide-<part> opens the guide at that part; #player-<key> is a player page on the board.
+const PAGES = ["home", "guide", "resources"];
+const TABS = ["wanted", "builds", "farms", "players", "showcase", "found-all"];
+const GUIDE_PARTS = ["builds", "gear", "tips"];
 let READY = false;
 function route(moveFocus) {
   const h = location.hash.slice(1);
   const player = h.startsWith("player-") ? h.slice("player-".length) : null;
-  const tab = player !== null ? "players" : TABS.includes(h) ? h : "wanted";
+  const part = h.startsWith("guide-") && GUIDE_PARTS.includes(h.slice(6)) ? h.slice(6) : null;
+  const page = player !== null || TABS.includes(h) ? "board" : part ? "guide" : PAGES.includes(h) ? h : "home";
+  const tab = player !== null ? "players" : TABS.includes(h) ? h : null;
+  for (const p of PAGES) $("#view-" + p).hidden = p !== page;
+  $("#view-board").hidden = page !== "board";
   for (const t of TABS) $("#view-" + t).hidden = player !== null || t !== tab;
   $("#view-player").hidden = player === null;
+  document.querySelectorAll("nav.main a").forEach(a => {
+    if (a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
   document.querySelectorAll("nav.tabs a").forEach(a => {
     if (a.dataset.tab !== tab) return a.removeAttribute("aria-current");
     a.setAttribute("aria-current", "page");
@@ -526,17 +549,39 @@ function route(moveFocus) {
   });
   // The old view is hidden now: don't send focus back into it.
   closeItem(false);
-  if (player === null) document.title = "Fat Ark League Board";
-  else if (READY) { renderPlayer(player); window.scrollTo(0, 0); }
-  if (moveFocus) focusView();
+  if (player === null) document.title = page === "guide" ? "Beginner Guide · Fat Ark" : page === "resources" ? "Resources · Fat Ark" : page === "board" ? "League Board · Fat Ark" : "Fat Ark League Board";
+  else if (READY) renderPlayer(player);
+  if (part) { $("#g-" + part).scrollIntoView({ block: "start" }); markGuidePart(part); }
+  else if (moveFocus || player !== null) window.scrollTo(0, 0);
+  if (moveFocus) focusView(part);
 }
-/** Focus the visible view's first heading (or the view itself), e.g. after a tab change. */
-function focusView() {
-  const view = [...document.querySelectorAll("main > section")].find(s => !s.hidden);
+/** Focus the visible view's first heading (or the view itself), e.g. after a page change. */
+function focusView(part) {
+  const view = part ? $("#g-" + part) : [...document.querySelectorAll("main > section, .board > section")].find(s => !s.hidden && s.offsetParent !== null);
   if (!view) return;
-  const target = view.querySelector("h2") || view;
+  const target = view.querySelector("h1, h2") || view;
   target.setAttribute("tabindex", "-1");
   target.focus({ preventScroll: true });
+}
+// ---------- Beginner Guide: highlight the part being read in the "On this page" menu ----------
+function markGuidePart(part) {
+  document.querySelectorAll(".toc a").forEach(a => a.classList.toggle("on", a.dataset.sec === part));
+}
+addEventListener("scroll", () => {
+  if ($("#view-guide").hidden) return;
+  let cur = GUIDE_PARTS[0];
+  for (const p of GUIDE_PARTS) if ($("#g-" + p).getBoundingClientRect().top < 180) cur = p;
+  // At the very bottom the last part can't reach the top: count it as read.
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = GUIDE_PARTS[GUIDE_PARTS.length - 1];
+  markGuidePart(cur);
+}, { passive: true });
+markGuidePart(GUIDE_PARTS[0]);
+
+// ---------- Discord invite (buttons stay hidden while this is empty) ----------
+const DISCORD_INVITE = "";
+if (/^https:\/\/discord\.(gg|com)\//.test(DISCORD_INVITE)) {
+  document.querySelectorAll(".discord-link").forEach(a => { a.href = DISCORD_INVITE; a.hidden = false; });
+  document.querySelectorAll(".discord-band").forEach(el => { el.hidden = false; });
 }
 addEventListener("hashchange", () => route(true));
 route(false);
@@ -581,6 +626,7 @@ function showError(detail) {
   $("#foundlist").innerHTML = box;
   $("#pview").innerHTML = box;
   $("#found").innerHTML = "";
+  $("#home-found").innerHTML = "";
 }
 
 fetch("data.json", { cache: "no-store" })
@@ -589,13 +635,13 @@ fetch("data.json", { cache: "no-store" })
     load(d);
     document.body.dataset.state = "ready";
     renderUpdated();
-    setInterval(() => { renderUpdated(); renderFound(); }, 60 * 1000);
+    setInterval(() => { renderUpdated(); renderFound(); renderHomeFound(); }, 60 * 1000);
     renderStats();
     fillWantedFilters();
     fillClassFilter();
     fillShowcaseFilters();
     fillFoundFilters();
-    renderWanted(); renderBuilds(); renderFarms(); renderPlayers(); renderFound(); renderShowcase(); renderFoundAll();
+    renderWanted(); renderBuilds(); renderFarms(); renderPlayers(); renderFound(); renderHomeFound(); renderShowcase(); renderFoundAll();
     READY = true;
     route(false);
   })
