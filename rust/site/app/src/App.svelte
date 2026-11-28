@@ -7,6 +7,7 @@
   import { AppState, provideApp } from './lib/app-state.svelte';
   import { Router, titleFor, type Route } from './lib/route.svelte';
   import EmptyView from './views/EmptyView.svelte';
+  import Farms from './views/Farms.svelte';
 
   const app = provideApp(new AppState());
   const router = new Router((route, moved) => void arrive(route, moved));
@@ -70,7 +71,11 @@
   <SideNav route={router.current} />
   <main bind:this={main}>
     <Updated phone />
-    <EmptyView route={router.current} />
+    {#if router.current.tab === 'farms'}
+      <Farms />
+    {:else}
+      <EmptyView route={router.current} />
+    {/if}
     <footer class="note">This board comes from the league's Discord bot and updates within a minute of any change. Item data and pictures: <a href="https://www.poe2wiki.net" target="_blank" rel="noopener noreferrer">poe2wiki.net</a>.</footer>
   </main>
   <RecentlyFound />

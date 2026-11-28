@@ -21,7 +21,7 @@
 
 <div class="upd" class:upd-phone={phone}>
   {#if generated === null}
-    <span>{plain}</span>
+    <span class="plain">{plain}</span>
   {:else}
     <!-- toggleable: the full time is the only thing a press does, so a tap can show it. -->
     <Tooltip toggleable>
@@ -44,5 +44,7 @@
   @media (max-width: 767px) {
     .upd-phone { display: flex; justify-content: flex-end; margin: -21px 0 -7px; }
     .upd-phone :global([data-slot="tooltip-trigger"]) { min-height: 44px; min-width: 44px; text-align: right; }
+    /* As tall as the button, so the negative margins fit these states too. */
+    .upd-phone .plain { display: flex; align-items: center; min-height: 44px; }
   }
 </style>

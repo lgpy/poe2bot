@@ -9,3 +9,9 @@ export function relTime(ms: number, now: number): string {
   if (h < 24) return `${plural(h, 'hour')} ago`;
   return `${plural(Math.round(h / 24), 'day')} ago`;
 }
+
+/** m-<slug> sets a farm mechanic's colour in CSS. */
+export function mechClass(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return slug ? `m-${slug}` : '';
+}

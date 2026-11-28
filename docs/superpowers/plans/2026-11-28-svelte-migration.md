@@ -58,6 +58,14 @@ The spec is "Ledger redesign" under UX and visual design in the design doc; the 
 
 Views go simplest first, so the shared pieces (thumbnails, player links, class colours) are built early and reused.
 
+**Across views**
+
+- Like the current page, filters keep their values when you switch views.
+- The launch countdown strip isn't in the shell yet. It goes under the top bar on every view and ports with Home.
+- `EmptyView.svelte` is a stand-in. Replace it view by view and delete it at the end; until then, unported views keep using it.
+- `#guide-<part>` routing looks for elements with ids `g-builds`, `g-gear` and `g-tips`, so the guide needs them.
+- As on the current page, "/" does nothing while the item drawer is open, and changing view or following a player link closes the drawer. The shell doesn't handle the drawer yet.
+
 | # | View | Replaces in `app.js` | ui-sdk parts | Watch out for |
 | --- | --- | --- | --- | --- |
 | 1 | Farms | `renderFarms`, `meterRow`, `mechClass` | Meter (meter rows) | Each mechanic keeps its colour; mechanics nobody farms go on the "Nobody yet" line |

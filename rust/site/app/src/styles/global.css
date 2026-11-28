@@ -53,6 +53,7 @@ h1:focus:not(:focus-visible), h2:focus:not(:focus-visible) { outline: none; }
 .help { margin: 6px 0 0; color: var(--muted); max-width: 70ch; }
 .help code { font: 13px var(--font-mono); color: var(--fg); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; }
 h2.sec { margin: 28px 0 12px; font: 600 13px/1.4 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+h2.sec:first-child, .vhead + h2.sec { margin-top: 0; }
 
 /* ---------- Shared boxes ---------- */
 .empty { padding: 18px; border: 1px dashed var(--line-2); border-radius: 10px; color: var(--muted); text-align: center; }

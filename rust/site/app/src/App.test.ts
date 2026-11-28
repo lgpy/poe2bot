@@ -1,22 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
-import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import App from './App.svelte';
 import fixture from './test/fixtures/data.json';
-
-function serve(body: unknown = fixture, status = 200) {
-  const fetch = vi.fn(async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }));
-  vi.stubGlobal('fetch', fetch);
-  return fetch;
-}
-
-async function start(hash = '', body: unknown = fixture) {
-  history.replaceState(null, '', `/${hash}`);
-  const fetch = serve(body);
-  render(App);
-  await waitFor(() => expect(document.body.dataset.state).toBe('ready'));
-  return { fetch, user: userEvent.setup() };
-}
+import { serve, start } from './test/start';
 
 const nav = () => screen.getByRole('navigation', { name: 'Site' });
 const current = () => within(nav()).queryAllByRole('link', { current: 'page' }).map((a) => a.getAttribute('href'));
