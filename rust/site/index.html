@@ -414,6 +414,16 @@ a.chip[class*="cc-"]:hover{border-color:var(--cc);color:var(--fg)}
 .tip .pnm:hover{text-decoration:underline}
 .tip .psub{color:var(--muted);font-size:.84rem}
 .stat.showcase{--st:#e2c060}
+/* Found uniques: full list */
+.flist-all{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.frow{display:grid;grid-template-columns:44px minmax(0,1fr) auto 110px;gap:12px;align-items:center;padding:7px 12px;background:var(--panel)}
+.frow+.frow{border-top:1px solid var(--line)}
+.frow:hover{background:var(--panel-2)}
+.frow img,.frow .ph{width:40px;height:40px;object-fit:contain}
+.frow .fn{font-weight:700;color:var(--unique);text-decoration:none;overflow-wrap:anywhere}
+.frow a.fn:hover{text-decoration:underline}
+.frow time{color:var(--muted);font-size:.85rem;text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:600px){.frow{grid-template-columns:40px minmax(0,1fr) auto}.frow time{grid-column:2/4;text-align:left}}
 
 /* Farms: --mc is the mechanic colour */
 .m-abyss{--mc:#6fbf5a}.m-ritual{--mc:#e0503c}.m-expedition{--mc:#4f8fd9}.m-breach{--mc:#9b6ad8}.m-delirium{--mc:#d8dbe0}.m-trial-of-the-sekhemas{--mc:#d9a95a}.m-trial-of-chaos{--mc:#c23a6b}.m-vaal-temple{--mc:#9e2b25}
@@ -439,6 +449,7 @@ a.chip[class*="cc-"]:hover{border-color:var(--cc);color:var(--fg)}
       <a href="#farms" data-tab="farms">Farms</a>
       <a href="#players" data-tab="players">Players</a>
       <a href="#showcase" data-tab="showcase">Item showcase</a>
+      <a href="#found-all" data-tab="found-all">Found uniques</a>
       <a href="#guide" data-tab="guide">New player tips</a>
       <a href="#resources" data-tab="resources">Resources</a>
     </nav>
@@ -510,6 +521,16 @@ a.chip[class*="cc-"]:hover{border-color:var(--cc);color:var(--fg)}
       <h2 class="sec">Item showcase <small>the league's best crafts and drops, newest first</small></h2>
       <p class="sc-how">Hover an item in game, press Ctrl+C and paste it in <code>#showcase</code> on Discord, with a note if you like. It shows up here within a minute. Changed your mind? <code>/showcase remove</code> takes it down.</p>
       <div class="sgrid" id="showcase"><div class="empty state" role="status"><span class="spinner" aria-hidden="true"></span>Loading the showcase&hellip;</div></div>
+    </section>
+
+    <section id="view-found-all" hidden>
+      <div class="filters">
+        <div class="field grow"><label for="fq">Search</label><input id="fq" type="search" placeholder="Unique or player, e.g. headhunter"></div>
+        <div class="field"><label for="fplayer">Player</label><select id="fplayer"><option value="">Everyone</option></select></div>
+      </div>
+      <h2 class="sec">Found uniques <small id="found-sum"></small></h2>
+      <p class="sc-how">Every unique the league has found, newest first. Paste yours in <code>#found-uniques</code> on Discord.</p>
+      <div class="flist-all" id="foundlist"><div class="empty state" role="status"><span class="spinner" aria-hidden="true"></span>Loading found uniques&hellip;</div></div>
     </section>
 
     <section id="view-guide" hidden>

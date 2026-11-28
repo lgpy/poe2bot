@@ -31,7 +31,7 @@
 //!   "classes": [{"name": str, "icon": "img/classes/<slug>.png" | null}],
 //!   "mechanics": [{"name": str, "icon": "img/mech/<slug>.png"}],
 //!   "farms": {"<mechanic>": ["<key>", ...]},            // every mechanic, maybe empty
-//!   "found": [{"player": "<key>", "name": str,          // newest first, at most RECENT_FOUND
+//!   "found": [{"player": "<key>", "name": str,          // newest first, at most FOUND_LIMIT
 //!              "image": "img/items/<slug>.png" | null, "wiki_url": str | null, "at": "<RFC3339>"}],
 //!   "showcase": [{"id": n, "player": "<key>", "source": "crafted" | "dropped",  // newest first
 //!                 "note": str, "at": "<RFC3339>", "slot": str,
@@ -95,8 +95,8 @@ pub const FIRST_EXPORT_AFTER: Duration = Duration::from_secs(10);
 /// At most this many unique pictures are downloaded per pass, so a fresh install doesn't
 /// hammer the wiki.
 pub const MAX_NEW_IMAGES: usize = 10;
-/// How many recent finds the site lists.
-pub const RECENT_FOUND: usize = 20;
+/// How many finds the site gets (the sidebar shows the first 20, the Found uniques tab all).
+pub const FOUND_LIMIT: usize = 2000;
 /// Most item showcases on the site.
 pub const SHOWCASE_LIMIT: usize = 300;
 
@@ -278,7 +278,7 @@ pub fn safe_build_link(link: &str) -> Option<String> {
 impl Rows {
     pub fn load(db: &Database) -> Result<Self, Error> {
         let needs = db.remaining_needs()?;
-        let found = db.recent_found(RECENT_FOUND)?;
+        let found = db.recent_found(FOUND_LIMIT)?;
         let mut catalog = HashMap::new();
         let names = needs.iter().map(|n| &n.name).chain(found.iter().map(|f| &f.1));
         for name in names {

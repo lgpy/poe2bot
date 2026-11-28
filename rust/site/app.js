@@ -157,12 +157,44 @@ function relTime(ms) {
 function renderFound() {
   const box = $("#found");
   if (!FOUND.length) { box.innerHTML = `<li class="fempty">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</li>`; return; }
-  box.innerHTML = FOUND.map(f => {
+  box.innerHTML = FOUND.slice(0, RECENT_FOUND).map(f => {
     const name = f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`;
     const when = f.at == null ? "" : ` · <time datetime="${esc(new Date(f.at).toISOString())}" title="${esc(new Date(f.at).toLocaleString())}">${esc(relTime(f.at))}</time>`;
     return `<li>${thumb(f.img)}<div>${name}<span class="fm">by ${playerLink(f.id, esc(nameOf(f.id)), "plink")}${when}</span></div></li>`;
+  }).join("") + (FOUND.length > RECENT_FOUND ? `<li class="fempty"><a href="#found-all">See all ${FOUND.length} found uniques</a></li>` : "");
+}
+/** The sidebar shows this many; the Found uniques tab shows them all. */
+const RECENT_FOUND = 20;
+
+// ---------- Found uniques (full list) ----------
+const fstate = { q: "", player: "" };
+function fillFoundFilters() {
+  const counts = new Map();
+  for (const f of FOUND) counts.set(f.id, (counts.get(f.id) || 0) + 1);
+  const ids = [...counts.keys()].map(id => ({ id, name: nameOf(id), n: counts.get(id) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  $("#fplayer").innerHTML = `<option value="">Everyone</option>` + ids.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.n})</option>`).join("");
+}
+function renderFoundAll() {
+  const box = $("#foundlist");
+  const players = new Set(FOUND.map(f => f.id)).size;
+  $("#found-sum").textContent = FOUND.length ? `${plural(FOUND.length, "unique")} found by ${plural(players, "player")}` : "";
+  if (!FOUND.length) { box.innerHTML = `<div class="empty">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</div>`; return; }
+  const q = fstate.q.trim().toLowerCase();
+  const rows = FOUND.filter(f => (!fstate.player || f.id === fstate.player) && (!q || `${f.name} ${nameOf(f.id)}`.toLowerCase().includes(q)));
+  if (!rows.length) { box.innerHTML = `<div class="empty">No found uniques match these filters.</div>`; return; }
+  box.innerHTML = rows.map(f => {
+    const name = f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`;
+    let when = "";
+    if (f.at != null) {
+      const d = new Date(f.at);
+      when = `<time datetime="${esc(d.toISOString())}" title="${esc(d.toLocaleString())}">${esc(d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}</time>`;
+    }
+    const main = mainClass(BUILDS.filter(b => b.id === f.id));
+    return `<div class="frow">${thumb(f.img)}${name}${playerLink(f.id, esc(nameOf(f.id)), "chip" + ccClass(main))}${when}</div>`;
   }).join("");
 }
+$("#fq").addEventListener("input", e => { fstate.q = e.target.value; renderFoundAll(); });
+$("#fplayer").addEventListener("change", e => { fstate.player = e.target.value; renderFoundAll(); });
 function renderUpdated() {
   const el = $("#updated");
   if (GENERATED == null) { el.textContent = "Updated time unknown"; el.removeAttribute("title"); return; }
@@ -477,7 +509,7 @@ for (const [attr, key] of [["data-src", "src"], ["data-rar", "rar"]]) {
   }));
 }
 
-const TABS = ["wanted", "builds", "farms", "players", "showcase", "guide", "resources"];
+const TABS = ["wanted", "builds", "farms", "players", "showcase", "found-all", "guide", "resources"];
 let READY = false;
 function route(moveFocus) {
   const h = location.hash.slice(1);
@@ -546,6 +578,7 @@ function showError(detail) {
   $("#farms").innerHTML = box;
   $("#players").innerHTML = box;
   $("#showcase").innerHTML = box;
+  $("#foundlist").innerHTML = box;
   $("#pview").innerHTML = box;
   $("#found").innerHTML = "";
 }
@@ -561,7 +594,8 @@ fetch("data.json", { cache: "no-store" })
     fillWantedFilters();
     fillClassFilter();
     fillShowcaseFilters();
-    renderWanted(); renderBuilds(); renderFarms(); renderPlayers(); renderFound(); renderShowcase();
+    fillFoundFilters();
+    renderWanted(); renderBuilds(); renderFarms(); renderPlayers(); renderFound(); renderShowcase(); renderFoundAll();
     READY = true;
     route(false);
   })
