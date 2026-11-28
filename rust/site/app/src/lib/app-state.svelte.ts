@@ -12,6 +12,8 @@ export class AppState {
   /** The Builds view's class filter. Filters live here so they survive a change of view. */
   buildsClass = $state('');
   playersQuery = $state('');
+  foundQuery = $state('');
+  foundPlayer = $state('');
   /** The idx of the item whose details were asked for. The drawer ports with the Wishlist. */
   openItem = $state<number | null>(null);
   menuOpen = $state(false);

@@ -8,6 +8,7 @@
   import { Router, titleFor, type Route } from './lib/route.svelte';
   import Builds from './views/Builds.svelte';
   import EmptyView from './views/EmptyView.svelte';
+  import FoundUniques from './views/FoundUniques.svelte';
   import Farms from './views/Farms.svelte';
   import Player from './views/Player.svelte';
   import Players from './views/Players.svelte';
@@ -78,6 +79,8 @@
       <Player id={router.current.player} />
     {:else if router.current.tab === 'players'}
       <Players />
+    {:else if router.current.tab === 'found-all'}
+      <FoundUniques />
     {:else if router.current.tab === 'farms'}
       <Farms />
     {:else if router.current.tab === 'builds'}

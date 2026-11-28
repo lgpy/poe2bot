@@ -4,7 +4,7 @@
   interface Props {
     heads: string[];
     /** Each kind has its own minimum width and phone layout. */
-    kind: 'btable' | 'ptable' | 'ntable';
+    kind: 'btable' | 'ptable' | 'ntable' | 'ftable';
     /** The body rows, as <tr> elements. */
     children: Snippet;
   }
@@ -30,6 +30,11 @@
   .tbox :global(.strong) { font-weight: 600; }
   .btable table { min-width: 620px; }
 
+  /* Found uniques: the full list. */
+  .ftable :global(.cell) { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .ftable :global(.cell img), .ftable :global(.cell .ph) { width: 32px; height: 32px; flex: none; object-fit: contain; }
+  .ftable :global(time) { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
   /* Nice to have: the whole row opens the item; the name is the keyboard button. */
   .ntable table { min-width: 520px; }
   .ntable tbody :global(tr) { cursor: pointer; }
@@ -40,7 +45,10 @@
 
   @media (max-width: 767px) {
     th, .tbox :global(td) { padding-inline: 12px; }
-    .btable :global(td a) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+    .btable :global(td a), .ftable :global(td a) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+    .ftable :global(td) { padding: 4px 8px; height: 52px; }
+    .ftable th { padding-inline: 8px; }
+    .ftable :global(time) { white-space: normal; font-size: 12px; }
     .btable :global(td) { padding-block: 4px; height: 52px; }
 
     /* Rows become tappable: picture, name, then "slot . wanted by", and a chevron. */
