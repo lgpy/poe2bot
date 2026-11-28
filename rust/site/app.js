@@ -156,7 +156,7 @@ function relTime(ms) {
 // ---------- Recently found (sidebar) ----------
 function renderFound() {
   const box = $("#found");
-  if (!FOUND.length) { box.innerHTML = `<li class="fempty">Nothing found yet. Use /found in Discord when you get one.</li>`; return; }
+  if (!FOUND.length) { box.innerHTML = `<li class="fempty">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</li>`; return; }
   box.innerHTML = FOUND.map(f => {
     const name = f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`;
     const when = f.at == null ? "" : ` · <time datetime="${esc(new Date(f.at).toISOString())}" title="${esc(new Date(f.at).toLocaleString())}">${esc(relTime(f.at))}</time>`;

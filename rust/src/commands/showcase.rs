@@ -91,69 +91,252 @@ pub const CHANNEL_KEY: &str = "showcase_channel_id";
 /// How long the bot's "couldn't read that" reply stays in the showcase channel.
 const ERROR_REPLY_SECONDS: u64 = 30;
 
-/// The showcase channel, if one is set.
-pub fn showcase_channel(db: &Mutex<Database>) -> Option<u64> {
+/// Settings key of the channel where pasted uniques are logged as found.
+pub const FOUND_CHANNEL_KEY: &str = "found_channel_id";
+
+/// A channel id from the settings, if set.
+fn channel_setting(db: &Mutex<Database>, key: &str) -> Option<u64> {
     lock_db(db)
-        .get_setting(CHANNEL_KEY)
+        .get_setting(key)
         .ok()
         .flatten()
         .and_then(|v| v.trim().parse().ok())
         .filter(|id| *id != 0)
 }
 
-/// Name of the channel the bot creates when none is set.
-pub const CHANNEL_NAME: &str = "showcase";
+/// The showcase channel, if one is set.
+pub fn showcase_channel(db: &Mutex<Database>) -> Option<u64> {
+    channel_setting(db, CHANNEL_KEY)
+}
 
-/// Make sure there is a showcase channel: keep the one set with /setup showcase if it still
-/// exists, else use a text channel called #showcase, else create one (needs Manage Channels).
+/// The found-uniques channel, if one is set.
+pub fn found_channel(db: &Mutex<Database>) -> Option<u64> {
+    channel_setting(db, FOUND_CHANNEL_KEY)
+}
+
+/// Name of the showcase channel the bot creates when none is set.
+pub const CHANNEL_NAME: &str = "showcase";
+/// Name of the found-uniques channel the bot creates when none is set.
+pub const FOUND_CHANNEL_NAME: &str = "found-uniques";
+
+const SHOWCASE_TOPIC: &str = "Paste an item from the game (hover it, press Ctrl+C) to show it \
+                              off. Add a note before or after it. It also appears on the website.";
+const FOUND_TOPIC: &str = "Found a unique? Hover it in game, press Ctrl+C and paste it here. It \
+                           goes on the website's Recently found list, comes off your wishlist, \
+                           and the post shows who else has it on their wishlist.";
+
+/// Make sure the showcase and found-uniques channels exist (see [`ensure_one`]).
 pub async fn ensure_channel(ctx: &serenity::Context, data: &crate::state::Data) {
+    ensure_one(ctx, data, CHANNEL_KEY, CHANNEL_NAME, SHOWCASE_TOPIC).await;
+    ensure_one(ctx, data, FOUND_CHANNEL_KEY, FOUND_CHANNEL_NAME, FOUND_TOPIC).await;
+}
+
+/// Keep the channel saved under `key` if it still exists, else use a text channel called
+/// `name`, else create one (needs Manage Channels).
+async fn ensure_one(
+    ctx: &serenity::Context,
+    data: &crate::state::Data,
+    key: &str,
+    name: &str,
+    topic: &str,
+) {
     let guild = serenity::GuildId::new(data.guild_id);
     let channels = match guild.channels(&ctx.http).await {
         Ok(c) => c,
         Err(e) => {
-            tracing::warn!("Showcase: couldn't list channels: {e}");
+            tracing::warn!("Couldn't list channels to find #{name}: {e}");
             return;
         }
     };
-    if let Some(id) = showcase_channel(&data.db)
+    if let Some(id) = channel_setting(&data.db, key)
         && channels.contains_key(&ChannelId::new(id))
     {
         return;
     }
     let existing = channels
         .values()
-        .find(|c| c.kind == serenity::ChannelType::Text && c.name == CHANNEL_NAME)
+        .find(|c| c.kind == serenity::ChannelType::Text && c.name == name)
         .map(|c| c.id);
     let id = match existing {
         Some(id) => id,
-        None => {
-            let topic = "Paste an item from the game (hover it, press Ctrl+C) to show it off. \
-                         Add a note before or after it. It also appears on the website.";
-            match guild
-                .create_channel(
-                    &ctx.http,
-                    serenity::CreateChannel::new(CHANNEL_NAME)
-                        .kind(serenity::ChannelType::Text)
-                        .topic(topic),
-                )
-                .await
-            {
-                Ok(c) => {
-                    tracing::info!("Showcase: created #{CHANNEL_NAME}");
-                    c.id
-                }
-                Err(e) => {
-                    tracing::warn!(
-                        "Showcase: couldn't create #{CHANNEL_NAME} (needs Manage Channels): {e}"
-                    );
-                    return;
-                }
+        None => match guild
+            .create_channel(
+                &ctx.http,
+                serenity::CreateChannel::new(name)
+                    .kind(serenity::ChannelType::Text)
+                    .topic(topic),
+            )
+            .await
+        {
+            Ok(c) => {
+                tracing::info!("Created #{name}");
+                c.id
             }
+            Err(e) => {
+                tracing::warn!("Couldn't create #{name} (needs Manage Channels): {e}");
+                return;
+            }
+        },
+    };
+    if let Err(e) = lock_db(&data.db).set_setting(key, &id.get().to_string()) {
+        tracing::warn!("Couldn't save the #{name} channel: {e}");
+    }
+}
+
+/// What logging a pasted unique did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FoundPaste {
+    /// The unique's name as the wishlist spells it (else as pasted).
+    pub name: String,
+    /// It was on the finder's own wishlist and is now marked found there.
+    pub own: bool,
+    /// How many the finder still needs after this (0 when not on their list).
+    pub left: u32,
+    /// Other players who still have it on their wishlist, named in the post (not pinged).
+    pub wanters: Vec<i64>,
+    /// The finder already logged this unique a moment ago (e.g. pasted it in the other
+    /// channel too), so nothing was logged again.
+    pub repeat: bool,
+}
+
+/// A second paste of the same unique by the same player within this many minutes counts once.
+pub const REPEAT_MINUTES: i64 = 15;
+
+/// Log a unique the player found: mark it off their own wishlist like /found when it's on it,
+/// otherwise record it for Recently found only. Either way it shows in Recently found once.
+pub fn log_found_paste(db: &Mutex<Database>, uid: i64, unique: &str) -> Result<FoundPaste, Error> {
+    let db = lock_db(db);
+    let key = unique.trim().to_lowercase();
+    let needs = db.remaining_needs()?;
+    let mine = needs.iter().find(|n| n.owner_id == uid && n.name.to_lowercase() == key);
+    let mut wanters: Vec<i64> = needs
+        .iter()
+        .filter(|n| n.owner_id != uid && n.name.to_lowercase() == key)
+        .map(|n| n.owner_id)
+        .collect();
+    wanters.sort_unstable();
+    wanters.dedup();
+    if db.found_recently(uid, unique, REPEAT_MINUTES)? {
+        let name = mine.map(|n| n.name.clone()).unwrap_or_else(|| unique.trim().to_string());
+        return Ok(FoundPaste { name, own: false, left: 0, wanters, repeat: true });
+    }
+    let (name, own, left) = match mine {
+        Some(n) => {
+            let name = n.name.clone();
+            db.mark_found(uid, &name, crate::db::FoundSource::Manual, 1)?;
+            db.touch_owner(uid)?;
+            let left = n.remaining.saturating_sub(1);
+            (name, true, left)
+        }
+        None => {
+            db.add_drop(uid, unique)?;
+            (unique.trim().to_string(), false, 0)
         }
     };
-    if let Err(e) = lock_db(&data.db).set_setting(CHANNEL_KEY, &id.get().to_string()) {
-        tracing::warn!("Showcase: couldn't save the channel: {e}");
+    Ok(FoundPaste { name, own, left, wanters, repeat: false })
+}
+
+/// The line posted above the found card.
+pub fn found_lead(uid: i64, f: &FoundPaste) -> String {
+    format!("<@{uid}> found **{}**.{}", f.name.replace('*', ""), found_suffix(f))
+}
+
+/// " Off their wishlist. Also on the wishlist of <@8>." (empty when neither applies).
+pub fn found_suffix(f: &FoundPaste) -> String {
+    let mut s = String::new();
+    if f.own {
+        s.push_str(if f.left > 0 {
+            " Marked found on their wishlist."
+        } else {
+            " Off their wishlist."
+        });
     }
+    if !f.wanters.is_empty() {
+        let who: Vec<String> = f.wanters.iter().map(|w| format!("<@{w}>")).collect();
+        s.push_str(&format!(" Also on the wishlist of {}.", who.join(", ")));
+    }
+    s
+}
+
+/// Reply in the channel with why a paste couldn't be used, and remove the reply after a while.
+async fn complain(ctx: &serenity::Context, msg: &serenity::Message, text: &str) -> Result<(), Error> {
+    let reply = msg
+        .channel_id
+        .send_message(
+            &ctx.http,
+            serenity::CreateMessage::new()
+                .content(format!("<@{}> {text}", msg.author.id.get()))
+                .allowed_mentions(CreateAllowedMentions::new())
+                .reference_message(msg),
+        )
+        .await?;
+    let http = ctx.http.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(ERROR_REPLY_SECONDS)).await;
+        let _ = reply.delete(&http).await;
+    });
+    Ok(())
+}
+
+/// A unique pasted in the found-uniques channel: log it, post a card, tell the wanters.
+async fn on_found_message(
+    ctx: &serenity::Context,
+    data: &crate::state::Data,
+    msg: &serenity::Message,
+    text: String,
+    note: String,
+) -> Result<(), Error> {
+    let item = match showcase::parse(&text) {
+        Ok(i) => i,
+        Err(e) => return complain(ctx, msg, &e.to_string()).await,
+    };
+    if item.rarity != showcase::Rarity::Unique {
+        return complain(
+            ctx,
+            msg,
+            "Only uniques go here. To show off another item, paste it in the showcase channel.",
+        )
+        .await;
+    }
+    let uid = msg.author.id.get() as i64;
+    let found = log_found_paste(&data.db, uid, &item.name)?;
+    let picture = showcase::find_picture(&data.http, &item)
+        .await
+        .unwrap_or_default();
+    let poster = showcase::Poster {
+        name: data.name_of(ctx, uid),
+        build: main_build(&data.db, uid),
+        avatar: Some(msg.author.face()),
+    };
+    let site_url = data.publisher.as_ref().map(|p| p.url());
+    let mut card = showcase::card(
+        &item,
+        &poster,
+        &note,
+        (!picture.is_empty()).then_some(picture),
+        site_url.as_deref(),
+    );
+    card.footer = "Found uniques \u{b7} shown in Recently found on the website".into();
+    card.url = site_url
+        .map(|u| format!("{}/#wanted", u.trim_end_matches('/')))
+        .unwrap_or_default();
+    // Names are highlighted but nobody is pinged (no allowed mentions).
+    msg.channel_id
+        .send_message(
+            &ctx.http,
+            serenity::CreateMessage::new()
+                .content(found_lead(uid, &found))
+                .embed(card_embed(&card))
+                .allowed_mentions(CreateAllowedMentions::new()),
+        )
+        .await?;
+    if let Err(e) = msg.delete(&ctx.http).await {
+        tracing::warn!("Found uniques: couldn't delete the pasted item (needs Manage Messages): {e}");
+    }
+    if found.own {
+        data.refresh_list(ctx).await;
+    }
+    Ok(())
 }
 
 /// A message in the showcase channel: if it holds an item copied from the game, post the
@@ -166,7 +349,9 @@ pub async fn on_message(
     if msg.author.bot || msg.guild_id.map(|g| g.get()) != Some(data.guild_id) {
         return Ok(());
     }
-    if showcase_channel(&data.db) != Some(msg.channel_id.get()) {
+    let channel = msg.channel_id.get();
+    let is_found = found_channel(&data.db) == Some(channel);
+    if !is_found && showcase_channel(&data.db) != Some(channel) {
         return Ok(());
     }
     let Some((text, note)) = showcase::split_paste(&msg.content) else {
@@ -174,26 +359,12 @@ pub async fn on_message(
     };
     let text = clip(text.trim(), MAX_TEXT);
     let note = clip(note.trim(), MAX_NOTE);
+    if is_found {
+        return on_found_message(ctx, data, msg, text, note).await;
+    }
     let item = match showcase::parse(&text) {
         Ok(i) => i,
-        Err(e) => {
-            let reply = msg
-                .channel_id
-                .send_message(
-                    &ctx.http,
-                    serenity::CreateMessage::new()
-                        .content(format!("<@{}> {e}", msg.author.id.get()))
-                        .allowed_mentions(CreateAllowedMentions::new())
-                        .reference_message(msg),
-                )
-                .await?;
-            let http = ctx.http.clone();
-            tokio::spawn(async move {
-                tokio::time::sleep(std::time::Duration::from_secs(ERROR_REPLY_SECONDS)).await;
-                let _ = reply.delete(&http).await;
-            });
-            return Ok(());
-        }
+        Err(e) => return complain(ctx, msg, &e.to_string()).await,
     };
     let how = showcase::guess_source(&item, &note);
     let picture = showcase::find_picture(&data.http, &item)
@@ -214,12 +385,26 @@ pub async fn on_message(
         (!picture.is_empty()).then(|| picture.clone()),
         site_url.as_deref(),
     );
+    // A unique showcased here also counts as found (once, even if pasted in both channels).
+    let found = if item.rarity == showcase::Rarity::Unique {
+        Some(log_found_paste(&data.db, uid, &item.name)?)
+    } else {
+        None
+    };
+    let mut lead = showcase::lead(uid, how, &item);
+    if let Some(f) = &found {
+        let suffix = found_suffix(f);
+        if !suffix.is_empty() {
+            lead.push('.');
+            lead.push_str(&suffix);
+        }
+    }
     let posted = msg
         .channel_id
         .send_message(
             &ctx.http,
             serenity::CreateMessage::new()
-                .content(showcase::lead(uid, how, &item))
+                .content(lead)
                 .embed(card_embed(&card))
                 .allowed_mentions(CreateAllowedMentions::new()),
         )
@@ -227,6 +412,9 @@ pub async fn on_message(
     lock_db(&data.db).set_showcase_message(id, posted.channel_id.get(), posted.id.get())?;
     if let Err(e) = msg.delete(&ctx.http).await {
         tracing::warn!("Showcase: couldn't delete the pasted item (needs Manage Messages): {e}");
+    }
+    if found.is_some_and(|f| f.own) {
+        data.refresh_list(ctx).await;
     }
     Ok(())
 }
@@ -362,6 +550,57 @@ mod tests {
     use crate::commands::testutil::{db, name_of};
 
     const ITEM: &str = "Item Class: Belts\nRarity: Unique\nHeadhunter\nHeavy Belt\n--------\nItem Level: 79\n--------\n+56 to maximum Life\n";
+
+    #[test]
+    fn found_paste_marks_own_list_and_names_wanters() {
+        use crate::commands::testutil::{hh, hh_count};
+        let db = db();
+        lock_db(&db).upsert_build(7, "Main", "s", &[hh_count(2)], "", "").unwrap();
+        lock_db(&db).upsert_build(8, "Alt", "s", &[hh()], "", "").unwrap();
+
+        // On the finder's own list: marked found like /found, the other wanter is named.
+        let f = log_found_paste(&db, 7, "headhunter").unwrap();
+        assert_eq!(
+            f,
+            FoundPaste { name: "Headhunter".into(), own: true, left: 1, wanters: vec![8], repeat: false }
+        );
+        // Pasting it again straight away (say in the other channel) doesn't count twice.
+        let again = log_found_paste(&db, 7, "Headhunter").unwrap();
+        assert!(again.repeat && !again.own);
+        assert_eq!(again.wanters, vec![8]);
+        assert_eq!(lock_db(&db).found_counts(7).unwrap()["Headhunter"], 1);
+        lock_db(&db).backdate_found_for_tests();
+        assert_eq!(
+            found_lead(7, &f),
+            "<@7> found **Headhunter**. Marked found on their wishlist. Also on the wishlist of <@8>."
+        );
+        // Not on the finder's list: only logged for Recently found; nobody's list changes.
+        let f = log_found_paste(&db, 9, "Headhunter").unwrap();
+        assert!(!f.own && f.left == 0);
+        assert_eq!(f.wanters, vec![7, 8]);
+        let f = log_found_paste(&db, 9, "Astramentis").unwrap();
+        assert_eq!(found_lead(9, &f), "<@9> found **Astramentis**.");
+        let recent: Vec<(i64, String)> = lock_db(&db)
+            .recent_found(10)
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.0, r.1))
+            .collect();
+        assert_eq!(recent.len(), 3);
+        assert!(recent.contains(&(9, "Astramentis".into())));
+        assert!(recent.contains(&(7, "Headhunter".into())));
+        // The other wanter still needs theirs.
+        let still: Vec<i64> = lock_db(&db)
+            .remaining_needs()
+            .unwrap()
+            .into_iter()
+            .map(|n| n.owner_id)
+            .collect();
+        assert_eq!(still, vec![7, 8]);
+        // Last copy comes off the list.
+        let f = log_found_paste(&db, 7, "Headhunter").unwrap();
+        assert!(found_lead(7, &f).contains("Off their wishlist."));
+    }
 
     #[test]
     fn remove_own_only_unless_admin() {

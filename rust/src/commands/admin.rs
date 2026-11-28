@@ -33,7 +33,13 @@ pub fn icons_message(added: usize, problems: &[String]) -> String {
 #[poise::command(
     slash_command,
     rename = "setup",
-    subcommands("setup_channel", "setup_showcase", "setup_refresh_uniques", "setup_icons"),
+    subcommands(
+        "setup_channel",
+        "setup_showcase",
+        "setup_found",
+        "setup_refresh_uniques",
+        "setup_icons"
+    ),
     subcommand_required,
     default_member_permissions = "MANAGE_GUILD"
 )]
@@ -59,6 +65,31 @@ pub async fn setup_showcase(
         Reply::private(format!(
             "Items pasted in <#{}> now become showcases. The bot needs Manage Messages there \
              to tidy away the raw paste.",
+            channel.get()
+        )),
+    )
+    .await
+}
+
+/// Choose the channel where pasted uniques are logged as found
+#[poise::command(slash_command, rename = "found")]
+pub async fn setup_found(
+    ctx: Context<'_>,
+    #[description = "Channel where players paste uniques they found"]
+    #[channel_types("Text", "News")]
+    channel: ChannelId,
+) -> Result<(), Error> {
+    if !is_admin(ctx) {
+        return send(ctx, Reply::private(ONLY_ADMINS)).await;
+    }
+    crate::state::lock_db(&ctx.data().db).set_setting(
+        crate::commands::showcase::FOUND_CHANNEL_KEY,
+        &channel.get().to_string(),
+    )?;
+    send(
+        ctx,
+        Reply::private(format!(
+            "Uniques pasted in <#{}> are now logged as found.",
             channel.get()
         )),
     )

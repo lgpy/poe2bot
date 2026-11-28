@@ -51,6 +51,12 @@ CREATE TABLE IF NOT EXISTS uniques (
     image_url TEXT NOT NULL,
     wiki_url TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS drops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS showcases (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     owner_id INTEGER NOT NULL,
@@ -649,11 +655,13 @@ impl Database {
         rows.collect()
     }
 
-    /// The most recent finds (count > 0), newest first: (owner, unique name, RFC3339 time).
+    /// The most recent finds, newest first: (owner, unique name, RFC3339 time). Wishlist finds
+    /// (count > 0) plus uniques pasted in the found channel that nobody had wishlisted.
     pub fn recent_found(&self, limit: usize) -> Result<Vec<(i64, String, String)>> {
         let mut stmt = self.conn.prepare(
             "SELECT owner_id, name, updated_at FROM found WHERE count > 0 \
-             ORDER BY updated_at DESC, key LIMIT ?",
+             UNION ALL SELECT owner_id, name, at FROM drops \
+             ORDER BY 3 DESC, 2 LIMIT ?",
         )?;
         let rows = stmt.query_map([limit as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         rows.collect()
@@ -928,6 +936,42 @@ impl Database {
     }
 
     // --- settings ---------------------------------------------------------
+    // --- found uniques that weren't on the finder's wishlist ---------------------
+
+    /// Log a unique someone found that wasn't on their own wishlist (shown in Recently found).
+    pub fn add_drop(&self, owner_id: i64, name: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO drops (owner_id, name, at) VALUES (?, ?, ?)",
+            params![owner_id, name.trim(), now()],
+        )?;
+        Ok(())
+    }
+
+    /// True when this player logged this unique as found in the last `minutes` (from their
+    /// wishlist or as a drop), so one item pasted in two channels counts once.
+    pub fn found_recently(&self, owner_id: i64, name: &str, minutes: i64) -> Result<bool> {
+        let since = (Utc::now() - Duration::minutes(minutes)).to_rfc3339_opts(SecondsFormat::Secs, false);
+        let k = name.trim().to_lowercase();
+        let n: i64 = self.conn.query_row(
+            "SELECT (SELECT COUNT(*) FROM found WHERE owner_id = ?1 AND key = ?2 AND count > 0 AND updated_at >= ?3) \
+                  + (SELECT COUNT(*) FROM drops WHERE owner_id = ?1 AND lower(name) = ?2 AND at >= ?3)",
+            params![owner_id, k, since],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Tests: make every logged find look old.
+    #[cfg(test)]
+    pub fn backdate_found_for_tests(&self) {
+        self.conn
+            .execute_batch(
+                "UPDATE found SET updated_at = '2026-01-01T00:00:00+00:00'; \
+                 UPDATE drops SET at = '2026-01-01T00:00:00+00:00';",
+            )
+            .unwrap();
+    }
+
     // --- item showcase -------------------------------------------------------
 
     /// Store a showcase; returns its id.
@@ -1217,6 +1261,16 @@ mod tests {
         let got: Vec<String> = db.recent_found(10).unwrap().into_iter().map(|r| r.1).collect();
         assert_eq!(got, vec!["Mageblood".to_string(), "Headhunter".to_string()]);
         assert_eq!(db.recent_found(1).unwrap().len(), 1);
+        // Drops nobody wishlisted show up too, without touching anyone's list.
+        db.conn
+            .execute("UPDATE found SET updated_at = '2026-01-02T00:00:00+00:00'", [])
+            .unwrap();
+        db.add_drop(B, "Astramentis").unwrap();
+        let got = db.recent_found(10).unwrap();
+        assert_eq!(got[0].0, B);
+        assert_eq!(got[0].1, "Astramentis");
+        assert_eq!(got.len(), 3);
+        assert!(db.found_counts(B).unwrap().is_empty());
     }
 
     #[test]
