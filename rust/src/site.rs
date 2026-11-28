@@ -65,6 +65,8 @@ pub const INDEX_HTML: &str = include_str!("../site/index.html");
 pub const APP_JS: &str = include_str!("../site/app.js");
 /// Security headers, read by Cloudflare Pages.
 pub const HEADERS: &str = include_str!("../site/_headers");
+/// Site logo (Discord link preview picture), published as img/site/logo.png.
+pub const LOGO_PNG: &[u8] = include_bytes!("../site/logo.png");
 /// Only wiki links starting with this are published.
 pub const WIKI_PREFIX: &str = "https://www.poe2wiki.net/";
 /// A picture that failed to download is retried after this long.
@@ -566,8 +568,14 @@ where
     let items_dir = site_dir.join("img").join("items");
     let mech_dir = site_dir.join("img").join("mech");
     let classes_dir = site_dir.join("img").join("classes");
-    for d in [&items_dir, &mech_dir, &classes_dir] {
+    let logo_dir = site_dir.join("img").join("site");
+    for d in [&items_dir, &mech_dir, &classes_dir, &logo_dir] {
         std::fs::create_dir_all(d)?;
+    }
+
+    let logo = logo_dir.join("logo.png");
+    if let Err(e) = write_if_changed(&logo, LOGO_PNG) {
+        tracing::warn!("Website: couldn't write {}: {e}", logo.display());
     }
 
     for (mechanic, bytes) in ICON_FILES {

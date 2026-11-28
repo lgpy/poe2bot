@@ -293,7 +293,7 @@ function renderBuilds() {
   const players = c => new Set(BUILDS.filter(b => b.cls === c).map(b => b.id)).size;
   const counts = CLASSES.map(c => [c, players(c.name)]).sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name));
   const max = Math.max(1, ...counts.map(c => c[1]));
-  $("#classbars").innerHTML = counts.map(([c, n]) => `<div class="bar"><span>${esc(c.name)}</span><div class="track"><div class="fill" data-pct="${((n / max) * 100).toFixed(1)}"></div></div><span class="num">${n}</span></div>`).join("");
+  $("#classbars").innerHTML = counts.map(([c, n]) => `<div class="bar"><span class="bname">${c.icon ? `<img src="${esc(c.icon)}" alt="">` : `<span class="bph"></span>`}${esc(c.name)}</span><div class="track"><div class="fill" data-pct="${((n / max) * 100).toFixed(1)}"></div></div><span class="num">${n}</span></div>`).join("");
   // Widths are set through the CSSOM (not style="" attributes) so the CSP needs no inline styles.
   document.querySelectorAll("#classbars .fill").forEach(f => { f.style.width = `${Number(f.dataset.pct) || 0}%`; });
   const shown = counts.filter(([c, n]) => n > 0 && (!sel || c.name === sel));
@@ -393,6 +393,32 @@ function focusView() {
 }
 addEventListener("hashchange", () => route(true));
 route(false);
+
+// ---------- 1.0 launch countdown ----------
+// Launch: 11 December 2026 at 8 PM GMT (20:00 UTC, 12 PM PST). Change LAUNCH_AT here if it moves.
+const LAUNCH_AT = Date.UTC(2026, 11, 11, 20, 0, 0);
+const LIVE_BANNER_DAYS = Infinity; // after launch, keep showing "1.0 is live" (set a number of days to hide it later)
+const PATCH_NOTES_URL = "https://www.pathofexile.com/forum/view-forum/patch-notes";
+function renderLaunch() {
+  const box = $("#launch");
+  const left = LAUNCH_AT - Date.now();
+  if (left <= -LIVE_BANNER_DAYS * 86400000) { box.hidden = true; return false; }
+  box.hidden = false;
+  if (left <= 0) {
+    $("#launch-label").textContent = "Path of Exile 2 1.0 is live!";
+    $("#launch-time").textContent = "";
+    $("#launch-note").innerHTML = `<a href="${PATCH_NOTES_URL}" target="_blank" rel="noopener noreferrer">Read the patch notes</a>`;
+    return true;
+  }
+  const s = Math.floor(left / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  $("#launch-label").textContent = "Path of Exile 2 1.0 launches in";
+  $("#launch-time").textContent = `${d}d ${h}h ${m}m ${String(sec).padStart(2, "0")}s`;
+  $("#launch-note").textContent = "";
+  return true;
+}
+if (renderLaunch()) {
+  const timer = setInterval(() => { if (!renderLaunch()) clearInterval(timer); }, 1000);
+}
 
 // ---------- Load ----------
 function showError(detail) {

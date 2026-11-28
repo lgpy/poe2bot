@@ -7,6 +7,18 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Fat Ark League Board</title>
+<meta name="description" content="Path of Exile 2 league board for Fat Ark: who needs which uniques, what everyone is playing and farming, plus new player tips and useful tools.">
+<meta name="theme-color" content="#c9a35b">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fat Ark League Board">
+<meta property="og:title" content="Fat Ark League Board">
+<meta property="og:description" content="Path of Exile 2 league board for Fat Ark: who needs which uniques, what everyone is playing and farming, plus new player tips and useful tools.">
+<meta property="og:url" content="https://fat-ark-board.pages.dev/">
+<meta property="og:image" content="https://fat-ark-board.pages.dev/img/site/logo.png">
+<meta property="og:image:width" content="256">
+<meta property="og:image:height" content="256">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f0e0c'/%3E%3Crect x='3' y='3' width='58' height='58' rx='10' fill='none' stroke='%23c9a35b' stroke-width='3'/%3E%3Cpath d='M32 10 L50 28 L32 54 L14 28 Z' fill='%23c0702e' stroke='%23e8dfcd' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M14 28 H50 M32 10 L25 28 L32 54 L39 28 Z' fill='none' stroke='%23e8dfcd' stroke-width='1.5' stroke-linejoin='round' opacity='.7'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral+SC:wght@500;700&family=Alegreya+Sans:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap">
@@ -152,7 +164,9 @@ h3.slot { font: 500 .8rem var(--font-body); text-transform: uppercase; letter-sp
 
 /* Builds */
 .bars { display: grid; gap: 6px; margin: 6px 0 4px; }
-.bar { display: grid; grid-template-columns: 110px 1fr 34px; gap: 10px; align-items: center; font-size: .9rem; }
+.bar { display: grid; grid-template-columns: 140px 1fr 34px; gap: 10px; align-items: center; font-size: .9rem; }
+.bar .bname { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.bar .bname img, .bar .bname .bph { width: 22px; height: 22px; flex: none; object-fit: contain; }
 .bar .track { height: 10px; background: var(--panel-2); border-radius: 5px; overflow: hidden; }
 .bar .fill { height: 100%; width: 0; background: var(--gold); border-radius: 5px; }
 .bar .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
@@ -264,6 +278,11 @@ h3.rsec::before { content: ""; width: 4px; height: 1.1em; border-radius: 2px; ba
 .rlinks .mono { display: grid; place-items: center; background: var(--acc); color: var(--bg); font: 700 .8rem var(--font-mono); }
 .rlinks .rt { display: flex; flex-direction: column; min-width: 0; }
 .rlinks small { color: var(--muted); font-weight: 400; font-size: .82rem; overflow-wrap: anywhere; }
+/* 1.0 launch countdown banner (filled by app.js) */
+.launch { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 4px 10px; margin-bottom: 12px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 6px; background: linear-gradient(90deg, color-mix(in srgb, var(--unique) 22%, var(--panel)), var(--panel) 50%, color-mix(in srgb, var(--unique) 22%, var(--panel))); font-size: .95rem; text-align: center; }
+.launch-label { font: 700 1rem var(--font-display); color: var(--gold); letter-spacing: .03em; }
+.launch-time { font: 500 1rem var(--font-mono); font-variant-numeric: tabular-nums; color: var(--fg); }
+.launch-note { color: var(--muted); font-size: .85rem; }
 .chev { height: 1em; width: auto; flex: none; color: var(--ok); }
 h1.gtitle { font: 700 clamp(1.4rem, 3vw, 1.8rem)/1.15 var(--font-display); color: var(--gold); margin: 22px 0 6px; text-wrap: balance; }
 @media (max-width: 600px) {
@@ -279,7 +298,7 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
 
 @media (max-width: 520px) {
   .row { grid-template-columns: 1fr; gap: 6px; }
-  .bar { grid-template-columns: 90px 1fr 28px; }
+  .bar { grid-template-columns: 120px 1fr 28px; }
   nav.tabs a { padding: 8px 10px; font-size: .95rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -293,6 +312,7 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
 <body data-state="loading">
 <div class="wrap">
   <header class="top">
+    <div class="launch" id="launch" hidden><span class="launch-label" id="launch-label"></span> <b class="launch-time" id="launch-time"></b> <span class="launch-note" id="launch-note"></span></div>
     <div class="brand">
       <h1>Fat Ark League Board</h1>
       <div class="meta" id="updated">Loading&hellip;</div>
@@ -360,9 +380,9 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
         <table class="gtable">
           <thead><tr><th>Slot</th><th>Modifier to look for</th></tr></thead>
           <tbody>
-          <tr><td class="slot">Weapons (attack skill users)</td><td><div class="gmod"><span>Flat physical damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div><div class="gmod"><span>% increased Physical Damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Second priority"><use href="#c2"/></svg></div></td></tr>
-          <tr><td class="slot">Gloves, rings (attack skill users)</td><td><div class="gmod"><span>Flat damage, e.g. &ldquo;Adds 37 to 64 Physical Damage to Attacks&rdquo;</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div></td></tr>
-          <tr><td class="slot">Wands, staves (spell skill users)</td><td><div class="gmod"><span>+ Level of all Spell Skills</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div><div class="gmod"><span>% increased Spell Damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Second priority"><use href="#c2"/></svg></div></td></tr>
+          <tr><td class="slot">Weapons (attack skill users)</td><td><div class="gmod"><span>Flat additional damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div><div class="gmod"><span>% increased Physical Damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Second priority"><use href="#c2"/></svg></div></td></tr>
+          <tr><td class="slot">Gloves, rings (attack skill users)</td><td><div class="gmod"><span>Flat additional damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div></td></tr>
+          <tr><td class="slot">Wands, staves (spell skill users)</td><td><div class="gmod"><span>+ Level of Spell Skills</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div><div class="gmod"><span>% increased Spell Damage</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Second priority"><use href="#c2"/></svg></div></td></tr>
           <tr><td class="slot">Boots</td><td><div class="gmod"><span>Movement speed</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div></td></tr>
           <tr><td class="slot">Any gear</td><td><div class="gmod"><span>Additional life</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Top priority"><use href="#c3"/></svg></div><div class="gmod"><span>Resistances</span><svg class="chev" viewBox="0 0 14 16" role="img" aria-label="Second priority"><use href="#c2"/></svg></div></td></tr>
           </tbody>

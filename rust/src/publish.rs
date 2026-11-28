@@ -53,7 +53,7 @@ pub const CHILD_ENV: [&str; 10] = [
 /// Top-level files copied to the staging folder.
 pub const STAGED_FILES: [&str; 4] = ["index.html", "app.js", "data.json", "_headers"];
 /// Picture folders (under `img/`) copied to the staging folder.
-pub const STAGED_IMAGE_DIRS: [&str; 3] = ["items", "mech", "classes"];
+pub const STAGED_IMAGE_DIRS: [&str; 4] = ["items", "mech", "classes", "site"];
 
 /// Cloudflare Pages settings. `Debug` never shows the token.
 #[derive(Clone, PartialEq, Eq)]
