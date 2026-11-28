@@ -27,7 +27,8 @@
 }
 * { box-sizing: border-box; }
 html, body { background: var(--bg); color: var(--fg); }
-body { margin: 0; font: 14px/1.5 var(--font-body); }
+body { margin: 0; font: 14px/1.5 var(--font-body); caret-color: transparent; } /* no blinking caret on page text */
+input, textarea { caret-color: auto; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
 a { color: var(--unique); }
 :focus-visible { outline: 2px solid var(--unique); outline-offset: 2px; }
