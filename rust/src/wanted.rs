@@ -15,7 +15,7 @@ pub const CORE_TITLE: &str = "WISHLIST";
 /// The website tab the first card's title links to.
 pub const SITE_TAB: &str = "#wanted";
 pub const NICE_TITLE: &str = "NICE TO HAVE";
-/// The gem logo on the website, shown as the first card's thumbnail.
+/// The logo on the website, shown as the first card's thumbnail.
 pub const LOGO_PATH: &str = "img/site/logo.png";
 pub const CORE_COLOUR: (u8, u8, u8) = (201, 163, 91);
 pub const NICE_COLOUR: (u8, u8, u8) = (127, 157, 179);
