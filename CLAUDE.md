@@ -7,9 +7,11 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 ## Layout
 
 - `rust/` is the bot. Build and test from here.
-- `rust/site/` holds the website source (`index.html`, `app.js`, `_headers`, `logo.png`). It is
-  embedded in the binary. **Edit these, never the top-level `site/` folder**, which the bot
-  generates (with `data.json` and `img/`) and overwrites.
+- `rust/site/` holds the website source: the Svelte app in `app/`, plus `_headers` and
+  `logo.png`. `npm run build` writes `index.html`, `app.js` and `app.css` to `rust/site/dist/`
+  (not committed), and those are embedded in the binary. **Edit the source, never `dist/` or the
+  top-level `site/` folder**, which the bot generates (with `data.json` and `img/`) and
+  overwrites.
 - Key files in `rust/src/`:
   - `bot.rs`: gateway intents, events, startup and the background loops
   - `commands/`: slash commands. `showcase.rs` also handles pasted items in #showcase and
@@ -24,7 +26,11 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 
 ## Build, test, restart
 
-- Tests: `cargo test --lib` in `rust/`.
+- Tests: `cargo test --lib` in `rust/`. For the website, `npm run check` and `npm test` in
+  `rust/site/app/`.
+- Website first: `npm ci` then `npm run build` in `rust/site/app/` (needs Node.js). Cargo needs
+  its output, and `rust/build.rs` stops the build if `dist/` is missing or out of date. Page
+  changes reach the live site only after rebuilding both and restarting the bot.
 - Build: `cargo build --release`. Windows locks `rust\target\release\poe2bot.exe` while the bot
   runs, so **stop the bot before building**.
 - The bot runs in its own window, started from `C:\Users\ericm\poe2bot` with
@@ -41,7 +47,7 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 
 - About every 60 seconds the bot rewrites `site/` when its data has changed. It then runs
   `npx wrangler` (Node.js) to upload a staging copy holding only `index.html`, `app.js`,
-  `data.json`, `_headers` and `img/{items,mech,classes,site}/<slug>.png`. Any other file is
+  `app.css`, `data.json`, `_headers` and `img/{items,mech,classes,site}/<slug>.png`. Any other file is
   not published.
 - Publishing is enabled by `CLOUDFLARE_*` in `.env`. Without them the site is only written
   locally.

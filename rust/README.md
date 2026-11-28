@@ -12,7 +12,19 @@ You need Rust (install it from <https://rustup.rs>). On Windows you also need th
 **Microsoft C++ Build Tools** (the "Desktop development with C++" workload, MSVC), which the
 Rust installer will point you to.
 
-From the `rust` folder:
+You also need [Node.js](https://nodejs.org) (version 22.12 or newer) to build the website,
+which goes inside the program. Build it first, from the `rust\site\app` folder:
+
+```powershell
+npm ci
+```
+
+```powershell
+npm run build
+```
+
+`cargo build` stops with a message if the website is missing or out of date. Then, from the
+`rust` folder:
 
 ```powershell
 cargo build --release
@@ -58,7 +70,8 @@ Leave the window open. Closing it, or pressing Ctrl+C, stops the bot.
 
 These steps are for a typical Debian or Ubuntu server.
 
-1. Install the build tools and Rust:
+1. Install Node.js (22.12 or newer, from <https://nodejs.org>; the packages in older Debian and
+   Ubuntu releases are too old). Then install the build tools and Rust:
 
    ```bash
    sudo apt update
@@ -69,7 +82,9 @@ These steps are for a typical Debian or Ubuntu server.
    Restart your shell (or run `source "$HOME/.cargo/env"`), then build:
 
    ```bash
-   cd poe2bot/rust
+   cd poe2bot/rust/site/app
+   npm ci && npm run build
+   cd ../..
    cargo build --release
    ```
 
@@ -120,5 +135,6 @@ These steps are for a typical Debian or Ubuntu server.
 
 ## Updating
 
-Pull the new code, run `cargo build --release` again, and replace the program (on a VPS, run
+Pull the new code, run `npm ci && npm run build` in `rust/site/app` and then
+`cargo build --release` in `rust` again, and replace the program (on a VPS, run
 `sudo systemctl restart poe2bot` afterwards).

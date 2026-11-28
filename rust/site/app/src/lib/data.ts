@@ -169,7 +169,7 @@ export function safeUrl(u: unknown): string | null {
 }
 
 // The same allowlist the bot exports with, checked again in case data.json was tampered with.
-const BUILD_HOSTS = new Set([
+export const BUILD_HOSTS: ReadonlySet<string> = new Set([
   'pobb.in',
   'poe.ninja',
   'www.poe.ninja',

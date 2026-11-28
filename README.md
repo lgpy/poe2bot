@@ -33,13 +33,25 @@ Copy `.env.example` to `.env`, then fill in `DISCORD_TOKEN` and `GUILD_ID`.
 ### 4. Build
 
 The bot is written in Rust. You need Rust (from <https://rustup.rs>), and on Windows also the
-Microsoft C++ Build Tools. In PowerShell, from the `rust` folder:
+Microsoft C++ Build Tools. You also need [Node.js](https://nodejs.org) to build the website,
+which goes inside the program. In PowerShell, from the `rust\site\app` folder:
+
+```powershell
+npm ci
+```
+
+```powershell
+npm run build
+```
+
+Then, from the `rust` folder:
 
 ```powershell
 cargo build --release
 ```
 
-The first build takes a few minutes. Rebuild after changing any code or icons.
+The first build takes a few minutes. Rebuild after changing any code or icons. After changing
+the website, run `npm run build` again before `cargo build --release`.
 
 ## Running it
 
@@ -147,8 +159,8 @@ testing), add `SITE_CHECK_SECONDS=15` to `.env` (anything from 10 to 3600) and r
 
 While it runs, the bot keeps a small static website up to date in a `site` folder next to
 your `.env` file. The site shows the wanted uniques with filters and search, who plays which class,
-and what everyone is farming. It contains `index.html`, `app.js`, `_headers`, `data.json` and an
-`img` folder with item pictures, mechanic icons and class icons. Players appear by their
+and what everyone is farming. It contains `index.html`, `app.js`, `app.css`, `_headers`,
+`data.json` and an `img` folder with item pictures, mechanic icons and class icons. Players appear by their
 display name only. Their Discord ids are replaced with keys like `p3fa9c1d2e4`, made from a
 secret random salt the bot keeps in its database (it's never put on the site), so the keys stay
 the same between updates but can't be turned back into Discord ids.
@@ -177,8 +189,9 @@ the same between updates but can't be turned back into Discord ids.
   the file directly in a browser won't work. To try it locally, run
   `python -m http.server -d site` and open <http://localhost:8000>.
 
-The page itself is `rust/site/index.html` with its script `rust/site/app.js` and the security
-headers in `rust/site/_headers`. They're built into the program, so rebuild after changing them.
+The page itself is the Svelte app in `rust/site/app`, and its security headers are in
+`rust/site/_headers`. Both are built into the program, so rebuild after changing them (see
+[Build](#4-build)).
 
 ### Publishing to Cloudflare Pages
 The bot can upload the folder to [Cloudflare Pages](https://pages.cloudflare.com) each time the
@@ -193,8 +206,8 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 
 - **Node.js needed:** the computer running the bot needs Node.js (from <https://nodejs.org>),
   because the bot uploads with `npx wrangler pages deploy`.
-- **What gets uploaded:** only the site's own files: the page, its script, `_headers`,
-  `data.json` and the `.png` pictures. They're copied to `.wrangler-work/out` next to `.env`
+- **What gets uploaded:** only the site's own files: the page, its script and stylesheet,
+  `_headers`, `data.json` and the `.png` pictures. They're copied to `.wrangler-work/out` next to `.env`
   before each upload, so nothing else that ends up in the site folder is ever published.
 - **What wrangler can see:** it gets only the Cloudflare keys and the system variables it
   needs to run. It never sees the Discord token.
@@ -224,8 +237,14 @@ you want the channels clean.
 
 ## Running the tests
 
-From the `rust` folder:
+From the `rust` folder (after building the website):
 
 ```powershell
 cargo test
+```
+
+For the website, from the `rust\site\app` folder:
+
+```powershell
+npm test
 ```

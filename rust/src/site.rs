@@ -4,8 +4,9 @@
 //!
 //! Folder layout:
 //! ```text
-//! index.html            the page (embedded in the binary from rust/site/index.html)
-//! app.js                its script (embedded, from rust/site/app.js)
+//! index.html            the page (embedded in the binary from rust/site/dist, built from
+//! app.js                its script  rust/site/app by `npm run build`)
+//! app.css               its styles
 //! _headers              security headers for Cloudflare Pages (embedded, rust/site/_headers)
 //! data.json             the snapshot below
 //! img/items/<slug>.png  unique pictures, downloaded from the wiki a few per pass
@@ -65,10 +66,13 @@ use crate::pob::SLOT_ORDER;
 use crate::sources::{HttpGet, fetch_image};
 use crate::state::{Error, lock_db};
 
-/// The page, written into the site folder on every export.
-pub const INDEX_HTML: &str = include_str!("../site/index.html");
+/// The page, written into the site folder on every export. It and the next two are built from
+/// site/app by `npm run build`; build.rs stops a build with a stale or missing page.
+pub const INDEX_HTML: &str = include_str!("../site/dist/index.html");
 /// The page's script (a separate file so the CSP can be `script-src 'self'`).
-pub const APP_JS: &str = include_str!("../site/app.js");
+pub const APP_JS: &str = include_str!("../site/dist/app.js");
+/// The page's styles.
+pub const APP_CSS: &str = include_str!("../site/dist/app.css");
 /// Security headers, read by Cloudflare Pages.
 pub const HEADERS: &str = include_str!("../site/_headers");
 /// Site logo (Discord link preview picture), published as img/site/logo.png.
@@ -769,6 +773,7 @@ where
     let pages = [
         (site_dir.join("index.html"), INDEX_HTML),
         (site_dir.join("app.js"), APP_JS),
+        (site_dir.join("app.css"), APP_CSS),
         (site_dir.join("_headers"), HEADERS),
     ];
     let unchanged = lock_state(state).last_hash.as_deref() == Some(hash.as_str());
@@ -1408,61 +1413,30 @@ Item Level: 82
         assert_ne!(content_hash(&a), content_hash(&d));
     }
 
+    // Only what must be true of the files that get uploaded. What the page does with the data is
+    // tested beside it, in site/app (npm test).
     #[test]
     fn index_html_is_the_real_page() {
-        assert!(APP_JS.contains("fetch(\"data.json\""));
-        assert!(INDEX_HTML.contains("<script src=\"app.js\"></script>"));
         assert!(INDEX_HTML.contains("Fat Ark League Board"));
-        assert!(INDEX_HTML.contains("poe2wiki.net"));
-        // no inline script and no inline event handlers, so script-src 'self' is enough
+        assert!(APP_JS.contains("poe2wiki.net"));
+        // one script and one stylesheet, both our own files
         assert_eq!(INDEX_HTML.matches("<script").count(), 1);
-        assert!(!INDEX_HTML.contains(" onclick=") && !INDEX_HTML.contains(" onerror="));
-        assert!(INDEX_HTML.contains("script-src 'self'"));
+        assert!(INDEX_HTML.contains("<script type=\"module\" crossorigin src=\"./app.js\"></script>"));
+        assert!(INDEX_HTML.contains("href=\"./app.css\""));
+        // no inline event handlers or script links, so script-src 'self' is enough
+        let page = INDEX_HTML.to_lowercase();
+        for h in [
+            "onclick=",
+            "onerror=",
+            "onload=",
+            "onmouseover=",
+            "javascript:",
+        ] {
+            assert!(!page.contains(h), "index.html has {h:?}");
+        }
+        assert!(INDEX_HTML.contains("script-src 'self';"));
         assert!(!INDEX_HTML.contains("script-src 'unsafe-inline'"));
-        assert!(APP_JS.contains("x.hostname === WIKI_HOST"));
-        // element ids are unique (app.js looks them up with querySelector)
-        let ids: Vec<&str> = INDEX_HTML
-            .split(" id=\"")
-            .skip(1)
-            .filter_map(|s| s.split('"').next())
-            .collect();
-        let unique: HashSet<&str> = ids.iter().copied().collect();
-        assert_eq!(
-            ids.len(),
-            unique.len(),
-            "duplicate ids in index.html: {ids:?}"
-        );
-        // the Players tab and player pages
-        assert!(INDEX_HTML.contains("<a href=\"#players\" data-tab=\"players\">Players</a>"));
-        assert!(INDEX_HTML.contains("id=\"view-players\""));
-        assert!(INDEX_HTML.contains("id=\"view-player\""));
-        assert!(APP_JS.contains("\"#player-\""));
-        assert!(APP_JS.contains("Player not found"));
-        // build links: the page re-checks the same host allowlist and opens them safely
-        for host in BUILD_LINK_HOSTS {
-            assert!(
-                APP_JS.contains(&format!("\"{host}\"")),
-                "app.js lacks {host}"
-            );
-        }
-        assert!(APP_JS.contains("rel=\"noopener noreferrer\""));
-        // item cards: a real <button> on the name (no role="button" wrapper around the links)
-        assert!(!APP_JS.contains("role=\"button\""));
-        assert!(APP_JS.contains("<article class=\"card\""));
-        assert!(APP_JS.contains("<button type=\"button\" class=\"open\" data-item="));
-        // no inline handlers anywhere (CSP script-src 'self')
-        for page in [INDEX_HTML, APP_JS] {
-            let lower = page.to_lowercase();
-            for h in [
-                "onclick=",
-                "onerror=",
-                "onload=",
-                "onmouseover=",
-                "javascript:",
-            ] {
-                assert!(!lower.contains(h), "page has {h:?}");
-            }
-        }
+        assert!(!INDEX_HTML.contains("'unsafe-eval'"));
         // _headers: CSP + nosniff + referrer for everything, no-cache for data.json
         // (line endings may be CRLF after a Windows checkout)
         let headers = HEADERS.replace("\r\n", "\n");
@@ -1487,6 +1461,7 @@ Item Level: 82
         ] {
             assert!(!INDEX_HTML.contains(gone), "index.html still has {gone:?}");
             assert!(!APP_JS.contains(gone), "app.js still has {gone:?}");
+            assert!(!APP_CSS.contains(gone), "app.css still has {gone:?}");
         }
     }
 
@@ -1589,6 +1564,10 @@ Item Level: 82
         assert_eq!(
             std::fs::read_to_string(site.0.join("app.js")).unwrap(),
             APP_JS
+        );
+        assert_eq!(
+            std::fs::read_to_string(site.0.join("app.css")).unwrap(),
+            APP_CSS
         );
         assert_eq!(
             std::fs::read_to_string(site.0.join("_headers")).unwrap(),

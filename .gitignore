@@ -4,7 +4,7 @@ __pycache__/
 .venv/
 .pytest_cache/
 .superpowers/
-# Website the bot generates next to .env (the page source is rust/site/index.html)
+# Website the bot generates next to .env (the page source is rust/site/app)
 /site/
 # Scratch folder for wrangler (Cloudflare Pages publishing)
 .wrangler-work/

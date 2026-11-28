@@ -51,7 +51,13 @@ pub const CHILD_ENV: [&str; 10] = [
 ];
 
 /// Top-level files copied to the staging folder.
-pub const STAGED_FILES: [&str; 4] = ["index.html", "app.js", "data.json", "_headers"];
+pub const STAGED_FILES: [&str; 5] = [
+    "index.html",
+    "app.js",
+    "app.css",
+    "data.json",
+    "_headers",
+];
 /// Picture folders (under `img/`) copied to the staging folder.
 pub const STAGED_IMAGE_DIRS: [&str; 4] = ["items", "mech", "classes", "site"];
 
@@ -734,6 +740,7 @@ mod tests {
         for (path, body) in [
             ("index.html", "page"),
             ("app.js", "js"),
+            ("app.css", "css"),
             ("data.json", "{}"),
             ("_headers", "/*"),
             (".env", "DISCORD_TOKEN=x"),
@@ -761,6 +768,7 @@ mod tests {
         let n = stage_site(&site, &out).unwrap();
         let want = [
             "_headers",
+            "app.css",
             "app.js",
             "data.json",
             "img/classes/monk.png",
