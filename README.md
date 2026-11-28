@@ -208,6 +208,20 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 - **Turned off:** if any key is missing, the startup log says publishing is off and the site
   is only written locally.
 
+## Starting fresh for a new league
+
+To clear everything players have entered (builds, wishlists, found uniques, showcases and farm
+picks) while keeping the channels and settings:
+
+1. Close the bot's window to stop it.
+2. In PowerShell, from `C:\Users\ericm\poe2bot`, run
+   `rust\target\release\poe2bot.exe --wipe-player-data`, type `WIPE` and press Enter. A dated
+   backup (`poe2bot-backup-YYYYMMDD-HHMMSS.db`) is saved next to the database first.
+3. Start the bot as usual. It posts an empty wishlist and the website empties within a minute.
+
+Old showcase and found-unique posts stay in their Discord channels; delete those by hand if
+you want the channels clean.
+
 ## Running the tests
 
 From the `rust` folder:

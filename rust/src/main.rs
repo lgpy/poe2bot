@@ -41,6 +41,34 @@ fn checked_site_dir(cfg: &config::Config, abs_db: &Path) -> Option<PathBuf> {
     }
 }
 
+/// One-time league-start wipe (`poe2bot --wipe-player-data`, with the bot stopped): back up the
+/// database, ask for confirmation, then delete all player data. The bot does not start; the
+/// next normal start posts an empty wishlist and updates the website.
+fn wipe_player_data(db: &Database) {
+    println!(
+        "This deletes every build, wishlist item, found unique, showcase and farm pick, as if \
+         nobody had used the bot. Channels and settings stay.\nType WIPE and press Enter to \
+         continue, or anything else to cancel:"
+    );
+    let mut answer = String::new();
+    if std::io::stdin().read_line(&mut answer).is_err() || answer.trim() != "WIPE" {
+        println!("Cancelled. Nothing was deleted.");
+        return;
+    }
+    let backup = db
+        .backup_dated()
+        .unwrap_or_else(|e| fail(&format!("Backup failed, nothing was deleted: {e}")));
+    println!("Backup saved: {backup}");
+    match db.wipe_player_data() {
+        Ok(w) => println!(
+            "Done. Removed {} build(s), {} find(s), {} showcase(s) and {} farm pick(s).\nStart the \
+             bot normally and it will post an empty wishlist and update the website.",
+            w.builds, w.finds, w.showcases, w.farms
+        ),
+        Err(e) => fail(&format!("The wipe failed: {e}. Your backup is at {backup}.")),
+    }
+}
+
 #[tokio::main]
 async fn main() {
     let cfg = config::load_config().unwrap_or_else(|msg| fail(&msg));
@@ -51,6 +79,10 @@ async fn main() {
     tracing::info!("Database: {}", abs_db.display());
     let db = Database::open(&cfg.db_path)
         .unwrap_or_else(|e| fail(&format!("Couldn't open the database {}: {e}", cfg.db_path)));
+    if std::env::args().any(|a| a == "--wipe-player-data") {
+        wipe_player_data(&db);
+        return;
+    }
     let http = ReqwestHttp::new()
         .unwrap_or_else(|e| fail(&format!("Couldn't create the HTTP client: {e}")));
     let site_dir = checked_site_dir(&cfg, &abs_db);

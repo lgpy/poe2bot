@@ -176,6 +176,15 @@ fn slot_index(slot: &str) -> usize {
         .unwrap_or(SLOT_ORDER.len())
 }
 
+/// What a league-start wipe removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wiped {
+    pub builds: usize,
+    pub finds: usize,
+    pub showcases: usize,
+    pub farms: usize,
+}
+
 /// One stored item showcase.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Showcase {
@@ -938,6 +947,42 @@ impl Database {
     // --- settings ---------------------------------------------------------
     // --- found uniques that weren't on the finder's wishlist ---------------------
 
+    /// Copy the whole database to `<name>-backup-YYYYMMDD-HHMMSS.db` next to it and return
+    /// that path. Errors for an in-memory database.
+    pub fn backup_dated(&self) -> std::result::Result<String, String> {
+        let main: String = self
+            .conn
+            .query_row("SELECT file FROM pragma_database_list WHERE name = 'main'", [], |r| r.get(0))
+            .map_err(|e| e.to_string())?;
+        if main.is_empty() {
+            return Err("the database has no file to back up".into());
+        }
+        let path = std::path::Path::new(&main);
+        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("poe2bot");
+        let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+        let target = path.with_file_name(format!("{stem}-backup-{stamp}.db"));
+        let target = target.to_string_lossy().into_owned();
+        self.conn
+            .execute("VACUUM INTO ?", [&target])
+            .map_err(|e| e.to_string())?;
+        Ok(target)
+    }
+
+    /// League start (`poe2bot --wipe-player-data`): delete every build (and so every wishlist
+    /// item), all found marks, the Recently found history, every showcase and every farm pick,
+    /// as if nobody had used the bot. Settings (channels, the player-key salt) and the uniques
+    /// catalog stay.
+    pub fn wipe_player_data(&self) -> Result<Wiped> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM wanted", [])?;
+        let builds = tx.execute("DELETE FROM builds", [])?;
+        let finds = tx.execute("DELETE FROM found", [])? + tx.execute("DELETE FROM drops", [])?;
+        let showcases = tx.execute("DELETE FROM showcases", [])?;
+        let farms = tx.execute("DELETE FROM farms", [])?;
+        tx.commit()?;
+        Ok(Wiped { builds, finds, showcases, farms })
+    }
+
     /// Log a unique someone found that wasn't on their own wishlist (shown in Recently found).
     pub fn add_drop(&self, owner_id: i64, name: &str) -> Result<()> {
         self.conn.execute(
@@ -1246,6 +1291,40 @@ mod tests {
         mark(&db, A, "Ventor's Gamble");
         ub(&db, A, "b", "s", &[ring2()]);
         assert_eq!(needs_of(&db, A), map(&[("Ventor's Gamble", 1)]));
+    }
+
+    #[test]
+    fn wipe_clears_player_data_but_keeps_settings() {
+        let (d, db) = setup();
+        ub(&db, A, "a", "s", &[ring1()]);
+        mark(&db, A, "Ventor's Gamble");
+        db.add_drop(B, "Astramentis").unwrap();
+        db.set_setting("list_channel_id", "42").unwrap();
+        db.add_showcase(A, "Item Class: Belts", "dropped", "", "").unwrap();
+        db.conn
+            .execute("INSERT INTO farms (owner_id, mechanic) VALUES (?, ?)", params![A, MECHANICS[0]])
+            .unwrap();
+
+        let backup = db.backup_dated().unwrap();
+        assert!(backup.contains("t-backup-") && backup.ends_with(".db"));
+        assert!(std::path::Path::new(&backup).is_file());
+
+        assert_eq!(
+            db.wipe_player_data().unwrap(),
+            Wiped { builds: 1, finds: 2, showcases: 1, farms: 1 }
+        );
+        assert!(db.remaining_needs().unwrap().is_empty());
+        assert!(db.recent_found(10).unwrap().is_empty());
+        assert!(db.showcases(10).unwrap().is_empty());
+        assert!(db.all_farms().unwrap().is_empty());
+        assert_eq!(db.get_setting("list_channel_id").unwrap().as_deref(), Some("42"));
+
+        // The backup still has everything.
+        let old = Database::open(&backup).unwrap();
+        assert_eq!(old.recent_found(10).unwrap().len(), 2);
+        assert_eq!(old.showcases(10).unwrap().len(), 1);
+        assert_eq!(old.found_counts(A).unwrap().len(), 1);
+        drop(d);
     }
 
     #[test]
