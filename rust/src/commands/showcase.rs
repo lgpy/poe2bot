@@ -8,8 +8,9 @@ use std::sync::Mutex;
 
 use poise::CreateReply;
 use poise::serenity_prelude as serenity;
-use serenity::{ChannelId, CreateAllowedMentions, MessageId};
+use serenity::{ChannelId, CreateAllowedMentions, CreateAttachment, MessageId};
 
+use crate::card_image;
 use crate::commands::{card_embed, MAX_CHOICES, MAX_LABEL, Reply, author_id, autocomplete, clip, contains_ci, is_admin, name_fn, send};
 use crate::db::{Database, Showcase};
 use crate::showcase::{self, MAX_NOTE, MAX_TEXT, Source};
@@ -71,11 +72,16 @@ pub async fn add(
         (!picture.is_empty()).then(|| picture.clone()),
         site_url.as_deref(),
     );
+    let lead = showcase::lead(&poster.name, how, &item);
+    let picture = card_image::render(ctx.data(), id, &poster.name).await;
     // Plain names only and no allowed mentions: the bot never pings anyone.
-    let msg = CreateReply::default()
-        .allowed_mentions(CreateAllowedMentions::new())
-        .content(showcase::lead(&poster.name, how, &item))
-        .embed(card_embed(&card));
+    let msg = CreateReply::default().allowed_mentions(CreateAllowedMentions::new());
+    let msg = match picture {
+        Some(png) => msg
+            .content(with_site_link(lead, &card.url))
+            .attachment(CreateAttachment::bytes(png, CARD_FILE)),
+        None => msg.content(lead).embed(card_embed(&card)),
+    };
     let handle = ctx.send(msg).await?;
     match handle.message().await {
         Ok(m) => {
@@ -84,6 +90,19 @@ pub async fn add(
         Err(e) => tracing::debug!("Showcase {id}: couldn't read the posted message: {e}"),
     }
     Ok(())
+}
+
+/// File name of the card picture attached to a showcase post.
+const CARD_FILE: &str = "showcase.png";
+
+/// A picture can't be clicked through to the website the way a text card's title can, so the
+/// link goes under the line above it. The angle brackets stop Discord adding a preview.
+fn with_site_link(lead: String, url: &str) -> String {
+    if url.is_empty() {
+        lead
+    } else {
+        format!("{lead}\n[View on the website](<{url}>)")
+    }
 }
 
 /// Settings key of the channel where pasted items become showcases.
@@ -412,16 +431,14 @@ pub async fn on_message(
             lead.push_str(&suffix);
         }
     }
-    let posted = msg
-        .channel_id
-        .send_message(
-            &ctx.http,
-            serenity::CreateMessage::new()
-                .content(lead)
-                .embed(card_embed(&card))
-                .allowed_mentions(CreateAllowedMentions::new()),
-        )
-        .await?;
+    let reply = serenity::CreateMessage::new().allowed_mentions(CreateAllowedMentions::new());
+    let reply = match card_image::render(data, id, &poster.name).await {
+        Some(png) => reply
+            .content(with_site_link(lead, &card.url))
+            .add_file(CreateAttachment::bytes(png, CARD_FILE)),
+        None => reply.content(lead).embed(card_embed(&card)),
+    };
+    let posted = msg.channel_id.send_message(&ctx.http, reply).await?;
     lock_db(&data.db).set_showcase_message(id, posted.channel_id.get(), posted.id.get())?;
     if let Err(e) = msg.delete(&ctx.http).await {
         tracing::warn!("Showcase: couldn't delete the pasted item (needs Manage Messages): {e}");

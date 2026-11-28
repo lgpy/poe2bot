@@ -1,4 +1,5 @@
 pub mod bot;
+pub mod card_image;
 pub mod catalog;
 pub mod classes;
 pub mod commands;

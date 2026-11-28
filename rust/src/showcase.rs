@@ -291,6 +291,7 @@ fn is_hint(line: &str) -> bool {
         "Can be used",
         "Travel to",
         "Use this",
+        "Can only be equipped",
     ]
     .iter()
     .any(|p| l.starts_with(p))
@@ -517,7 +518,7 @@ pub fn parse(text: &str) -> Result<Item, ParseError> {
         let has_mods_elsewhere = !item.mods.is_empty();
         if explicit_sections.len() >= 2 || (has_mods_elsewhere && !explicit_sections.is_empty()) {
             explicit_sections.pop();
-            item.flavour = flavour_candidates.pop().unwrap_or_default();
+            item.flavour = unwrap_lines(&flavour_candidates.pop().unwrap_or_default());
         }
     }
     for s in explicit_sections {
@@ -527,6 +528,19 @@ pub fn parse(text: &str) -> Result<Item, ParseError> {
         return Err(not_item());
     }
     Ok(item)
+}
+
+/// Undo the game's line wrapping in flavour text: a line starting with a lowercase letter
+/// carries on the sentence above. Other breaks (verse, the speaker's name) are kept.
+fn unwrap_lines(text: &str) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        if !out.is_empty() {
+            out.push(if line.starts_with(char::is_lowercase) { ' ' } else { '\n' });
+        }
+        out.push_str(line);
+    }
+    out
 }
 
 /// How a showcased item was got.
@@ -978,6 +992,35 @@ Note: ~price 1 exalted
         assert_eq!(i.mods.len(), 4);
         assert!(i.flavour.starts_with("A man's soul"));
         assert_eq!(i.picture_names(), ["Headhunter", "Heavy Belt"]);
+    }
+
+    #[test]
+    fn equip_hint_is_not_the_flavour() {
+        let i = parse(
+            r#"Item Class: Quivers
+Rarity: Unique
+Cadiro's Gambit
+Primed Quiver
+--------
+Item Level: 79
+--------
+8% increased Attack Speed (implicit)
+--------
+Each Arrow fired is a Blunt Arrow
+--------
+"One can never fully eliminate Chance, but with the right
+machinations, all the outcomes may be turned in your favour..."
+- Cadiro Perandus
+--------
+Can only be equipped if you are wielding a Bow."#,
+        )
+        .unwrap();
+        assert_eq!(i.mods.len(), 1);
+        assert_eq!(
+            i.flavour,
+            r#""One can never fully eliminate Chance, but with the right machinations, all the outcomes may be turned in your favour..."
+- Cadiro Perandus"#
+        );
     }
 
     #[test]
