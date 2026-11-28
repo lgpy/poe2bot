@@ -27,10 +27,10 @@
 </script>
 
 <div class="launch">
-  <span class="muted">{left > 0 ? 'Path of Exile 2 1.0 launches in' : 'Path of Exile 2 1.0 is live!'}</span>
+  <span class="muted">{left > 0 ? '1.0 launches in' : '1.0 is live!'}</span>
   <b class="launch-time">{left > 0 ? time : ''}</b>
   <span class="muted">
-    {#if left <= 0}<a href={PATCH_NOTES_URL} target="_blank" rel="noopener noreferrer">Read the patch notes</a>{/if}
+    {#if left <= 0}<a href={PATCH_NOTES_URL} target="_blank" rel="noopener noreferrer">Patch notes</a>{/if}
   </span>
 </div>
 

@@ -57,9 +57,9 @@
 
 <section>
   <ViewHead title="Showcase">
-    {#snippet help()}The league's best crafts and drops, newest first. <span class="more-help">Copy an item in game with Ctrl+C and paste it in <code>#showcase</code> on Discord, with a note if you like. <code>/showcase remove</code> takes it down.</span>{/snippet}
+    {#snippet help()}Paste items in <code>#showcase</code>.{/snippet}
     {#snippet filters()}
-      <SearchField label="Search" placeholder="Item, base or mod, e.g. evasion" value={app.showcaseQuery} disabled={!data} onchange={(v) => (app.showcaseQuery = v)} />
+      <SearchField label="Search" placeholder="Item or mod" value={app.showcaseQuery} disabled={!data} onchange={(v) => (app.showcaseQuery = v)} />
       <SegmentSwitch label="How it was got" items={sources} value={app.showcaseSource} disabled={!data} onchange={(v) => (app.showcaseSource = v)} />
       <SegmentSwitch label="Rarity" items={rarities} value={app.showcaseRarity} disabled={!data} onchange={(v) => (app.showcaseRarity = v)} />
       <FilterSelect label="Slot" items={slotOptions} value={app.showcaseSlot} disabled={!data} onchange={(v) => (app.showcaseSlot = v)} />
@@ -74,7 +74,7 @@
       {#each shown as { key, row } (key)}
         <ShowcaseCard {data} entry={row} />
       {:else}
-        <div class="empty">{data.showcase.length ? 'No showcased items match these filters.' : 'Nothing showcased yet. Use /showcase add in Discord to post your best craft or drop.'}</div>
+        <div class="empty">{data.showcase.length ? 'No matches.' : 'None yet. Use /showcase add.'}</div>
       {/each}
     </div>
   {/if}

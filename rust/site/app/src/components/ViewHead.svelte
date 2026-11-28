@@ -4,7 +4,7 @@
   interface Props {
     title: string;
     /** The line of help under the title. */
-    help: Snippet;
+    help?: Snippet;
     filters?: Snippet;
   }
   let { title, help, filters }: Props = $props();
@@ -13,7 +13,7 @@
 <div class="vhead">
   <div>
     <h1>{title}</h1>
-    <p class="help">{@render help()}</p>
+    {#if help}<p class="help">{@render help()}</p>{/if}
   </div>
   {#if filters}
     <div class="filters">{@render filters()}</div>

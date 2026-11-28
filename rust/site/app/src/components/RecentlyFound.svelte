@@ -27,10 +27,10 @@
       {#each recent as entry (entry.key)}
         <FoundEntry found={entry.found} />
       {:else}
-        <li class="fempty">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</li>
+        <li class="fempty">None yet. Paste in #found-uniques.</li>
       {/each}
       {#if recent.length}
-        <li class="fempty"><a href="#found-all">See all found uniques</a></li>
+        <li class="fempty"><a href="#found-all">See all</a></li>
       {/if}
     {/if}
   </ol>

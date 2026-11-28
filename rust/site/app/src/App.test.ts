@@ -15,15 +15,15 @@ test('fetches data.json without the cache', async () => {
 });
 
 test.each([
-  ['', '#home', 'Welcome to Fat Ark', 'Fat Ark League Board'],
+  ['', '#home', 'Fat Ark', 'Fat Ark League Board'],
   ['#wanted', '#wanted', 'Wishlist', 'League Board \u{b7} Fat Ark'],
   ['#builds', '#builds', 'Builds', 'League Board \u{b7} Fat Ark'],
   ['#farms', '#farms', 'Farms', 'League Board \u{b7} Fat Ark'],
   ['#players', '#players', 'Players', 'League Board \u{b7} Fat Ark'],
   ['#showcase', '#showcase', 'Showcase', 'League Board \u{b7} Fat Ark'],
   ['#found-all', '#found-all', 'Found uniques', 'League Board \u{b7} Fat Ark'],
-  ['#guide', '#guide', 'New player tips', 'Beginner Guide \u{b7} Fat Ark'],
-  ['#guide-gear', '#guide', 'New player tips', 'Beginner Guide \u{b7} Fat Ark'],
+  ['#guide', '#guide', 'New Player', 'New Player \u{b7} Fat Ark'],
+  ['#guide-gear', '#guide', 'New Player', 'New Player \u{b7} Fat Ark'],
   ['#resources', '#resources', 'Resources', 'Resources \u{b7} Fat Ark'],
 ])('%o lands on its view', async (hash, link, heading, pageTitle) => {
   await start(hash);
@@ -52,13 +52,9 @@ test('following a link moves focus to the new heading', async () => {
   expect(current()).toEqual(['#farms']);
 });
 
-test('the Wishlist link carries the item count, and the help line sums it up', async () => {
+test('the Wishlist link carries the item count', async () => {
   await start('#wanted');
   expect(within(nav()).getByRole('link', { name: `Wishlist ${fixture.items.length}` })).toBeTruthy();
-  const wanting = new Set(fixture.items.flatMap((i) => i.wanters.map((w) => w.player))).size;
-  expect(screen.getByRole('main').textContent).toContain(
-    `${fixture.items.length} uniques wanted by ${wanting} players.`,
-  );
 });
 
 test('Recently found lists the finds, newest first, and links each finder', async () => {
@@ -70,7 +66,7 @@ test('Recently found lists the finds, newest first, and links each finder', asyn
     expect(rows[i]!.textContent).toContain(f.name);
     expect(rows[i]!.querySelector('a.plink')!.getAttribute('href')).toBe(`#player-${f.player}`);
   });
-  expect(within(aside).getByRole('link', { name: 'See all found uniques' }).getAttribute('href')).toBe('#found-all');
+  expect(within(aside).getByRole('link', { name: 'See all' }).getAttribute('href')).toBe('#found-all');
 });
 
 test('names are text, never markup, and external links are safe', async () => {

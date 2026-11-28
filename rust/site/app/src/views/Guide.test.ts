@@ -13,12 +13,12 @@ afterEach(() => void vi.restoreAllMocks());
 test('all three parts are on the page, under the ids the addresses use', async () => {
   await start('#guide');
   expect(['g-builds', 'g-gear', 'g-tips'].map((id) => text(document.getElementById(id)!.querySelector('h2')!))).toEqual([
-    'Recommended builds for new players',
-    'Gear: key modifiers to look for in the campaign',
-    'Campaign tips',
+    'Beginner builds',
+    'Gear',
+    'Tips',
   ]);
   expect(contents().getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#guide-builds', '#guide-gear', '#guide-tips']);
-  expect(highlighted()).toEqual(['Recommended builds']);
+  expect(highlighted()).toEqual(['Beginner builds']);
 });
 
 test('the gear table names each priority for screen readers', async () => {
@@ -39,15 +39,15 @@ test('external links open safely', async () => {
 test('an address naming a part scrolls to it and highlights it', async () => {
   const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
   await start('#guide-tips');
-  expect(highlighted()).toEqual(['Campaign tips']);
+  expect(highlighted()).toEqual(['Tips']);
   await waitFor(() => expect(scroll.mock.contexts.some((el) => (el as Element).id === 'g-tips')).toBe(true));
 });
 
 test('following the menu moves focus to that part', async () => {
   const { user } = await start('#guide');
-  await user.click(contents().getByRole('link', { name: 'Gear to look for' }));
-  await waitFor(() => expect(document.activeElement).toBe(heading('Gear: key modifiers to look for in the campaign')));
-  expect(highlighted()).toEqual(['Gear to look for']);
+  await user.click(contents().getByRole('link', { name: 'Gear' }));
+  await waitFor(() => expect(document.activeElement).toBe(heading('Gear')));
+  expect(highlighted()).toEqual(['Gear']);
 });
 
 test('scrolling highlights the part being read', async () => {
@@ -58,5 +58,5 @@ test('scrolling highlights the part being read', async () => {
   });
   vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000);
   await fireEvent.scroll(window);
-  expect(highlighted()).toEqual(['Gear to look for']);
+  expect(highlighted()).toEqual(['Gear']);
 });

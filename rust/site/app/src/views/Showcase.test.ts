@@ -106,7 +106,7 @@ test('the switches narrow by how it was got and by rarity', async () => {
   await user.click(radio('Rarity', 'Rare'));
   expect(names()).toEqual(['Sorrow Nock']);
   await user.click(radio('Rarity', 'Unique'));
-  expect(within(main()).getByText('No showcased items match these filters.')).toBeTruthy();
+  expect(within(main()).getByText('No matches.')).toBeTruthy();
 });
 
 test('the dropdowns offer only the slots and players on show', async () => {
@@ -142,5 +142,5 @@ test('the filters keep their values across views', async () => {
 
 test('with nothing showcased it says how to add something', async () => {
   await start('#showcase', { ...fixture, showcase: [] });
-  expect(within(main()).getByText('Nothing showcased yet. Use /showcase add in Discord to post your best craft or drop.')).toBeTruthy();
+  expect(within(main()).getByText('None yet. Use /showcase add.')).toBeTruthy();
 });

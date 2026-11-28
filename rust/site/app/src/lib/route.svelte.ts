@@ -39,7 +39,7 @@ export function titleFor(route: Route, data: LeagueData | null): string | null {
     const who = playerKnown(data, route.player) ? nameOf(data, route.player) : 'Player not found';
     return `${who} \u{b7} Fat Ark League Board`;
   }
-  if (route.page === 'guide') return 'Beginner Guide \u{b7} Fat Ark';
+  if (route.page === 'guide') return 'New Player \u{b7} Fat Ark';
   if (route.page === 'resources') return 'Resources \u{b7} Fat Ark';
   if (route.page === 'board') return 'League Board \u{b7} Fat Ark';
   return 'Fat Ark League Board';

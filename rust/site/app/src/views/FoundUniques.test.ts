@@ -35,7 +35,6 @@ test('lists every find in the bot order, with its finder and date', async () => 
   const time = rows()[0]!.querySelector('time')!;
   expect(time.getAttribute('datetime')).toBe(new Date(AT).toISOString());
   expect(time.getAttribute('title')).toBe(new Date(AT).toLocaleString());
-  expect(main().querySelector('.help')!.textContent).toContain('4 uniques found by 3 players.');
 });
 
 test('finders link to their page and wiki names to the wiki, safely', async () => {
@@ -54,7 +53,6 @@ test('the player filter lists whoever found most first, with counts, and narrows
   expect(options().map((o) => o.textContent!.trim())).toEqual(['All', 'Zed (2)', '(left server) (1)', 'Amy (1)']);
   await user.click(screen.getByRole('option', { name: 'Zed (2)', hidden: true }));
   expect(column(0)).toEqual(['Headhunter', 'Temporalis']);
-  expect(main().querySelector('.help')!.textContent).toContain('4 uniques found by 3 players.');
 });
 
 test('the search matches unique and player names, together with the filter', async () => {
@@ -65,7 +63,7 @@ test('the search matches unique and player names, together with the filter', asy
   await user.type(search(), 'blood');
   await user.click(filter());
   await user.click(screen.getByRole('option', { name: 'Zed (2)', hidden: true }));
-  expect(within(main()).getByText('No found uniques match these filters.')).toBeTruthy();
+  expect(within(main()).getByText('No matches.')).toBeTruthy();
   expect(location.hash).toBe('#found-all');
 });
 
@@ -87,8 +85,7 @@ test('both filters keep their values across views', async () => {
 test('with nothing found it says how to add one', async () => {
   await start('#found-all', { ...fixture, found: [] });
   expect(
-    within(main()).getByText('Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.'),
+    within(main()).getByText('None yet. Paste in #found-uniques.'),
   ).toBeTruthy();
-  expect(main().querySelector('.help')!.textContent).toContain('Every unique the league has found.');
   expect(rows()).toHaveLength(0);
 });

@@ -52,13 +52,12 @@ test('build-enabling cards sit above nice-to-have rows, with a section per slot 
   expect([...main().querySelectorAll('.ntable thead th')].map(text)).toEqual(['Unique', 'Wanted by']);
 });
 
-test('wanters link to their pages, and the help line sums up', async () => {
+test('wanters link to their pages', async () => {
   await start('#wanted', league);
   const card = within(main()).getByRole('button', { name: 'Mageblood' }).closest('article')!;
   expect(text(card.querySelector('.who')!)).toBe('Wanted by Amy, Zed \u{d7}2');
   expect(within(card).getByRole('link', { name: 'Amy' }).getAttribute('href')).toBe(`#player-${B}`);
   expect(card.getAttribute('role')).toBeNull();
-  expect(text(main().querySelector('.help')!)).toContain('5 uniques wanted by 2 players.');
 });
 
 test('the tier switch shows one tier or both', async () => {
@@ -81,7 +80,7 @@ test('the slot filter offers the slots in the bot order and narrows both tiers',
   }));
   await user.click(option('Ring'));
   expect(cards()).toEqual(['Ring of Testing']);
-  expect(within(main()).getByText('No nice-to-have items match these filters.')).toBeTruthy();
+  expect(within(main()).getByText('No matches.')).toBeTruthy();
 });
 
 test('the player filter lists everyone with a wish or a build, and can be typed in', async () => {
@@ -113,7 +112,7 @@ test('the top bar search matches item, base, class and player names', async () =
   expect(cards()).toEqual(['Ring of Testing']);
   await user.clear(search());
   await user.type(search(), 'qqq');
-  expect(within(main()).getByText('No build-enabling items match these filters.')).toBeTruthy();
+  expect(within(main()).getAllByText('No matches.')).toHaveLength(2);
   expect(sections()).toEqual(['Build-enabling \u{b7} 0', 'Nice to have \u{b7} 0']);
 });
 
@@ -145,9 +144,8 @@ test('a name that matches no player says so', async () => {
 
 test('with an empty wishlist each tier says so', async () => {
   await start('#wanted', { ...fixture, items: [] });
-  expect(within(main()).getByText('Nobody needs a build-enabling unique right now.')).toBeTruthy();
-  expect(within(main()).getByText('Nothing on the list yet. Add a build in Discord with /build add.')).toBeTruthy();
-  expect(text(main().querySelector('.help')!)).toContain('Nobody needs a unique right now.');
+  expect(within(main()).getByText('None yet.')).toBeTruthy();
+  expect(within(main()).getByText('None yet. Use /build add.')).toBeTruthy();
 });
 
 test('a card opens its details: who wants it, how many and how much', async () => {

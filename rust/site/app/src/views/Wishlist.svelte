@@ -10,7 +10,6 @@
   import { useApp } from '../lib/app-state.svelte';
   import type { Item } from '../lib/data';
   import { bySlot, slotLabel, slotRank } from '../lib/slots';
-  import { plural } from '../lib/text';
 
   const app = useApp();
   const data = $derived(app.data);
@@ -53,18 +52,11 @@
   const coreSlots = $derived(
     [...new Set(core.map((i) => i.slot))].map((slot) => ({ slot, items: core.filter((i) => i.slot === slot) })),
   );
-
-  const summary = $derived.by(() => {
-    if (!data) return 'Uniques the league still needs.';
-    if (!data.items.length) return 'Nobody needs a unique right now.';
-    const wanting = new Set(data.items.flatMap((i) => i.wanters.map((w) => w.id))).size;
-    return `${plural(data.items.length, 'unique')} wanted by ${plural(wanting, 'player')}.`;
-  });
 </script>
 
 <section>
   <ViewHead title="Wishlist">
-    {#snippet help()}{summary} <span class="more-help">Found one? Paste it in <code>#found-uniques</code> on Discord and it comes off your wishlist.</span>{/snippet}
+    {#snippet help()}Found one? Paste in <code>#found-uniques</code>.{/snippet}
     {#snippet filters()}
       <SegmentSwitch label="Tier" items={tiers} value={app.wishlistTier} disabled={!data} onchange={(v) => (app.wishlistTier = v)} />
       <FilterSelect label="Slot" items={slotOptions} value={app.wishlistSlot} disabled={!data} onchange={(v) => (app.wishlistSlot = v)} />
@@ -81,7 +73,7 @@
         <h3 class="sub">{slotLabel(group.slot)}</h3>
         <ItemGrid items={group.items} />
       {:else}
-        <div class="empty">{data.items.length ? 'No build-enabling items match these filters.' : 'Nobody needs a build-enabling unique right now.'}</div>
+        <div class="empty">{data.items.length ? 'No matches.' : 'None yet.'}</div>
       {/each}
     {/if}
     {#if app.wishlistTier !== 'core'}
@@ -89,7 +81,7 @@
       {#if nice.length}
         <ItemTable items={nice} grouped />
       {:else}
-        <div class="empty">{data.items.length ? 'No nice-to-have items match these filters.' : 'Nothing on the list yet. Add a build in Discord with /build add.'}</div>
+        <div class="empty">{data.items.length ? 'No matches.' : 'None yet. Use /build add.'}</div>
       {/if}
     {/if}
   {/if}

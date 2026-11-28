@@ -64,5 +64,5 @@ test('with nobody farming, every mechanic is on the Nobody yet line', async () =
 
 test('no mechanics at all says so', async () => {
   await start('#farms', { ...fixture, mechanics: [] });
-  expect(within(main()).getByText('No mechanics listed.')).toBeTruthy();
+  expect(within(main()).getByText('None yet.')).toBeTruthy();
 });

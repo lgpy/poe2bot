@@ -10,9 +10,9 @@
   let { part }: Props = $props();
 
   const contents: Record<GuidePart, string> = {
-    builds: 'Recommended builds',
-    gear: 'Gear to look for',
-    tips: 'Campaign tips',
+    builds: 'Beginner builds',
+    gear: 'Gear',
+    tips: 'Tips',
   };
   // Priority 1 shows three chevrons, priority 2 shows two.
   const gear: { slot: string; mods: { text: string; priority: 1 | 2 }[] }[] = [
@@ -50,9 +50,7 @@
     <symbol id="chevrons-2" viewBox="0 0 14 16"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="1.5,8.5 7,3.2 12.5,8.5" /><polyline points="3,12.4 7,8.4 11,12.4" /></g></symbol>
   </svg>
 
-  <ViewHead title="New player tips">
-    {#snippet help()}Path of Exile 2: a quick start guide for new players.{/snippet}
-  </ViewHead>
+  <ViewHead title="New Player" />
 
   <div class="glayout">
     <nav class="toc" aria-label="On this page">
@@ -62,11 +60,11 @@
     </nav>
     <div>
       <section class="gsec" id="g-builds">
-        <h2 class="sec">Recommended builds for new players</h2>
+        <h2 class="sec">Beginner builds</h2>
       </section>
       <section class="gsec" id="g-gear">
-        <h2 class="sec">Gear: key modifiers to look for in the campaign</h2>
-        <DataTable kind="gtable" heads={['Slot', 'Modifier to look for']}>
+        <h2 class="sec">Gear</h2>
+        <DataTable kind="gtable" heads={['Slot', 'Look for']}>
           {#each gear as row (row.slot)}
             <tr>
               <td class="slot">{row.slot}</td>
@@ -83,13 +81,13 @@
         </DataTable>
       </section>
       <section class="gsec" id="g-tips">
-        <h2 class="sec">Campaign tips</h2>
+        <h2 class="sec">Tips</h2>
         <ul class="gtips">
-          <li><strong>Grab every permanent buff.</strong> The campaign hands out permanent stat rewards along the way. <a href="https://maxroll.gg/poe2/getting-started/permanent-stats-from-campaign" target="_blank" rel="noopener noreferrer">See the full list on Maxroll</a>.</li>
-          <li><strong>Check town vendors for upgrades.</strong> Most build guides include a regex you can paste into the vendor search to highlight the good items.</li>
-          <li><strong>Keep your flasks current.</strong> Swap in a better life or mana flask as soon as you find one.</li>
-          <li><strong>Identify rares before selling.</strong> Rare items fetch more from vendors once you've identified them with a Scroll of Wisdom.</li>
-          <li><strong>Pick up optional league mechanic rewards.</strong> <a href="https://mobalytics.gg/poe-2/guides/league-mechanic-campaign-reward-cheat-sheet" target="_blank" rel="noopener noreferrer">See the league mechanic reward cheat sheet on Mobalytics</a>.</li>
+          <li><strong>Permanent buffs:</strong> grab them all. <a href="https://maxroll.gg/poe2/getting-started/permanent-stats-from-campaign" target="_blank" rel="noopener noreferrer">Maxroll list</a></li>
+          <li><strong>Vendors:</strong> check for upgrades. Build guides have search regexes.</li>
+          <li><strong>Flasks:</strong> upgrade as you go.</li>
+          <li><strong>Rares:</strong> identify before selling.</li>
+          <li><strong>League rewards:</strong> grab the optional ones. <a href="https://mobalytics.gg/poe-2/guides/league-mechanic-campaign-reward-cheat-sheet" target="_blank" rel="noopener noreferrer">Mobalytics list</a></li>
         </ul>
       </section>
     </div>

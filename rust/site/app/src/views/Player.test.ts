@@ -85,14 +85,7 @@ test('farms are listed in the bot order with their pictures', async () => {
 
 test('a player with nothing yet gets a line under each heading', async () => {
   await start(`#player-${B}`, { ...league, items: [] });
-  for (const line of [
-    'No builds registered.',
-    'No build-enabling uniques needed.',
-    'Nothing nice to have on the list.',
-    'Not farming anything listed.',
-  ]) {
-    expect(within(main()).getByText(line)).toBeTruthy();
-  }
+  expect([...main().querySelectorAll('.empty')].map(text)).toEqual(['None yet.', 'None.', 'None.', 'None.']);
   expect(main().querySelector('header .sigil')).toBeNull();
 });
 
@@ -105,7 +98,7 @@ test('following a wanter moves to their page and its heading', async () => {
 test('an unknown key says the player is not found, with a way back', async () => {
   await start('#player-p9999999999', league);
   const alert = within(main()).getByRole('alert');
-  expect(text(alert)).toBe('Player not foundNobody on the board has this link any more. See all players.');
+  expect(text(alert)).toBe('Player not foundSee all players');
   expect(within(alert).getByRole('link', { name: 'See all players' }).getAttribute('href')).toBe('#players');
   await waitFor(() => expect(document.title).toBe('Player not found \u{b7} Fat Ark League Board'));
 });

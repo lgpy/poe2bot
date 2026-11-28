@@ -31,15 +31,13 @@
 
 <section>
   <ViewHead title="Farms">
-    {#snippet help()}What the league is farming. Pick yours with <code>/farming</code> in Discord.{/snippet}
+    {#snippet help()}Pick with <code>/farming</code>.{/snippet}
   </ViewHead>
-
-  <h2 class="sec">Players per mechanic</h2>
 
   {#if !app.data}
     <ViewStatus loading="Loading farms" />
   {:else if !rows.length}
-    <div class="empty">No mechanics listed.</div>
+    <div class="empty">None yet.</div>
   {:else}
     <MeterPanel {nobody}>
       {#each used as row (row.name)}

@@ -32,7 +32,6 @@ test('everyone is listed by name, farmers with no builds included', async () => 
   expect(names()).toEqual(['Amy', 'Fay', 'No Key', 'Zed']);
   expect(text(cards()[1]!)).toContain('No builds yet');
   expect(text(cards()[1]!.querySelector('.counts')!)).toBe('0 builds 0 build-enabling 0 nice to have 1 farm');
-  expect(main().querySelector('.help')!.textContent).toContain('4 players on the board.');
 });
 
 test('a card links to the player page, except without a proper key', async () => {
@@ -62,7 +61,7 @@ test('the search narrows by name, and says when nothing matches', async () => {
   expect(names()).toEqual(['Amy']);
   await user.clear(search());
   await user.type(search(), 'qqq');
-  expect(within(main()).getByText('No player matches that name.')).toBeTruthy();
+  expect(within(main()).getByText('No matches.')).toBeTruthy();
   expect(location.hash).toBe('#players');
 });
 
@@ -79,5 +78,5 @@ test('the search keeps its text across views', async () => {
 
 test('with nobody at all it says how to join', async () => {
   await start('#players', { ...fixture, players: {}, builds: [], items: [], farms: {} });
-  expect(within(main()).getByText('No players yet. Add a build in Discord with /build add.')).toBeTruthy();
+  expect(within(main()).getByText('None yet. Use /build add.')).toBeTruthy();
 });

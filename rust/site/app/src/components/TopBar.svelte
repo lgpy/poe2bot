@@ -48,7 +48,7 @@
       <FieldLabel class="sr">Search uniques or players</FieldLabel>
       <Input
         type="search"
-        placeholder="Search uniques or players"
+        placeholder="Search"
         autocomplete="off"
         value={app.search}
         onValueChange={(value) => {

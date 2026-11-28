@@ -107,7 +107,7 @@
     {:else}
       <Resources />
     {/if}
-    <footer class="note">This board comes from the league's Discord bot and updates within a minute of any change. Item data and pictures: <a href="https://www.poe2wiki.net" target="_blank" rel="noopener noreferrer">poe2wiki.net</a>.</footer>
+    <footer class="note">Data: <a href="https://www.poe2wiki.net" target="_blank" rel="noopener noreferrer">poe2wiki.net</a></footer>
   </main>
   <RecentlyFound />
 </div>

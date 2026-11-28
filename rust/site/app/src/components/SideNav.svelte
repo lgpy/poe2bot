@@ -26,7 +26,7 @@
     {
       name: 'Help',
       links: [
-        { href: '#guide', label: 'New player tips', page: 'guide' },
+        { href: '#guide', label: 'New Player', page: 'guide' },
         { href: '#resources', label: 'Resources', page: 'resources' },
       ],
     },

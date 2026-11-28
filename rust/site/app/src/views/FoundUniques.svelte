@@ -10,7 +10,6 @@
   import { useApp } from '../lib/app-state.svelte';
   import { nameOf } from '../lib/data';
   import { keyed } from '../lib/keys';
-  import { plural } from '../lib/text';
 
   const app = useApp();
   const data = $derived(app.data);
@@ -40,18 +39,12 @@
     );
   });
 
-  const summary = $derived(
-    data?.found.length
-      ? `${plural(data.found.length, 'unique')} found by ${plural(finders.length, 'player')}.`
-      : 'Every unique the league has found.',
-  );
-
   const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 </script>
 
 <section>
   <ViewHead title="Found uniques">
-    {#snippet help()}{summary} Paste yours in <code>#found-uniques</code> on Discord.{/snippet}
+    {#snippet help()}Paste in <code>#found-uniques</code>.{/snippet}
     {#snippet filters()}
       <SearchField label="Search" placeholder="Unique or player" value={app.foundQuery} disabled={!data} onchange={(v) => (app.foundQuery = v)} />
       <FilterSelect label="Player" items={options} value={app.foundPlayer} disabled={!data} onchange={(v) => (app.foundPlayer = v)} />
@@ -61,9 +54,9 @@
   {#if !data}
     <ViewStatus loading="Loading found uniques" />
   {:else if !data.found.length}
-    <div class="empty">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</div>
+    <div class="empty">None yet. Paste in #found-uniques.</div>
   {:else if !rows.length}
-    <div class="empty">No found uniques match these filters.</div>
+    <div class="empty">No matches.</div>
   {:else}
     <DataTable kind="ftable" heads={['Unique', 'Found by', 'When']}>
       {#each rows as { key, row } (key)}

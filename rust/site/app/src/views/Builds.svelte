@@ -12,7 +12,6 @@
   import { useApp } from '../lib/app-state.svelte';
   import { ccClass, NO_ASC, UNKNOWN_CLASS } from '../lib/classes';
   import { keyed } from '../lib/keys';
-  import { plural } from '../lib/text';
 
   const app = useApp();
   const data = $derived(app.data);
@@ -53,23 +52,17 @@
       (b) => `${b.id}|${b.name}`,
     ),
   );
-
-  const summary = $derived.by(() => {
-    if (!data) return 'What the league is playing.';
-    if (!data.builds.length) return 'No builds yet.';
-    return `${plural(data.builds.length, 'build')} from ${plural(new Set(data.builds.map((b) => b.id)).size, 'player')}.`;
-  });
 </script>
 
 <section>
   <ViewHead title="Builds">
-    {#snippet help()}{summary} Add yours with <code>/build add</code> in Discord.{/snippet}
+    {#snippet help()}Add with <code>/build add</code>.{/snippet}
     {#snippet filters()}
       <FilterSelect label="Class" items={options} value={app.buildsClass} disabled={!data} onchange={(v) => (app.buildsClass = v)} />
     {/snippet}
   </ViewHead>
 
-  <h2 class="sec">Class popularity</h2>
+  <h2 class="sec">Classes</h2>
   {#if data}
     <MeterPanel {nobody}>
       {#each used as group (group.name)}
@@ -81,7 +74,7 @@
     </MeterPanel>
   {/if}
 
-  <h2 class="sec">Who plays what</h2>
+  <h2 class="sec">Builds</h2>
   {#if !data}
     <ViewStatus loading="Loading builds" />
   {:else if shown.length}
@@ -96,9 +89,9 @@
       {/each}
     </DataTable>
   {:else if data.builds.length}
-    <div class="empty">Nobody is playing {app.buildsClass} yet.</div>
+    <div class="empty">No {app.buildsClass} builds yet.</div>
   {:else}
-    <div class="empty">No builds yet. Add one in Discord with /build add.</div>
+    <div class="empty">None yet. Use /build add.</div>
   {/if}
 </section>
 

@@ -38,7 +38,7 @@
     <ViewStatus loading="Loading player" />
   {:else if !info}
     <a class="back" href="#players">&larr; All players</a>
-    <div class="empty state error" role="alert"><b>Player not found</b><span>Nobody on the board has this link any more. <a href="#players">See all players</a>.</span></div>
+    <div class="empty state error" role="alert"><b>Player not found</b><span><a href="#players">See all players</a></span></div>
   {:else}
     <a class="back" href="#players">&larr; All players</a>
     <header class="phead">
@@ -64,21 +64,21 @@
         {/each}
       </DataTable>
     {:else}
-      <div class="empty">No builds registered.</div>
+      <div class="empty">None yet.</div>
     {/if}
 
     <SectionLabel text="Still needs: build-enabling" count={info.core.length} tier="core" />
     {#if info.core.length}
       <ItemGrid items={inOrder(info.core)} />
     {:else}
-      <div class="empty">No build-enabling uniques needed.</div>
+      <div class="empty">None.</div>
     {/if}
 
     <SectionLabel text="Still needs: nice to have" count={info.nice.length} tier="nice" />
     {#if info.nice.length}
       <ItemTable items={inOrder(info.nice)} />
     {:else}
-      <div class="empty">Nothing nice to have on the list.</div>
+      <div class="empty">None.</div>
     {/if}
 
     <SectionLabel text="Farming" count={info.farms.length} />
@@ -89,7 +89,7 @@
         {/each}
       </div>
     {:else}
-      <div class="empty">Not farming anything listed.</div>
+      <div class="empty">None.</div>
     {/if}
   {/if}
 </section>

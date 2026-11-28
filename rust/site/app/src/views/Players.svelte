@@ -8,7 +8,6 @@
   import { classIcon } from '../lib/classes';
   import { playerHref } from '../lib/data';
   import { playerInfo } from '../lib/players';
-  import { plural } from '../lib/text';
 
   const app = useApp();
   const data = $derived(app.data);
@@ -23,16 +22,10 @@
         return { info, icon: classIcon(data, info.mainClass), href: playerHref(p.id) };
       });
   });
-
-  const summary = $derived.by(() => {
-    if (!data) return 'Everyone on the board.';
-    return data.everyone.length ? `${plural(data.everyone.length, 'player')} on the board.` : 'No players yet.';
-  });
 </script>
 
 <section>
   <ViewHead title="Players">
-    {#snippet help()}{summary} Pick a name to see their builds and what they still need.{/snippet}
     {#snippet filters()}
       <SearchField label="Search" placeholder="Player name" value={app.playersQuery} disabled={!data} onchange={(v) => (app.playersQuery = v)} />
     {/snippet}
@@ -57,7 +50,7 @@
           <PlayerCounts {info} />
         </svelte:element>
       {:else}
-        <div class="empty">{data.everyone.length ? 'No player matches that name.' : 'No players yet. Add a build in Discord with /build add.'}</div>
+        <div class="empty">{data.everyone.length ? 'No matches.' : 'None yet. Use /build add.'}</div>
       {/each}
     </div>
   {/if}

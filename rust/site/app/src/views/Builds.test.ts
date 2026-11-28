@@ -87,7 +87,7 @@ test('the filter offers All and every class', async () => {
 test('a class nobody plays says so', async () => {
   const { user } = await start('#builds', league);
   await choose(user, 'Monk');
-  expect(within(main()).getByText('Nobody is playing Monk yet.')).toBeTruthy();
+  expect(within(main()).getByText('No Monk builds yet.')).toBeTruthy();
   expect(tableRows()).toHaveLength(0);
 });
 
@@ -112,8 +112,8 @@ test('"/" is left alone while the filter has focus', async () => {
 
 test('no builds at all says how to add one', async () => {
   await start('#builds', { ...fixture, builds: [] });
-  expect(within(main()).getByText('No builds yet. Add one in Discord with /build add.')).toBeTruthy();
-  expect(main().querySelector('.help')!.textContent).toContain('No builds yet. Add yours with');
+  expect(within(main()).getByText('None yet. Use /build add.')).toBeTruthy();
+  expect(main().querySelector('.help')!.textContent).toContain('Add with');
   expect(meterRows()).toHaveLength(0);
 });
 

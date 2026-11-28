@@ -4,9 +4,7 @@
 </script>
 
 <section>
-  <ViewHead title="Resources">
-    {#snippet help()}Useful tools and links.{/snippet}
-  </ViewHead>
+  <ViewHead title="Resources" />
 
   {#each RESOURCES as group (group.title)}
     <div>
