@@ -325,6 +325,27 @@ footer.note { margin-top: 36px; color: var(--muted); font-size: .85rem; border-t
   .spinner { animation: spin .9s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 }
+
+/* Class colours: --cc is the class accent (players, class cards, popularity bars) */
+.cc-warrior{--cc:#d0533f}.cc-mercenary{--cc:#e08b3c}.cc-huntress{--cc:#d9b54a}.cc-ranger{--cc:#7cb84f}
+.cc-druid{--cc:#3fae93}.cc-monk{--cc:#4fa3d9}.cc-sorceress{--cc:#6f86f0}.cc-witch{--cc:#a978de}.cc-duelist{--cc:#b8c0cc}.cc-shadow{--cc:#d0679a}
+[class*="cc-"]{--cc-soft:color-mix(in srgb,var(--cc) 16%,transparent)}
+.bar .track{background:color-mix(in srgb,var(--cc,var(--gold)) 14%,var(--panel-2))}
+.bar .fill{background:var(--cc,var(--gold))}
+.cls{border-top:3px solid var(--cc,var(--line));background:linear-gradient(180deg,var(--cc-soft,transparent),transparent 70px),var(--panel)}
+.cls .sigil{border-color:var(--cc,#5a4a30);box-shadow:0 0 0 2px color-mix(in srgb,var(--cc,#5a4a30) 30%,transparent)}
+.cls h3,.cls .asc .an{color:var(--cc,var(--gold))}
+.pcard{position:relative;border-left-color:var(--cc,var(--gold))}
+.pcard .pcls{color:var(--cc,var(--gold))}
+.pcard .pbadge{position:absolute;top:8px;right:10px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--cc-soft);border:1px solid var(--cc)}
+.pcard .pbadge img{width:24px;height:24px;object-fit:contain}
+.pcard .pname{padding-right:36px}
+.phead.themed{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;align-items:center;padding:16px;margin-top:6px;border:1px solid var(--line);border-left:4px solid var(--cc);border-radius:8px;background:linear-gradient(90deg,var(--cc-soft),transparent 60%),var(--panel)}
+.phead.themed .pemblem{grid-row:span 3;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;border:2px solid var(--cc);background:radial-gradient(circle,color-mix(in srgb,var(--cc) 25%,#15120c),#15120c);box-shadow:0 0 18px color-mix(in srgb,var(--cc) 35%,transparent)}
+.phead.themed .pemblem img{width:50px;height:50px;object-fit:contain}
+.phead.themed h2{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.phead.themed .pcls{color:var(--cc)}
+.mainbadge{font:600 .72rem var(--font-body);letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:999px;color:var(--cc);background:var(--cc-soft);border:1px solid color-mix(in srgb,var(--cc) 50%,transparent)}
 </style>
 </head>
 <body data-state="loading">

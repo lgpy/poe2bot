@@ -282,6 +282,16 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape") closeItem(); });
 
+
+// ---------- Class colours ----------
+// cc-<class> sets the --cc accent in CSS; only plain one-word class names get one.
+const ccClass = name => (name && /^[a-z]+$/i.test(name) ? ` cc-${name.toLowerCase()}` : "");
+function mainClass(builds) {
+  const n = new Map();
+  for (const b of builds) if (b.cls) n.set(b.cls, (n.get(b.cls) || 0) + 1);
+  return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || "";
+}
+const classIcon = name => (CLASSES.find(c => c.name === name) || {}).icon || null;
 // ---------- Builds ----------
 function fillClassFilter() {
   $("#cls").innerHTML = `<option value="">All classes</option>` + CLASSES.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
@@ -296,7 +306,7 @@ function classCard(title, icon, builds, letterOverride) {
   for (const b of builds) { const a = b.asc || NO_ASC; if (!ascs.has(a)) ascs.set(a, []); ascs.get(a).push(b); }
   const players = a => new Set(ascs.get(a).map(x => x.id)).size;
   const order = [...ascs.keys()].sort((a, b) => players(b) - players(a) || a.localeCompare(b));
-  return `<article class="cls"><header>${sigil(letterOverride || title, icon)}<h3>${esc(title)}</h3><span class="count">${plural(n, "player")}</span></header>
+  return `<article class="cls${ccClass(title)}"><header>${sigil(letterOverride || title, icon)}<h3>${esc(title)}</h3><span class="count">${plural(n, "player")}</span></header>
     ${order.map(a => `<div class="asc"><div class="an">${esc(a)}<small>${players(a)}</small></div>
       <ul>${ascs.get(a).slice().sort((x, y) => x.p.localeCompare(y.p) || x.name.localeCompare(y.name)).map(b => `<li>${playerLink(b.id, `<b>${esc(b.p)}</b>`, "plink")} <span>— ${esc(b.name)}</span>${buildLink(b)}</li>`).join("")}</ul></div>`).join("")}
   </article>`;
@@ -307,7 +317,7 @@ function renderBuilds() {
   const players = c => new Set(BUILDS.filter(b => b.cls === c).map(b => b.id)).size;
   const counts = CLASSES.map(c => [c, players(c.name)]).sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name));
   const max = Math.max(1, ...counts.map(c => c[1]));
-  $("#classbars").innerHTML = counts.map(([c, n]) => `<div class="bar"><span class="bname">${c.icon ? `<img src="${esc(c.icon)}" alt="">` : `<span class="bph"></span>`}${esc(c.name)}</span><div class="track"><div class="fill" data-pct="${((n / max) * 100).toFixed(1)}"></div></div><span class="num">${n}</span></div>`).join("");
+  $("#classbars").innerHTML = counts.map(([c, n]) => `<div class="bar${ccClass(c.name)}"><span class="bname">${c.icon ? `<img src="${esc(c.icon)}" alt="">` : `<span class="bph"></span>`}${esc(c.name)}</span><div class="track"><div class="fill" data-pct="${((n / max) * 100).toFixed(1)}"></div></div><span class="num">${n}</span></div>`).join("");
   // Widths are set through the CSSOM (not style="" attributes) so the CSP needs no inline styles.
   document.querySelectorAll("#classbars .fill").forEach(f => { f.style.width = `${Number(f.dataset.pct) || 0}%`; });
   const shown = counts.filter(([c, n]) => n > 0 && (!sel || c.name === sel));
@@ -337,9 +347,10 @@ function renderPlayers() {
   $("#players").innerHTML = shown.length ? shown.map(({ id }) => {
     const p = playerInfo(id);
     const cls = p.classes.length ? `<div class="pcls">${p.classes.map(esc).join(", ")}</div>` : `<div class="pcls none">No builds yet</div>`;
-    const inner = `<div class="pname">${esc(p.name)}</div>${cls}${countsHtml(p)}`;
+    const main = mainClass(p.builds), ic = classIcon(main);
+    const inner = `${ic ? `<span class="pbadge"><img src="${esc(ic)}" alt="${esc(main)}"></span>` : ""}<div class="pname">${esc(p.name)}</div>${cls}${countsHtml(p)}`;
     const h = playerHref(id);
-    return h ? `<a class="pcard" href="${esc(h)}">${inner}</a>` : `<div class="pcard">${inner}</div>`;
+    return h ? `<a class="pcard${ccClass(main)}" href="${esc(h)}">${inner}</a>` : `<div class="pcard${ccClass(main)}">${inner}</div>`;
   }).join("")
     : `<div class="empty">${EVERYONE.length ? "No player matches that name." : "No players yet. Add a build in Discord with /build add."}</div>`;
 }
@@ -355,7 +366,10 @@ function renderPlayer(id) {
   }
   const p = playerInfo(id);
   document.title = `${p.name} · Fat Ark League Board`;
-  let html = `${back}<header class="phead"><h2>${esc(p.name)}</h2>`
+  const main = mainClass(p.builds), ic = classIcon(main);
+  let html = `${back}<header class="phead${main ? " themed" + ccClass(main) : ""}">`
+    + (main ? `<span class="pemblem">${ic ? `<img src="${esc(ic)}" alt="">` : esc(main[0])}</span>` : "")
+    + `<h2>${esc(p.name)}${main ? `<span class="mainbadge">${esc(main)} main</span>` : ""}</h2>`
     + (p.classes.length ? `<div class="pcls">${p.classes.map(esc).join(", ")}</div>` : "")
     + `${countsHtml(p)}</header>`;
   html += `<h2 class="sec">Builds</h2>`;
