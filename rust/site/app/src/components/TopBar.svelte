@@ -34,7 +34,7 @@
 <svelte:window onkeydown={slash} />
 
 <header class="top">
-  <a class="logo" href="#home"><img src="img/site/logo.png" alt="" width="32" height="32"><b>Fat Ark</b><small>League Board</small></a>
+  <a class="logo" href="#home"><img src="img/site/logo.png" alt="" width="48" height="48"><b>Fat Ark</b><small>League Board</small></a>
   <span class="spacer"></span>
   <button type="button" class="iconbtn" aria-label="Search" aria-expanded={app.searchOpen} onclick={() => openSearch(!app.searchOpen)}>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -73,7 +73,7 @@
     border-bottom: 1px solid var(--line);
   }
   .logo { display: flex; align-items: center; gap: 10px; min-height: 40px; text-decoration: none; color: var(--fg); }
-  .logo img { width: 32px; height: 32px; object-fit: contain; }
+  .logo img { width: 48px; height: 48px; object-fit: contain; }
   .logo b { font: 700 17px var(--font-title); letter-spacing: -.01em; }
   .logo small { color: var(--muted); font-size: 13px; }
   .spacer { flex: 1; }
