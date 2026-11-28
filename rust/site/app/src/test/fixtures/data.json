@@ -1,0 +1,538 @@
+{
+  "generated_at": "2026-11-28T14:31:18Z",
+  "slot_order": [
+    "Weapon",
+    "Offhand",
+    "Helmet",
+    "Body Armour",
+    "Gloves",
+    "Boots",
+    "Amulet",
+    "Ring",
+    "Belt",
+    "Flask",
+    "Charm",
+    "Jewel",
+    "Other"
+  ],
+  "players": {
+    "p197187317c": "Lar Ping",
+    "pd181d8b6a7": "The Director"
+  },
+  "items": [
+    {
+      "name": "Headhunter",
+      "base": "Heavy Belt",
+      "item_class": "Belt",
+      "slot": "Belt",
+      "image": "img/items/headhunter.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Headhunter",
+      "core": true,
+      "wanters": [
+        {
+          "player": "pd181d8b6a7",
+          "remaining": 1,
+          "core": true
+        }
+      ]
+    },
+    {
+      "name": "Lavianga's Spirits",
+      "base": "Gargantuan Mana Flask",
+      "item_class": "Mana Flask",
+      "slot": "Flask",
+      "image": "img/items/lavianga-s-spirits.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Lavianga%27s_Spirits",
+      "core": false,
+      "wanters": [
+        {
+          "player": "p197187317c",
+          "remaining": 1,
+          "core": false
+        }
+      ]
+    },
+    {
+      "name": "Mageblood",
+      "base": "Utility Belt",
+      "item_class": "Belt",
+      "slot": "Belt",
+      "image": "img/items/mageblood.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Mageblood",
+      "core": true,
+      "wanters": [
+        {
+          "player": "p197187317c",
+          "remaining": 1,
+          "core": true
+        }
+      ]
+    },
+    {
+      "name": "Nascent Hope",
+      "base": "Thawing Charm",
+      "item_class": "Charm",
+      "slot": "Charm",
+      "image": "img/items/nascent-hope.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Nascent_Hope",
+      "core": false,
+      "wanters": [
+        {
+          "player": "p197187317c",
+          "remaining": 1,
+          "core": false
+        }
+      ]
+    },
+    {
+      "name": "Prism of Belief",
+      "base": "Diamond",
+      "item_class": "Jewel",
+      "slot": "Jewel",
+      "image": "img/items/prism-of-belief.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Prism_of_Belief",
+      "core": true,
+      "wanters": [
+        {
+          "player": "p197187317c",
+          "remaining": 1,
+          "core": true
+        }
+      ]
+    },
+    {
+      "name": "Rite of Passage",
+      "base": "Golden Charm",
+      "item_class": "Charm",
+      "slot": "Charm",
+      "image": "img/items/rite-of-passage.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Rite_of_Passage",
+      "core": false,
+      "wanters": [
+        {
+          "player": "pd181d8b6a7",
+          "remaining": 1,
+          "core": false
+        },
+        {
+          "player": "p197187317c",
+          "remaining": 1,
+          "core": false
+        }
+      ]
+    },
+    {
+      "name": "Temporalis",
+      "base": "Silk Robe",
+      "item_class": "Body Armour",
+      "slot": "Body Armour",
+      "image": "img/items/temporalis.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Temporalis",
+      "core": true,
+      "wanters": [
+        {
+          "player": "pd181d8b6a7",
+          "remaining": 1,
+          "core": true
+        }
+      ]
+    },
+    {
+      "name": "The Fall of the Axe",
+      "base": "Silver Charm",
+      "item_class": "Charm",
+      "slot": "Charm",
+      "image": "img/items/the-fall-of-the-axe.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/The_Fall_of_the_Axe",
+      "core": false,
+      "wanters": [
+        {
+          "player": "pd181d8b6a7",
+          "remaining": 1,
+          "core": false
+        }
+      ]
+    },
+    {
+      "name": "Voices",
+      "base": "Sapphire",
+      "item_class": "Jewel",
+      "slot": "Jewel",
+      "image": "img/items/voices.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Voices",
+      "core": false,
+      "wanters": [
+        {
+          "player": "p197187317c",
+          "remaining": 1,
+          "core": false
+        }
+      ]
+    }
+  ],
+  "builds": [
+    {
+      "player": "pd181d8b6a7",
+      "name": "$$-Ember Comet Storm - [0.5.5] All Conte",
+      "class": "Witch",
+      "ascendancy": "Blood Mage",
+      "link": "https://mobalytics.gg/poe-2/builds/anthonys-vampire-queen"
+    },
+    {
+      "player": "p197187317c",
+      "name": "Gemling Legionnaire – Flameblast",
+      "class": "Mercenary",
+      "ascendancy": "Gemling Legionnaire",
+      "link": null
+    },
+    {
+      "player": "p197187317c",
+      "name": "Mageblood - 0.5.5 Fubgun Flameblast Oil",
+      "class": "Mercenary",
+      "ascendancy": "Gemling Legionnaire",
+      "link": "https://mobalytics.gg/poe-2/builds/fubgun-flameblast-oil-grenade"
+    }
+  ],
+  "classes": [
+    {
+      "name": "Ranger",
+      "icon": "img/classes/ranger.png"
+    },
+    {
+      "name": "Huntress",
+      "icon": "img/classes/huntress.png"
+    },
+    {
+      "name": "Warrior",
+      "icon": "img/classes/warrior.png"
+    },
+    {
+      "name": "Mercenary",
+      "icon": "img/classes/mercenary.png"
+    },
+    {
+      "name": "Druid",
+      "icon": "img/classes/druid.png"
+    },
+    {
+      "name": "Witch",
+      "icon": "img/classes/witch.png"
+    },
+    {
+      "name": "Sorceress",
+      "icon": "img/classes/sorceress.png"
+    },
+    {
+      "name": "Monk",
+      "icon": "img/classes/monk.png"
+    },
+    {
+      "name": "Duelist",
+      "icon": null
+    },
+    {
+      "name": "Shadow",
+      "icon": null
+    }
+  ],
+  "mechanics": [
+    {
+      "name": "Breach",
+      "icon": "img/mech/breach.png"
+    },
+    {
+      "name": "Delirium",
+      "icon": "img/mech/delirium.png"
+    },
+    {
+      "name": "Ritual",
+      "icon": "img/mech/ritual.png"
+    },
+    {
+      "name": "Expedition",
+      "icon": "img/mech/expedition.png"
+    },
+    {
+      "name": "Abyss",
+      "icon": "img/mech/abyss.png"
+    },
+    {
+      "name": "Trial of the Sekhemas",
+      "icon": "img/mech/trial-of-the-sekhemas.png"
+    },
+    {
+      "name": "Trial of Chaos",
+      "icon": "img/mech/trial-of-chaos.png"
+    },
+    {
+      "name": "Vaal temple",
+      "icon": "img/mech/vaal-temple.png"
+    }
+  ],
+  "farms": {
+    "Abyss": [
+      "pd181d8b6a7",
+      "p197187317c"
+    ],
+    "Breach": [],
+    "Delirium": [],
+    "Expedition": [
+      "pd181d8b6a7"
+    ],
+    "Ritual": [
+      "p197187317c"
+    ],
+    "Trial of Chaos": [],
+    "Trial of the Sekhemas": [],
+    "Vaal temple": []
+  },
+  "found": [
+    {
+      "player": "pd181d8b6a7",
+      "name": "Lavianga's Spirits",
+      "image": "img/items/lavianga-s-spirits.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Lavianga%27s_Spirits",
+      "at": "2026-11-28T13:48:11+00:00"
+    },
+    {
+      "player": "pd181d8b6a7",
+      "name": "Blood of the Warrior",
+      "image": "img/items/blood-of-the-warrior.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Blood_of_the_Warrior",
+      "at": "2026-11-28T11:51:08+00:00"
+    },
+    {
+      "player": "pd181d8b6a7",
+      "name": "Wake of Destruction",
+      "image": "img/items/wake-of-destruction.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Wake_of_Destruction",
+      "at": "2026-11-28T11:51:00+00:00"
+    },
+    {
+      "player": "pd181d8b6a7",
+      "name": "Skysliver",
+      "image": "img/items/skysliver.png",
+      "wiki_url": "https://www.poe2wiki.net/wiki/Skysliver",
+      "at": "2026-11-28T11:50:50+00:00"
+    }
+  ],
+  "showcase": [
+    {
+      "id": 4,
+      "player": "pd181d8b6a7",
+      "source": "dropped",
+      "note": "",
+      "at": "2026-11-28T13:40:06+00:00",
+      "slot": "Offhand",
+      "image": "img/items/cadiro-27s-gambit-inventory-icon.png",
+      "item": {
+        "item_class": "Quivers",
+        "rarity": "unique",
+        "name": "Cadiro's Gambit",
+        "base": "Primed Quiver",
+        "props": [],
+        "requires": "Level 66",
+        "requires_augmented": false,
+        "sockets": "",
+        "item_level": 79,
+        "implicits": [
+          {
+            "text": "8% increased Attack Speed",
+            "kind": "implicit"
+          }
+        ],
+        "mods": [
+          {
+            "text": "Each Arrow fired is a Crescendo, Splinter, Reversing, Diamond, Covetous, or Blunt Arrow",
+            "kind": "explicit"
+          },
+          {
+            "text": "\"One can never fully eliminate Chance, but with the right",
+            "kind": "explicit"
+          },
+          {
+            "text": "machinations, all the outcomes may be turned in your favour...\"",
+            "kind": "explicit"
+          },
+          {
+            "text": "- Cadiro Perandus",
+            "kind": "explicit"
+          }
+        ],
+        "flavour": "Can only be equipped if you are wielding a Bow.",
+        "corrupted": false,
+        "fractured": false,
+        "mirrored": false,
+        "unidentified": false
+      }
+    },
+    {
+      "id": 2,
+      "player": "pd181d8b6a7",
+      "source": "crafted",
+      "note": "",
+      "at": "2026-11-28T13:38:33+00:00",
+      "slot": "Amulet",
+      "image": "img/items/solar-amulet-inventory-icon.png",
+      "item": {
+        "item_class": "Amulets",
+        "rarity": "rare",
+        "name": "Hate Idol",
+        "base": "Solar Amulet",
+        "props": [
+          {
+            "name": "Quality (Defence Modifiers)",
+            "value": "+20%",
+            "augmented": true
+          }
+        ],
+        "requires": "Level 60",
+        "requires_augmented": false,
+        "sockets": "",
+        "item_level": 79,
+        "implicits": [
+          {
+            "text": "+10 to Spirit",
+            "kind": "implicit"
+          }
+        ],
+        "mods": [
+          {
+            "text": "Allocates Ice Storm",
+            "kind": "explicit"
+          },
+          {
+            "text": "+45 to Spirit",
+            "kind": "explicit",
+            "tier": 2
+          },
+          {
+            "text": "37% increased Evasion Rating from Equipped Body Armour",
+            "kind": "desecrated",
+            "tier": 1
+          },
+          {
+            "text": "27% increased Global Armour, Evasion and Energy Shield",
+            "kind": "explicit"
+          },
+          {
+            "text": "+3 to Level of all Projectile Skills",
+            "kind": "fractured",
+            "tier": 1
+          },
+          {
+            "text": "+37% to Fire Resistance",
+            "kind": "explicit",
+            "tier": 2
+          },
+          {
+            "text": "+12% to all Elemental Resistances",
+            "kind": "explicit",
+            "tier": 3
+          }
+        ],
+        "flavour": "",
+        "corrupted": false,
+        "fractured": true,
+        "mirrored": false,
+        "unidentified": false
+      }
+    },
+    {
+      "id": 1,
+      "player": "pd181d8b6a7",
+      "source": "crafted",
+      "note": "wow im awesome",
+      "at": "2026-11-28T13:17:28+00:00",
+      "slot": "Weapon",
+      "image": "img/items/obliterator-bow-inventory-icon.png",
+      "item": {
+        "item_class": "Bows",
+        "rarity": "rare",
+        "name": "Sorrow Nock",
+        "base": "Obliterator Bow",
+        "props": [
+          {
+            "name": "Quality",
+            "value": "+24%",
+            "augmented": true
+          },
+          {
+            "name": "Physical Damage",
+            "value": "396-746",
+            "augmented": true
+          },
+          {
+            "name": "Critical Hit Chance",
+            "value": "8.66%",
+            "augmented": true
+          },
+          {
+            "name": "Attacks per Second",
+            "value": "1.10",
+            "augmented": false
+          }
+        ],
+        "requires": "Level 78, 163 Dex",
+        "requires_augmented": false,
+        "sockets": "S S",
+        "item_level": 80,
+        "implicits": [
+          {
+            "text": "20% increased Physical Damage",
+            "kind": "rune"
+          },
+          {
+            "text": "Bow Attacks fire an additional Arrow",
+            "kind": "rune"
+          },
+          {
+            "text": "50% reduced Projectile Range",
+            "kind": "implicit"
+          }
+        ],
+        "mods": [
+          {
+            "text": "Adds 32 to 62 Physical Damage",
+            "kind": "explicit",
+            "tier": 1
+          },
+          {
+            "text": "161% increased Physical Damage",
+            "kind": "explicit",
+            "tier": 2
+          },
+          {
+            "text": "59% increased Physical Damage",
+            "kind": "desecrated",
+            "tier": 3
+          },
+          {
+            "text": "+127 to Accuracy Rating",
+            "kind": "desecrated"
+          },
+          {
+            "text": "Gain 39 Life per enemy killed",
+            "kind": "explicit",
+            "tier": 4
+          },
+          {
+            "text": "Gain 20 Mana per enemy killed",
+            "kind": "explicit",
+            "tier": 4
+          },
+          {
+            "text": "+3.66% to Critical Hit Chance",
+            "kind": "explicit",
+            "tier": 3
+          }
+        ],
+        "flavour": "",
+        "corrupted": true,
+        "fractured": false,
+        "mirrored": false,
+        "unidentified": false
+      }
+    }
+  ]
+}

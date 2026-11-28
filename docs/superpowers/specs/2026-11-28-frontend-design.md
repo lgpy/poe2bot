@@ -69,12 +69,12 @@ Players change data through slash commands; the bot stores it in SQLite, exports
 
 ## Screens and features
 
-The page has nine views, switched by the URL hash, plus a Recently found sidebar on every view.
+The page has nine views, switched by the URL hash, plus a Recently found column on every view except Home. Each view has a help line under its title; there are no summary pills in the header.
 
 | View | Hash | Shows | Data used |
 | --- | --- | --- | --- |
-| Home | `#home` | Launch countdown, league at a glance, recent finds | `items`, `builds`, `found` |
-| Wishlist | `#wanted` | Build-enabling cards above, nice-to-have rows below; filter by slot, player, search; item drawer | `items`, `players`, `slot_order` |
+| Home | `#home` | Launch countdown, league at a glance (the only place with the summary counts), recent finds | `items`, `builds`, `found` |
+| Wishlist | `#wanted` | Build-enabling cards above, nice-to-have rows below, each with a section per slot; filter by slot, player, search; item drawer | `items`, `players`, `slot_order` |
 | Builds | `#builds` | Class cards and popularity bars, grouped by ascendancy | `builds`, `classes` |
 | Farms | `#farms` | One tile per mechanic: how many farm it and who | `mechanics`, `farms` |
 | Players | `#players` | Roster with counts; links to each player | `players`, `builds`, `items` |
@@ -120,7 +120,7 @@ The page has nine views, switched by the URL hash, plus a Recently found sidebar
 - Phone first: 16 px side gutter, no horizontal scroll, safe-area insets respected.
 - Build-enabling beats nice-to-have: bigger cards, orange accent, always on top.
 - Plain, friendly wording; no emojis; players shown as names, never mentions.
-- Visible focus ring (`--unique`) and real buttons, so the drawer and tabs work by keyboard.
+- Visible focus ring (`--unique`) and real buttons, so the drawer and navigation work by keyboard.
 - Show a mock-up to Eric before any big UI change, and get a yes before building it.
 
 ### Ledger redesign (approved 28 Nov 2026)
@@ -152,12 +152,13 @@ Eric picked the Ledger direction from three mock-ups ([design canvas](https://cl
 
 - Top bar: logo, "Fat Ark" and "League Board" on the left; search box with a `/` hint and "Updated N min ago" with a green dot on the right.
 - Left sidebar nav, 220 px, in two groups. League: Home, Wishlist (count in orange), Builds, Farms, Players, Showcase, Found uniques. Help: New player tips, Resources. It replaces both the main nav and the board tab strip; every hash stays the same.
-- Main column: page title at 30 px, one line of help text under it, filters to the right of the title.
-- Right column, 300 px: Recently found, then a "See all found uniques" link.
+- Main column: page title at 30 px, one line of help text under it, filters to the right of the title. The summary counts are on Home only; there are no stats pills in the header.
+- Right column, 300 px: Recently found, then a "See all found uniques" link. It is hidden on Home, which has its own latest finds. Below 1100 px wide it drops under the main column.
+- The top bar search is the Wishlist search and matches player names as well as items. Typing in it from another view goes to the Wishlist, and "/" focuses it.
 
 **Phone layout (under 768 px)**
 
-- The top bar shrinks to the logo, a search button and a menu button.
+- The top bar shrinks to the logo, a search button and a menu button. The search button opens the search box.
 - The nav becomes a strip of links under the top bar that scrolls sideways.
 - Filters become full-width buttons, two to a row.
 - Cards stack one per row; tables become tappable rows (picture, name, "slot · wanted by", chevron).
@@ -169,26 +170,30 @@ Eric picked the Ledger direction from three mock-ups ([design canvas](https://cl
 - Section label: 13 px, uppercase, 0.06em letter spacing, in its colour (orange for Build-enabling, `--nice` for Nice to have, `--muted` otherwise), count after it in `--faint` ("· 4").
 - Build-enabling card: a real button on `--panel` with a 1 px `--line` border and 10 px radius; 72 px `--well` square holding the picture; name in orange at 16 px; "base · slot" in `--muted`; "Wanted by" with names in bold. Two per row on desktop.
 - Table: 1 px `--line` border, 10 px radius, header row in `--faint` at 12 px. It scrolls sideways inside its box when narrow. Used for Nice to have, Who plays what and Found uniques.
-- Meter row (Builds, Farms): icon, name with a subtitle, 8 px bar with orange fill, count on the right. Classes or mechanics nobody uses go on one muted line under the panel ("Nobody yet: ...") instead of empty bars.
+- Wishlist slot sections: Build-enabling and Nice to have each have a section per slot, in `slot_order`.
+- Meter row (Builds, Farms): icon, name with a subtitle, 8 px bar filled in the class or mechanic colour, count on the right. Classes or mechanics nobody uses go on one muted line under the panel ("Nobody yet: ...") instead of empty bars.
 - Showcase tooltips keep the in-game mod colours; only the card frame takes Ledger styles.
 
-### Stash-tab theme (live until Ledger ships)
+**Class and mechanic colours.** Builds keeps the old class colours on the meters, class names and sigil rings, and on the ascendancy names in every builds table, player pages included. Farms keeps a colour per mechanic on the bar, name, count and icon glow.
 
-One dark "stash tab" theme, chosen on purpose; there is no light mode. New UI reuses the tokens on `:root` in `index.html` rather than new hex values.
+| Class | Colour | Class | Colour |
+| --- | --- | --- | --- |
+| Warrior | #d0533f | Druid | #3fae93 |
+| Mercenary | #e08b3c | Monk | #4fa3d9 |
+| Huntress | #d9b54a | Sorceress | #6f86f0 |
+| Ranger | #7cb84f | Witch | #a978de |
+| Duelist | #b8c0cc | Shadow | #d0679a |
 
-| Token | Value | Used for |
-| --- | --- | --- |
-| `--bg` | #0f0e0c | Page background, warm black |
-| `--panel`, `--panel-2` | #18160f, #211d15 | Cards, stat pills, drawer |
-| `--line` | #3b3224 | Borders, tab underline |
-| `--fg`, `--muted` | #e8dfcd, #a1957f | Body text, secondary text |
-| `--gold` | #c9a35b | Headings, links, focus ring |
-| `--unique` | #c0702e | Unique item names (PoE orange) |
-| `--core` | #e8763a | Build-enabling items |
-| `--nice` | #7f9db3 | Nice-to-have items |
-| `--ok`, `--bad` | #7fa66a, #d06a5a | Found, errors |
+| Mechanic | Colour | Mechanic | Colour |
+| --- | --- | --- | --- |
+| Abyss | #6fbf5a | Delirium | #d8dbe0 |
+| Ritual | #e0503c | Trial of the Sekhemas | #d9a95a |
+| Expedition | #4f8fd9 | Trial of Chaos | #c23a6b |
+| Breach | #9b6ad8 | Vaal Temple | #9e2b25 |
 
-**Type:** Spectral SC and Cinzel for display, Alegreya Sans for body, JetBrains Mono for numbers (tabular figures).
+### Stash-tab theme (retired)
+
+Phase 0 replaced the old stash-tab theme (warm black, gold headings, Cinzel and Alegreya Sans) with the Ledger tokens above. There is still only one dark theme and no light mode. New UI reuses the tokens on `:root` rather than new hex values. The class and mechanic colours above are the one part of the old look that stays.
 
 ## Shipping a frontend change
 
@@ -210,7 +215,7 @@ Proposal: rebuild the page in Svelte 5 with ui-sdk components, keeping the same 
 
 - Static site, no backend; `data.json` is still the only input and its shape doesn't change.
 - Hash URLs (`#wanted`, `#player-<key>`), so existing links keep working.
-- The stash-tab theme and tokens. We style ui-sdk parts through `data-slot` and state attributes, without `web.css`.
+- The Ledger theme and tokens, with the class and mechanic colours. We style ui-sdk parts through `data-slot` and state attributes, without `web.css`.
 - CSP: `script-src 'self'` still holds, because Vite emits external script files.
 
 **Build setup (recommended)**
@@ -223,7 +228,7 @@ Proposal: rebuild the page in Svelte 5 with ui-sdk components, keeping the same 
 
 | Today (hand-rolled) | ui-sdk component |
 | --- | --- |
-| Tab strip of hash links | Tabs, kept in sync with the URL hash |
+| Sidebar nav (a sideways strip plus a menu button on phones) | None: plain links with `aria-current` |
 | Item drawer (`role="dialog"`) | Drawer |
 | Slot, player, class and source filters | Select (Combobox for the player filter, which grows with the league) |
 | Search box | Input with a Label |
@@ -234,7 +239,7 @@ Proposal: rebuild the page in Svelte 5 with ui-sdk components, keeping the same 
 
 **Phases**
 
-1. Scaffold Vite + Svelte + `@ui-sdk/svelte` in `rust/site/`, port the CSS tokens, load `data.json`, render the header and tabs.
+1. Scaffold Vite + Svelte + `@ui-sdk/svelte` in `rust/site/`, port the Ledger CSS tokens, load `data.json`, render the header, sidebar and Recently found.
 2. Port views one at a time, simplest first: Farms, Builds, Players and Player, Found, Wishlist, Showcase, then the static Home, guide and resources.
 3. Rewrite the Rust tests that grep `index.html` and `app.js` (`index_html_is_the_real_page` and friends) as Vitest tests on the components, keeping the security checks: escaping, URL allowlists, no inline scripts.
 4. Add the agent and keyboard tests ui-sdk recommends, plus `svelte-check`.

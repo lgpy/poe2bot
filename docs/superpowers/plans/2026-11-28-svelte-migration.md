@@ -13,7 +13,7 @@ These rules apply to every phase, so each plan below only lists what is new.
 
 - **Side by side until phase 5.** The Svelte app lives in `rust/site/app/` and builds to `rust/site/dist/`. The old `index.html` and `app.js` stay embedded and live until the switch.
 - **Svelte 5 runes only:** `$state`, `$derived`, `$props`, `$effect`. No module-level `$state`; shared data goes through `setContext` in `App.svelte`.
-- **ui-sdk rules:** import each component from its own entry (`@ui-sdk/svelte/tabs`), name every control, style from `data-slot` and state attributes, key lists by id, never by index.
+- **ui-sdk rules:** import each component from its own entry (`@ui-sdk/svelte/tooltip`), name every control, style from `data-slot` and state attributes, key lists by id, never by index.
 - **No `{@html}`** unless a plan step says so. Svelte escapes text by default, which replaces today's `esc()`.
 - **Checks before every commit:** `npm run check` (svelte-check), `npm test` (Vitest), `npm run build`, plus `cargo test --lib` from phase 3 on.
 - **Preview first.** Each ported view gets a screenshot next to the old one, at 375 px and 1280 px, before it's marked done.
@@ -28,8 +28,8 @@ The spec is "Ledger redesign" under UX and visual design in the design doc; the 
 1. **Tokens and fonts.** Set the `:root` values from the Ledger token table and add `--raised`, `--well`, `--line-2` and `--faint`. Delete `--gold`, pointing its uses at `--unique` (focus ring, links) or `--fg` (headings). Swap the Google Fonts link to Inter and Space Grotesk and set the four `--font-*` variables.
 2. **Shell.** Replace the top `nav.main` and the board `nav.tabs` with one sidebar nav in two groups (League, Help), plus a slim top bar holding the logo, search and Updated. In `app.js`, set `aria-current="page"` on the current link for main pages and board tabs alike; every hash keeps working. Move Recently found to a right-hand column.
 3. **Phone.** Under 768 px: the nav becomes a sideways-scrolling strip, Recently found drops below the main column, filters sit two to a row, and every tap target is 44 px or taller. The page itself never scrolls sideways.
-4. **Wishlist.** Restyle `itemCard` as the Build-enabling card (72 px picture well, two per row) and the nice-to-have rows as a table, turning into tappable rows on phones. The item drawer takes `--panel` and the new type. The top-bar search filters the Wishlist as today's search box does.
-5. **Builds and Farms.** Class popularity and the farm tiles become meter rows on `--panel`; unused classes or mechanics collapse into one "Nobody yet: ..." line. Who plays what becomes a table.
+4. **Wishlist.** Restyle `itemCard` as the Build-enabling card (72 px picture well, two per row) and the nice-to-have rows as a table, turning into tappable rows on phones. Both have a section per slot. The item drawer takes `--panel` and the new type. The top-bar search filters the Wishlist as today's search box does.
+5. **Builds and Farms.** Class popularity and the farm tiles become meter rows on `--panel`, keeping the old class and mechanic colours; unused classes or mechanics collapse into one "Nobody yet: ..." line. Who plays what becomes a table.
 6. **Other views.** Players, Player, Showcase, Found uniques, Home, New player tips and Resources reuse the section label, card and table styles. Showcase tooltips keep their in-game mod colours.
 7. **Tests.** Run `cargo test --lib` and update any `site.rs` test that checks old font or class names. Keep every security check as it is.
 8. **Preview.** Serve the generated `site/` folder locally, screenshot it at 375 px and 1280 px next to the mock-ups, and show Eric before shipping.
@@ -37,19 +37,19 @@ The spec is "Ledger redesign" under UX and visual design in the design doc; the 
 
 ## Phase 1: scaffold, data and routing
 
-**Done when:** `npm run dev` shows the real header, stats, nav and Recently found sidebar from live `data.json`, every hash URL lands on the right (still empty) view, and `npm run build` writes `dist/index.html`, `dist/app.js` and `dist/app.css` that load under the current CSP.
+**Done when:** `npm run dev` shows the real header, sidebar nav (with the Wishlist count), page titles with their help lines and the Recently found column from live `data.json`, every hash URL lands on the right (still empty) view, and `npm run build` writes `dist/index.html`, `dist/app.js` and `dist/app.css` that load under the current CSP.
 
 1. **Create the project** in `rust/site/app/`: Vite, Svelte 5, TypeScript. Install `@ui-sdk/core`, `@ui-sdk/svelte`, `vitest`, `@testing-library/svelte`, `jsdom`, `svelte-check`. Add `node_modules/` and `dist/` to `.gitignore`.
 2. **Configure `vite.config.ts`** for this bot:
    - `base: './'` so the page works from any folder.
-   - `build.outDir: '../dist'`, one bundle with fixed names: `entryFileNames: 'app.js'`, `assetFileNames: 'app.css'`, `inlineDynamicImports: true`, `modulePreload: false`.
+   - `build.outDir: '../dist'`, one bundle with fixed names: `entryFileNames: 'app.js'`, `assetFileNames: 'app.css'`, `codeSplitting: false` (Vite 8's name for `inlineDynamicImports`), `modulePreload: false`.
    - In dev only, serve the repo's generated `site/` folder as `publicDir`, so `data.json` and `img/` are the bot's real output. Build sets `publicDir: false`.
-3. **Port the shell:** move the `<head>` (meta, CSP meta tag, fonts, favicon, Open Graph) into the Vite `index.html`, and the `:root` tokens, base and layout CSS into `src/styles/global.css`, with `@layer ui-sdk;` on its first line.
+3. **Port the shell:** move the `<head>` (meta, CSP meta tag, fonts, favicon, Open Graph) into the Vite `index.html`, and the Ledger `:root` tokens, base and layout CSS into `src/styles/global.css`, with `@layer ui-sdk;` on its first line.
 4. **Port data loading** to `src/lib/data.ts`: TypeScript types for `data.json`, and today's `load()`, `safePath()`, `safeUrl()`, `safeBuildUrl()` as pure functions. Unit-test them against a fixture copied from a real `data.json`.
 5. **App state:** `App.svelte` fetches `data.json` with `cache: 'no-store'`, keeps loading, error and ready states in `$state`, and shares the loaded data through `setContext`. A one-minute timer drives "Updated N min ago".
 6. **Routing:** `src/lib/route.svelte.ts` reads `location.hash` and listens for `hashchange`, giving `{ page, tab, player, guidePart }` the same way `route()` does today: main pages (Home, Guide, Resources, Board), board tabs, `#player-<key>` and `#guide-<part>`. Moving focus to the new view's heading and scrolling to top carry over.
-7. **Navigation with ui-sdk:** the main nav stays plain links with `aria-current`. The board tab strip becomes **Tabs**, with the selected value bound to the route, so arrow keys work and the URL still changes.
-8. **Header and sidebar:** brand, stats pills, Updated label (with a **Tooltip** for the full time) and the Recently found sidebar, as components.
+7. **Navigation:** Ledger replaced the main nav and the board tab strip with one sidebar (a sideways strip plus a menu button on phones). It stays plain links with `aria-current="page"`; no ui-sdk Tabs.
+8. **Header and sidebar:** brand, search box, Updated label (with a **Tooltip** for the full time), the sidebar nav and the Recently found column, as components. There are no header stats pills: the summary counts are on Home only, and each view has a help line under its title. Recently found is the right-hand column and is hidden on Home. The top bar search also matches player names (the matching itself ports with the Wishlist); typing in it goes to the Wishlist, "/" focuses it, and on phones a search button opens it.
 9. **Check** the built `dist/` in a browser through a static server, with the CSP header from `_headers`: no console errors, fonts load, hashes route.
 
 ## Phase 2: port the views
@@ -60,13 +60,13 @@ Views go simplest first, so the shared pieces (thumbnails, player links, class c
 
 | # | View | Replaces in `app.js` | ui-sdk parts | Watch out for |
 | --- | --- | --- | --- | --- |
-| 1 | Farms | `renderFarms` | none | Mechanics nobody farms still show |
-| 2 | Builds | `renderBuilds`, `classCard`, `fillClassFilter` | Select (class filter), Meter (popularity bars), Avatar (class sigil) | Letter fallback when a class has no icon |
-| 3 | Players and Player | `renderPlayers`, `renderPlayer`, `playerInfo` | none | "Player not found" for unknown keys; farmers with no builds still listed |
+| 1 | Farms | `renderFarms`, `meterRow`, `mechClass` | Meter (meter rows) | Each mechanic keeps its colour; mechanics nobody farms go on the "Nobody yet" line |
+| 2 | Builds | `renderBuilds`, `classCard`, `fillClassFilter` | Select (class filter), Meter (popularity bars), Avatar (class sigil) | Old class colours (Witch is purple), also on ascendancy names in the builds table; letter fallback when a class has no icon |
+| 3 | Players and Player | `renderPlayers`, `renderPlayer`, `playerInfo` | none | "Player not found" for unknown keys; farmers with no builds still listed; the player page's builds table keeps the class colours |
 | 4 | Found uniques | `renderFoundAll`, `fillFoundFilters` | Select (player filter) | Relative times tick every minute |
-| 5 | Wishlist | `renderWanted`, `itemCard`, `itemPill`, `openItem`, `closeItem` | Select (slot), Combobox (player), Input + Label (search), Drawer (item details) | Build-enabling cards above nice-to-have rows; slot order from `slot_order`; focus returns to the card when the drawer closes |
+| 5 | Wishlist | `renderWanted`, `itemCard`, `itemPill`, `openItem`, `closeItem` | Select (slot), Combobox (player), Input + Label (search), Drawer (item details) | Build-enabling cards above nice-to-have rows, with a section per slot in both, in `slot_order`; search matches player names too; focus returns to the card when the drawer closes |
 | 6 | Showcase | `renderShowcase`, `tooltip`, `modLine` | Select (source, slot), Hover Card (item tooltip) | Mod kinds and tiers keep their colours; the tooltip must open on tap as well as hover |
-| 7 | Home | `renderLaunch`, `renderHomeFound` | none | Launch countdown |
+| 7 | Home | `renderLaunch`, `renderHomeFound`, `renderStats` | none | The summary counts show here only; Recently found is hidden here; the launch countdown strip sits under the top bar on every view |
 | 8 | New player tips | static HTML, `markGuidePart` | Accordion (guide sections) | `#guide-<part>` opens and scrolls to its section |
 | 9 | Resources | static HTML | none | External links keep `rel="noopener noreferrer"` |
 
@@ -108,7 +108,7 @@ The split: Rust keeps checks on the **shipped files** (things that must be true 
 1. **Use ui-sdk parts for every control.** The agent bridge only sees ui-sdk components, so plain `<button>`s (item cards' Open button, drawer Close, Showcase filters) become **Button**, and bare inputs become **Input** inside a **Field**.
 2. **Name everything uniquely.** Each item card's button says "Open \<item name>"; filters are labelled "Slot", "Player", "Search uniques"; Avatars get `role="img"` with the class name; the guide Accordion gets an `aria-label`.
 3. **Agent test** with `createAgent` from `@ui-sdk/svelte/agent`: load the fixture, set the Slot filter to "Ring", search "Mageblood", open it, and check the Drawer shows who wants it. Nothing on the site changes data, so no `data-agent-confirm` marks are needed.
-4. **Keyboard test in a real browser:** Tab through every view once; arrow keys move between board tabs; Escape closes the Drawer and focus returns to its card; the Hover Card opens on focus and tap.
+4. **Keyboard test in a real browser:** Tab through every view once; the sidebar links work with Tab and Enter, and "/" focuses the search; Escape closes the Drawer and focus returns to its card; the Hover Card opens on focus and tap.
 5. **Contrast:** measure painted colours for `--muted` text on `--panel`, `--nice` and `--core` labels, and the focus ring, in hover, focus, selected and open states. Text needs 4.5:1, edges and rings 3:1.
 6. **Types:** `npm run check` (svelte-check) clean, and `tsc` strict on `src/lib/`.
 7. **Bundle size:** compare `dist/app.js` + `app.css` (gzipped) with today's 40 KB script, and test load on a throttled phone profile.

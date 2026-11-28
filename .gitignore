@@ -8,3 +8,7 @@ __pycache__/
 /site/
 # Scratch folder for wrangler (Cloudflare Pages publishing)
 .wrangler-work/
+
+# Svelte app (rust/site/app): packages and build output
+node_modules/
+dist/

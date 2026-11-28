@@ -1,0 +1,34 @@
+import { getContext, setContext } from 'svelte';
+import { load, type LeagueData } from './data';
+
+export class AppState {
+  status = $state<'loading' | 'ready' | 'error'>('loading');
+  data = $state.raw<LeagueData | null>(null);
+  error = $state('');
+  /** Ticks once a minute, so relative times stay fresh. */
+  now = $state(Date.now());
+  /** The top bar search, which is the Wishlist's search. */
+  search = $state('');
+  menuOpen = $state(false);
+  searchOpen = $state(false);
+
+  async fetchData(): Promise<void> {
+    try {
+      const r = await fetch('data.json', { cache: 'no-store' });
+      if (!r.ok) throw new Error(`The data file answered HTTP ${r.status}.`);
+      this.data = load(await r.json());
+      this.now = Date.now();
+      this.status = 'ready';
+    } catch (err) {
+      this.error =
+        err instanceof SyntaxError
+          ? 'The data file is not valid.'
+          : (err instanceof Error && err.message) || 'Network error.';
+      this.status = 'error';
+    }
+  }
+}
+
+const KEY = Symbol('app');
+export const provideApp = (app: AppState): AppState => setContext(KEY, app);
+export const useApp = (): AppState => getContext<AppState>(KEY);
