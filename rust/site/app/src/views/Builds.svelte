@@ -6,6 +6,7 @@
   import FilterSelect from '../components/FilterSelect.svelte';
   import MeterPanel from '../components/MeterPanel.svelte';
   import MeterRow from '../components/MeterRow.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import PlayerLink from '../components/PlayerLink.svelte';
   import ViewHead from '../components/ViewHead.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
@@ -81,7 +82,9 @@
     <DataTable kind="btable" heads={['Player', 'Build', 'Ascendancy', 'Guide']}>
       {#each shown as { key, row } (key)}
         <tr>
-          <td class="strong"><PlayerLink id={row.id} name={row.p} /></td>
+          <td class="strong">
+            <span class="who"><PlayerAvatar src={data.avatars.get(row.id)} /><PlayerLink id={row.id} name={row.p} /></span>
+          </td>
           <td>{row.name}</td>
           <td><AscCell {data} build={row} /></td>
           <td><BuildLink build={row} /></td>
@@ -96,6 +99,7 @@
 </section>
 
 <style>
+  .who { display: flex; align-items: center; gap: 10px; }
   /* The class colour rings the sigil too. */
   section :global([class*=" cc-"] > .sigil) { box-shadow: 0 0 0 1px var(--cc); }
 </style>

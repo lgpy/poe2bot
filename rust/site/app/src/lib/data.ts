@@ -6,6 +6,7 @@ export interface DataJson {
   generated_at: string;
   slot_order: string[];
   players: Record<string, string>;
+  avatars?: Record<string, string>;
   items: {
     name: string;
     base: string;
@@ -125,6 +126,8 @@ export interface PlayerRef {
 }
 export interface LeagueData {
   names: Map<string, string>;
+  /** Player key -> their Discord picture, for those who have one. */
+  avatars: Map<string, string>;
   slotOrder: string[];
   items: Item[];
   builds: Build[];
@@ -219,6 +222,13 @@ export function load(raw: unknown): LeagueData {
   const names = new Map(Object.entries(obj(d.players)).map(([k, v]) => [k, str(v) || LEFT]));
   const name = (id: string) => names.get(id) ?? LEFT;
 
+  const avatars = new Map(
+    Object.entries(obj(d.avatars)).flatMap(([k, v]): [string, string][] => {
+      const path = safePath(v);
+      return path ? [[k, path]] : [];
+    }),
+  );
+
   const items: Item[] = list(d.items).map((entry, idx) => {
     const i = obj(entry);
     return {
@@ -308,6 +318,7 @@ export function load(raw: unknown): LeagueData {
 
   return {
     names,
+    avatars,
     slotOrder: list(d.slot_order).map(str),
     items,
     builds,

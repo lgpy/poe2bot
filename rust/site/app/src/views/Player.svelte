@@ -5,6 +5,7 @@
   import DataTable from '../components/DataTable.svelte';
   import ItemGrid from '../components/ItemGrid.svelte';
   import ItemTable from '../components/ItemTable.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import PlayerCounts from '../components/PlayerCounts.svelte';
   import SectionLabel from '../components/SectionLabel.svelte';
   import Thumb from '../components/Thumb.svelte';
@@ -42,7 +43,9 @@
   {:else}
     <a class="back" href="#players">&larr; All players</a>
     <header class="phead">
-      {#if info.mainClass}
+      {#if data.avatars.has(info.id)}
+        <PlayerAvatar src={data.avatars.get(info.id)} size={56} />
+      {:else if info.mainClass}
         {#key info.id}<ClassSigil icon={classIcon(data, info.mainClass)} letter={info.mainClass.charAt(0).toUpperCase()} />{/key}
       {/if}
       <div>

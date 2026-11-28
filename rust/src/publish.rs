@@ -6,7 +6,7 @@
 //!
 //! Safety:
 //! - wrangler never sees `SITE_DIR` itself: each deploy copies an allowlist of files (the page,
-//!   its script, `data.json`, `_headers` and `img/{items,mech,classes}/<slug>.png`) into a
+//!   its script, `data.json`, `_headers` and `img/{items,mech,classes,site,avatars}/<slug>.png`) into a
 //!   freshly wiped staging folder and deploys that.
 //! - wrangler runs with a cleared environment plus a short allowlist (so it never sees
 //!   `DISCORD_TOKEN`); the Cloudflare token and account id are passed as variables, never on
@@ -59,7 +59,7 @@ pub const STAGED_FILES: [&str; 5] = [
     "_headers",
 ];
 /// Picture folders (under `img/`) copied to the staging folder.
-pub const STAGED_IMAGE_DIRS: [&str; 4] = ["items", "mech", "classes", "site"];
+pub const STAGED_IMAGE_DIRS: [&str; 5] = ["items", "mech", "classes", "site", "avatars"];
 
 /// Cloudflare Pages settings. `Debug` never shows the token.
 #[derive(Clone, PartialEq, Eq)]

@@ -1,5 +1,6 @@
 <script lang="ts">
   import ClassSigil from '../components/ClassSigil.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import PlayerCounts from '../components/PlayerCounts.svelte';
   import SearchField from '../components/SearchField.svelte';
   import ViewHead from '../components/ViewHead.svelte';
@@ -19,7 +20,8 @@
       .filter((p) => !q || p.name.toLowerCase().includes(q))
       .map((p) => {
         const info = playerInfo(data, p.id);
-        return { info, icon: classIcon(data, info.mainClass), href: playerHref(p.id) };
+        const avatar = data.avatars.get(p.id);
+        return { info, avatar, icon: classIcon(data, info.mainClass), href: playerHref(p.id) };
       });
   });
 </script>
@@ -35,19 +37,24 @@
     <ViewStatus loading="Loading players" />
   {:else}
     <div class="pcards">
-      {#each cards as { info, icon, href } (info.id)}
+      {#each cards as { info, avatar, icon, href } (info.id)}
         <!-- A player without a proper key has no page, so their card isn't a link. -->
-        <svelte:element this={href ? 'a' : 'div'} class="pcard" {href}>
-          {#if icon}
+        <svelte:element this={href ? 'a' : 'div'} class={['pcard', avatar && 'pictured']} {href}>
+          <!-- Their Discord picture takes the place of the class badge. -->
+          {#if avatar}
+            <PlayerAvatar src={avatar} size={48} />
+          {:else if icon}
             <span class="pbadge"><ClassSigil {icon} letter={info.mainClass.charAt(0)} label={info.mainClass} /></span>
           {/if}
-          <div class="pname">{info.name}</div>
-          {#if info.classes.length}
-            <div class="pcls">{info.classes.join(', ')}</div>
-          {:else}
-            <div class="pcls">No builds yet</div>
-          {/if}
-          <PlayerCounts {info} />
+          <div class="pbody">
+            <div class="pname">{info.name}</div>
+            {#if info.classes.length}
+              <div class="pcls">{info.classes.join(', ')}</div>
+            {:else}
+              <div class="pcls">No builds yet</div>
+            {/if}
+            <PlayerCounts {info} />
+          </div>
         </svelte:element>
       {:else}
         <div class="empty">{data.everyone.length ? 'No matches.' : 'None yet. Use /build add.'}</div>
@@ -63,5 +70,8 @@
   a.pcard:hover { background: var(--panel-2); border-color: var(--line-2); }
   .pname { padding-right: 40px; font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
   .pcls { padding-right: 40px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .pictured { display: flex; align-items: flex-start; gap: 12px; }
+  .pbody { min-width: 0; }
+  .pictured .pname, .pictured .pcls { padding-right: 0; }
   .pbadge { position: absolute; top: 12px; right: 12px; display: flex; }
 </style>

@@ -80,3 +80,12 @@ test('with nobody at all it says how to join', async () => {
   await start('#players', { ...fixture, players: {}, builds: [], items: [], farms: {} });
   expect(within(main()).getByText('None yet. Use /build add.')).toBeTruthy();
 });
+
+test('a Discord picture takes the place of the class badge, and only our own paths show', async () => {
+  const picture = `img/avatars/${A}-0123456789.png`;
+  await start('#players', { ...league, avatars: { [A]: picture, [B]: 'https://evil.example/a.png' } });
+  const zed = cards()[3]!;
+  expect(zed.querySelector('img.avatar')!.getAttribute('src')).toBe(picture);
+  expect(zed.querySelector('.pbadge')).toBeNull();
+  expect(cards()[0]!.querySelector('img')).toBeNull();
+});

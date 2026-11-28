@@ -503,9 +503,40 @@ pub fn display_name(cache: &Cache, guild_id: u64, user_id: i64) -> String {
         .unwrap_or_else(|| LEFT.to_string())
 }
 
+/// A member's server picture (else their account picture, else Discord's default one) as a
+/// small PNG, or None if they aren't in the cache. The URL holds their Discord id, so it must
+/// never be published.
+pub fn avatar_url(cache: &Cache, guild_id: u64, user_id: i64) -> Option<String> {
+    if guild_id == 0 || user_id <= 0 {
+        return None;
+    }
+    let guild = cache.guild(GuildId::new(guild_id))?;
+    let member = guild.members.get(&UserId::new(user_id as u64))?;
+    Some(small_png(&member.face()))
+}
+
+/// The same Discord picture as a 128 px PNG (serenity hands out 1024 px WebP).
+fn small_png(url: &str) -> String {
+    let path = url.split('?').next().unwrap_or(url);
+    let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+    format!("{stem}.png?size=128")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn avatars_are_asked_for_as_small_pngs() {
+        assert_eq!(
+            small_png("https://cdn.discordapp.com/avatars/1/a_f0.webp?size=1024"),
+            "https://cdn.discordapp.com/avatars/1/a_f0.png?size=128"
+        );
+        assert_eq!(
+            small_png("https://cdn.discordapp.com/embed/avatars/3.png"),
+            "https://cdn.discordapp.com/embed/avatars/3.png?size=128"
+        );
+    }
     use std::cell::RefCell;
     use std::collections::BTreeMap;
 

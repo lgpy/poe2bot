@@ -12,6 +12,7 @@
 //! img/items/<slug>.png  unique pictures, downloaded from the wiki a few per pass
 //! img/mech/<slug>.png   mechanic icons (embedded in the binary)
 //! img/classes/<slug>.png class icons (copied from the class icon folder, when present)
+//! img/avatars/<key>-<version>.png players' Discord pictures (unused ones are deleted)
 //! ```
 //!
 //! `data.json` shape (stable; the page reads exactly this):
@@ -20,6 +21,7 @@
 //!   "generated_at": "<RFC3339 UTC>",
 //!   "slot_order": ["Weapon", "Offhand", ...],          // pob::SLOT_ORDER
 //!   "players": {"<key>": "<display name>"},             // "(left server)" if unknown
+//!   "avatars": {"<key>": "img/avatars/<slug>.png"},     // players with a downloaded one
 //!   "items": [{
 //!     "name": str, "base": str, "item_class": str, "slot": str,
 //!     "image": "img/items/<slug>.png" | null,           // null until downloaded
@@ -129,6 +131,7 @@ pub struct SiteData {
     pub generated_at: String,
     pub slot_order: Vec<String>,
     pub players: BTreeMap<String, String>,
+    pub avatars: BTreeMap<String, String>,
     pub items: Vec<SiteItem>,
     pub builds: Vec<SiteBuild>,
     pub classes: Vec<SiteClass>,
@@ -313,6 +316,8 @@ pub struct Images {
     pub items: HashSet<String>,
     /// Class names with an `img/classes/<slug>.png`.
     pub classes: HashSet<String>,
+    /// Player key -> slug of their `img/avatars/<slug>.png`.
+    pub avatars: HashMap<String, String>,
 }
 
 /// Lowercase; every run of non-alphanumeric (ASCII) characters becomes one '-'; no leading or
@@ -340,6 +345,17 @@ pub fn item_image_path(slug: &str) -> String {
 
 pub fn mechanic_icon_path(mechanic: &str) -> String {
     format!("img/mech/{}.png", slug(mechanic))
+}
+
+pub fn avatar_path(slug: &str) -> String {
+    format!("img/avatars/{slug}.png")
+}
+
+/// "<player key>-<version>": the version changes with the picture's URL, so a new picture gets
+/// a new file and browsers don't keep showing the old one. Salted, as the URL holds the
+/// Discord id.
+fn avatar_slug(salt: &str, player_key: &str, url: &str) -> String {
+    format!("{player_key}-{}", &hashed_key(salt, url)[1..])
 }
 
 pub fn class_icon_path(class_name: &str) -> String {
@@ -473,15 +489,9 @@ fn player_keys(salt: &str, owners: &BTreeSet<i64>) -> HashMap<i64, String> {
     keys
 }
 
-/// Build the snapshot. Pure: everything comes from the arguments.
-pub fn build_snapshot(
-    rows: &Rows,
-    images: &Images,
-    name_of: &dyn Fn(i64) -> String,
-    generated_at: &str,
-) -> SiteData {
-    // Opaque player keys for every Discord id in the snapshot.
-    let owners: BTreeSet<i64> = rows
+/// Every player who appears on the site.
+fn owner_ids(rows: &Rows) -> BTreeSet<i64> {
+    rows
         .needs
         .iter()
         .map(|n| n.owner_id)
@@ -494,7 +504,18 @@ pub fn build_snapshot(
         )
         .chain(rows.found.iter().map(|f| f.0))
         .chain(rows.showcases.iter().map(|s| s.owner_id))
-        .collect();
+        .collect()
+}
+
+/// Build the snapshot. Pure: everything comes from the arguments.
+pub fn build_snapshot(
+    rows: &Rows,
+    images: &Images,
+    name_of: &dyn Fn(i64) -> String,
+    generated_at: &str,
+) -> SiteData {
+    // Opaque player keys for every Discord id in the snapshot.
+    let owners = owner_ids(rows);
     let keys = player_keys(&rows.salt, &owners);
     let id = |v: i64| keys.get(&v).cloned().unwrap_or_default();
 
@@ -624,10 +645,16 @@ pub fn build_snapshot(
 
     let players: BTreeMap<String, String> = owners.iter().map(|p| (id(*p), name_of(*p))).collect();
 
+    let avatars: BTreeMap<String, String> = players
+        .keys()
+        .filter_map(|k| Some((k.clone(), avatar_path(images.avatars.get(k)?))))
+        .collect();
+
     SiteData {
         generated_at: generated_at.to_string(),
         slot_order: SLOT_ORDER.iter().map(|s| s.to_string()).collect(),
         players,
+        avatars,
         items,
         builds,
         classes: CLASSES
@@ -690,17 +717,19 @@ fn lock_state(state: &Mutex<SiteState>) -> std::sync::MutexGuard<'_, SiteState> 
 
 /// One export pass: refresh pictures, rebuild the snapshot, and write `index.html` +
 /// `data.json` if the content changed (or they're missing). Returns whether they were written.
-pub async fn export_site<H, F>(
+pub async fn export_site<H, F, A>(
     site_dir: &Path,
     db: &Mutex<Database>,
     http: Option<&H>,
     class_dir: &Path,
     state: &Mutex<SiteState>,
     name_of: F,
+    avatar_of: A,
 ) -> Result<bool, Error>
 where
     H: HttpGet,
     F: Fn(i64) -> String,
+    A: Fn(i64) -> Option<String>,
 {
     // Sync: read everything from the database, then release the lock before any await.
     let rows = {
@@ -712,7 +741,8 @@ where
     let mech_dir = site_dir.join("img").join("mech");
     let classes_dir = site_dir.join("img").join("classes");
     let logo_dir = site_dir.join("img").join("site");
-    for d in [&items_dir, &mech_dir, &classes_dir, &logo_dir] {
+    let avatars_dir = site_dir.join("img").join("avatars");
+    for d in [&items_dir, &mech_dir, &classes_dir, &logo_dir, &avatars_dir] {
         std::fs::create_dir_all(d)?;
     }
 
@@ -766,6 +796,8 @@ where
         }
     }
 
+    images.avatars = sync_avatars(&avatars_dir, &rows, http, state, &avatar_of).await;
+
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
     let snapshot = build_snapshot(&rows, &images, &name_of, &now);
     let hash = content_hash(&snapshot);
@@ -787,6 +819,78 @@ where
     write_atomic(&data_path, &json)?;
     lock_state(state).last_hash = Some(hash);
     Ok(true)
+}
+
+/// Download players' pictures into `dir` and delete every picture no current player uses, so a
+/// departed player's stops being published. A player whose new picture can't be downloaded yet
+/// keeps their old one. Returns player key -> file slug.
+async fn sync_avatars<H, A>(
+    dir: &Path,
+    rows: &Rows,
+    http: Option<&H>,
+    state: &Mutex<SiteState>,
+    avatar_of: &A,
+) -> HashMap<String, String>
+where
+    H: HttpGet,
+    A: Fn(i64) -> Option<String>,
+{
+    let owners = owner_ids(rows);
+    let keys = player_keys(&rows.salt, &owners);
+    let have: Vec<String> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".png")?.to_string()))
+        .collect();
+
+    let mut out = HashMap::new();
+    let mut downloads = 0;
+    for owner in &owners {
+        let (Some(key), Some(url)) = (keys.get(owner), avatar_of(*owner)) else {
+            continue;
+        };
+        let wanted = avatar_slug(&rows.salt, key, &url);
+        let path = dir.join(format!("{wanted}.png"));
+        if path.is_file() {
+            out.insert(key.clone(), wanted);
+            continue;
+        }
+        let blocked = lock_state(state).image_blocked(&url, Instant::now());
+        if !blocked && downloads < MAX_NEW_IMAGES {
+            downloads += 1;
+            match fetch_image(http, &url).await {
+                Some(bytes) => {
+                    lock_state(state).failed_images.remove(&url);
+                    match write_atomic(&path, &bytes) {
+                        Ok(()) => {
+                            out.insert(key.clone(), wanted);
+                            continue;
+                        }
+                        Err(e) => {
+                            tracing::warn!("Website: couldn't write {}: {e}", path.display())
+                        }
+                    }
+                }
+                None => {
+                    lock_state(state).failed_images.insert(url, Instant::now());
+                }
+            }
+        }
+        let prefix = format!("{key}-");
+        if let Some(old) = have.iter().find(|s| s.starts_with(&prefix)) {
+            out.insert(key.clone(), old.clone());
+        }
+    }
+
+    let keep: HashSet<&String> = out.values().collect();
+    for old in have.iter().filter(|s| !keep.contains(s)) {
+        let path = dir.join(format!("{old}.png"));
+        if let Err(e) = std::fs::remove_file(&path) {
+            tracing::warn!("Website: couldn't delete {}: {e}", path.display());
+        }
+    }
+    out
 }
 
 // --- where the site may live ------------------------------------------------
@@ -879,6 +983,47 @@ mod tests {
     use crate::pob::UniqueNeed;
     use crate::sources::fake::{Canned, FakeHttp};
     use serde_json::{Value, json};
+
+    fn no_avatar(_: i64) -> Option<String> {
+        None
+    }
+
+    #[tokio::test]
+    async fn avatars_are_saved_replaced_and_removed() {
+        let dir = std::env::temp_dir().join(format!("poe2bot-avatars-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let rows = Rows {
+            salt: "salt".into(),
+            farms: vec![(BIG, "Breach".into())],
+            ..Rows::default()
+        };
+        let player = player_key("salt", BIG);
+        let state = Mutex::new(SiteState::default());
+        let png = |b: &[u8]| Canned::Bytes(200, "image/png".into(), b.to_vec());
+        let http = FakeHttp::new(vec![png(b"one"), Canned::Fail("down".into()), png(b"two")]);
+        let at = |url: &'static str| move |_: i64| Some(format!("https://cdn/{BIG}/{url}"));
+
+        let first = sync_avatars(&dir, &rows, Some(&http), &state, &at("a")).await;
+        let a = first[&player].clone();
+        assert!(a.starts_with(&format!("{player}-")), "{a}");
+        assert!(!a.contains(&BIG.to_string()));
+        assert_eq!(std::fs::read(dir.join(format!("{a}.png"))).unwrap(), b"one");
+
+        // The new picture can't be fetched: the old one stays.
+        let kept = sync_avatars(&dir, &rows, Some(&http), &state, &at("b")).await;
+        assert_eq!(kept[&player], a);
+
+        let changed = sync_avatars(&dir, &rows, Some(&http), &state, &at("c")).await;
+        assert_ne!(changed[&player], a);
+        assert!(!dir.join(format!("{a}.png")).exists());
+
+        // Left the server: the picture is deleted.
+        let gone = sync_avatars(&dir, &rows, Some(&http), &state, &no_avatar).await;
+        assert!(gone.is_empty());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn export_interval_setting() {
@@ -1103,6 +1248,7 @@ Item Level: 82
         assert_eq!(
             keys,
             [
+                "avatars",
                 "builds",
                 "classes",
                 "farms",
@@ -1216,6 +1362,7 @@ Item Level: 82
         let v = snapshot(&Images::default());
         assert_eq!(item(&v, "Headhunter")["image"], Value::Null);
         let images = Images {
+            avatars: HashMap::new(),
             items: HashSet::from(["headhunter".to_string(), "homemade-thing".to_string()]),
             classes: HashSet::from(["Monk".to_string()]),
         };
@@ -1531,7 +1678,7 @@ Item Level: 82
 
         // first pass: only MAX_NEW_IMAGES downloads (a 13th canned call would panic)
         let http = FakeHttp::new((0..MAX_NEW_IMAGES).map(|_| png()).collect());
-        let wrote = export_site(&site.0, &db, Some(&http), &classes.0, &state, name)
+        let wrote = export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
             .await
             .unwrap();
         assert!(wrote);
@@ -1605,28 +1752,28 @@ Item Level: 82
         // second pass fetches the last two; the snapshot changed (two more images)
         let http = FakeHttp::new(vec![png(), png()]);
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name)
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
                 .await
                 .unwrap()
         );
         // third pass: nothing new -> nothing written, no downloads
         let http = FakeHttp::new(vec![]);
         assert!(
-            !export_site(&site.0, &db, Some(&http), &classes.0, &state, name)
+            !export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
                 .await
                 .unwrap()
         );
         // a missing file forces a rewrite even if the data is the same
         std::fs::remove_file(site.0.join("data.json")).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name)
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
                 .await
                 .unwrap()
         );
         // a data change is written
         lock_db(&db).set_farms(7, &["Breach".to_string()]).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name)
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
                 .await
                 .unwrap()
         );
@@ -1636,7 +1783,7 @@ Item Level: 82
         // a missing app.js forces a rewrite too
         std::fs::remove_file(site.0.join("app.js")).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name)
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
                 .await
                 .unwrap()
         );
@@ -1699,7 +1846,7 @@ Item Level: 82
         let no_classes = PathBuf::from("definitely/not/a/real/dir");
         let name = |_: i64| "Jess".to_string();
         assert!(
-            export_site(&site.0, &db, Some(&http), &no_classes, &state, name)
+            export_site(&site.0, &db, Some(&http), &no_classes, &state, name, no_avatar)
                 .await
                 .unwrap()
         );
@@ -1709,7 +1856,7 @@ Item Level: 82
         // the empty FakeHttp would panic if the bot tried again
         let http = FakeHttp::new(vec![]);
         assert!(
-            !export_site(&site.0, &db, Some(&http), &no_classes, &state, name)
+            !export_site(&site.0, &db, Some(&http), &no_classes, &state, name, no_avatar)
                 .await
                 .unwrap()
         );

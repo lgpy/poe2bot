@@ -14,7 +14,7 @@ use crate::catalog::CatalogError;
 use crate::commands::{ComponentAction, Reply, builds, farms, offered_options};
 use crate::housekeeping::{self, MemberSnapshot, SerenityDm};
 use crate::icons::class_assets_dir;
-use crate::list_service::{ListService, display_name};
+use crate::list_service::{ListService, avatar_url, display_name};
 use crate::state::{BotData, Command, Error};
 use crate::{reply_cleanup, site};
 
@@ -316,6 +316,7 @@ async fn site_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>)
         class_assets_dir(),
         &data.site,
         |id| display_name(&cache, guild_id, id),
+        |id| avatar_url(&cache, guild_id, id),
     )
     .await;
     let publish = match result {

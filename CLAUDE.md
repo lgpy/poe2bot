@@ -47,7 +47,7 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 
 - About every 60 seconds the bot rewrites `site/` when its data has changed. It then runs
   `npx wrangler` (Node.js) to upload a staging copy holding only `index.html`, `app.js`,
-  `app.css`, `data.json`, `_headers` and `img/{items,mech,classes,site}/<slug>.png`. Any other file is
+  `app.css`, `data.json`, `_headers` and `img/{items,mech,classes,site,avatars}/<slug>.png`. Any other file is
   not published.
 - Publishing is enabled by `CLOUDFLARE_*` in `.env`. Without them the site is only written
   locally.
