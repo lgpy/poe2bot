@@ -9,6 +9,8 @@
   import Builds from './views/Builds.svelte';
   import EmptyView from './views/EmptyView.svelte';
   import Farms from './views/Farms.svelte';
+  import Player from './views/Player.svelte';
+  import Players from './views/Players.svelte';
 
   const app = provideApp(new AppState());
   const router = new Router((route, moved) => void arrive(route, moved));
@@ -72,7 +74,11 @@
   <SideNav route={router.current} />
   <main bind:this={main}>
     <Updated phone />
-    {#if router.current.tab === 'farms'}
+    {#if router.current.player !== null}
+      <Player id={router.current.player} />
+    {:else if router.current.tab === 'players'}
+      <Players />
+    {:else if router.current.tab === 'farms'}
       <Farms />
     {:else if router.current.tab === 'builds'}
       <Builds />

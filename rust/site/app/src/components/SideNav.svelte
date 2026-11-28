@@ -37,6 +37,7 @@
   // On a phone the nav strip scrolls sideways: keep the current link visible.
   $effect(() => {
     void route;
+    void app.status; // the Wishlist count arrives with the data and widens the strip
     const link = nav.querySelector('[aria-current="page"]');
     if (!link) return;
     const at = link.getBoundingClientRect();

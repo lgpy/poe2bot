@@ -54,6 +54,9 @@ h1:focus:not(:focus-visible), h2:focus:not(:focus-visible) { outline: none; }
 .help code { font: 13px var(--font-mono); color: var(--fg); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; }
 h2.sec { margin: 28px 0 12px; font: 600 13px/1.4 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 h2.sec:first-child, .vhead + h2.sec { margin-top: 0; }
+h2.sec.core { color: var(--core); }
+h2.sec.nice { color: var(--nice); }
+h2.sec .ct { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* ---------- Shared boxes ---------- */
 .empty { padding: 18px; border: 1px dashed var(--line-2); border-radius: 10px; color: var(--muted); text-align: center; }
@@ -61,6 +64,7 @@ h2.sec:first-child, .vhead + h2.sec { margin-top: 0; }
 .state.error { flex-direction: column; gap: 4px; border: 1px solid var(--bad); color: var(--fg); }
 .state.error b { color: var(--bad); font: 700 17px var(--font-display); }
 .state.error span { color: var(--muted); font-size: 13px; }
+.ph.sm { width: 32px; height: 32px; }
 .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--unique); }
 /* Neutral stand-in for a picture that isn't downloaded yet */
 .ph {
@@ -72,6 +76,14 @@ h2.sec:first-child, .vhead + h2.sec { margin-top: 0; }
 .cc-warrior { --cc: #d0533f; } .cc-mercenary { --cc: #e08b3c; } .cc-huntress { --cc: #d9b54a; } .cc-ranger { --cc: #7cb84f; }
 .cc-druid { --cc: #3fae93; } .cc-monk { --cc: #4fa3d9; } .cc-sorceress { --cc: #6f86f0; } .cc-witch { --cc: #a978de; }
 .cc-duelist { --cc: #b8c0cc; } .cc-shadow { --cc: #d0679a; }
+
+/* A filter box: its label, then a dropdown or a text field. */
+.field { display: flex; align-items: center; min-width: 0; height: 36px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; }
+.field:focus-within { outline: 2px solid var(--unique); outline-offset: 1px; }
+.field label, .field [data-slot="select-label"] { flex: none; padding-left: 14px; }
+.field label::after, .field [data-slot="select-label"]::after { content: ":"; }
+.field input { flex: 1; min-width: 0; height: 100%; padding: 0 14px 0 6px; background: transparent; border: 0; outline: none; color: var(--fg); font: inherit; text-overflow: ellipsis; }
+.field.grow { flex: 1 1 220px; }
 
 /* Player links (names everywhere link to the player's page) and unique names */
 a.plink { color: inherit; text-decoration: none; }
@@ -88,6 +100,9 @@ a.fn:hover { text-decoration: underline; }
   .vhead { flex-direction: column; align-items: stretch; gap: 18px; margin-bottom: 24px; }
   .vhead > div:first-child { flex: none; }
   .help .more-help { display: none; }
+  .field { height: 46px; }
+  .field input { font-size: 16px; } /* stops iOS zooming on focus */
+  .field.grow { grid-column: 1 / -1; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

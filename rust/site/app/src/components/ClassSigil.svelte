@@ -6,12 +6,14 @@
     icon: string | null;
     /** Shown while there's no picture. */
     letter: string;
+    /** The class name, where nothing beside the sigil says it. */
+    label?: string;
   }
-  let { icon, letter }: Props = $props();
+  let { icon, letter, label }: Props = $props();
 </script>
 
-<!-- Decorative: the class or player name is always written beside it. -->
-<Avatar class="sigil" aria-hidden="true">
+<!-- Without a label it's decorative: the class or player name is written beside it. -->
+<Avatar class="sigil" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
   {#if icon}<AvatarImage src={icon} alt="" />{/if}
   <AvatarFallback>{letter}</AvatarFallback>
 </Avatar>

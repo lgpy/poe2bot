@@ -31,10 +31,6 @@
 </Select>
 
 <style>
-  .field { display: flex; align-items: center; min-width: 0; height: 36px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; }
-  .field:focus-within { outline: 2px solid var(--unique); outline-offset: 1px; }
-  .field :global([data-slot="select-label"]) { flex: none; padding-left: 14px; }
-  .field :global([data-slot="select-label"])::after { content: ":"; }
   .field :global([data-slot="select-trigger"]) { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px 0 5px; background: transparent; border: 0; outline: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
   .field :global([data-slot="select-trigger"]:disabled) { cursor: default; }
   .field svg { flex: none; color: var(--muted); }
@@ -49,7 +45,6 @@
   :global([data-slot="select-item"][data-highlighted]) { background: var(--raised); }
 
   @media (max-width: 767px) {
-    .field { height: 46px; }
     .field :global([data-slot="select-trigger"]) { font-size: 16px; }
     .sizer { max-width: none; }
     :global([data-slot="select-item"]) { min-height: 44px; }

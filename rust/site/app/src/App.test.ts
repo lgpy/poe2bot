@@ -42,7 +42,7 @@ test('a player page is named, and counts as Players', async () => {
 
 test('an unknown player key says so', async () => {
   await start('#player-p0000000000');
-  expect(title()).toBe('Player not found');
+  expect(screen.getByRole('alert').textContent).toContain('Player not found');
 });
 
 test('following a link moves focus to the new heading', async () => {

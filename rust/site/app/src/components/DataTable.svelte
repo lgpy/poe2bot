@@ -3,8 +3,8 @@
 
   interface Props {
     heads: string[];
-    /** The width below which the table scrolls sideways inside its box. */
-    kind: 'btable' | 'ptable';
+    /** Each kind has its own minimum width and phone layout. */
+    kind: 'btable' | 'ptable' | 'ntable';
     /** The body rows, as <tr> elements. */
     children: Snippet;
   }
@@ -29,9 +29,33 @@
   tbody :global(tr:hover) { background: var(--panel); }
   .tbox :global(.strong) { font-weight: 600; }
   .btable table { min-width: 620px; }
+
+  /* Nice to have: the whole row opens the item; the name is the keyboard button. */
+  .ntable table { min-width: 520px; }
+  .ntable tbody :global(tr) { cursor: pointer; }
+  .ntable :global(td) { padding-block: 8px; }
+  .ntable :global(.cell) { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .ntable :global(.cell img) { width: 32px; height: 32px; flex: none; object-fit: contain; }
+  .ntable :global(.rowopen) { padding: 4px 0; background: none; border: 0; color: var(--unique); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
+
   @media (max-width: 767px) {
     th, .tbox :global(td) { padding-inline: 12px; }
     .btable :global(td a) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
     .btable :global(td) { padding-block: 4px; height: 52px; }
+
+    /* Rows become tappable: picture, name, then "slot . wanted by", and a chevron. */
+    .ntable table, .ntable tbody { display: block; min-width: 0; }
+    .ntable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .ntable tbody :global(tr) { display: grid; grid-template-columns: 32px auto minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: 12px; align-content: center; min-height: 58px; padding: 8px 12px; border-bottom: 1px solid var(--raised); }
+    .ntable tbody :global(tr:last-child) { border-bottom: 0; }
+    .ntable tbody :global(td) { display: block; padding: 0; border: 0; min-width: 0; }
+    .ntable tbody :global(td.u), .ntable :global(.u .cell) { display: contents; }
+    .ntable :global(.u img), .ntable :global(.u .ph) { grid-column: 1; grid-row: 1 / 3; align-self: center; }
+    .ntable :global(.rowopen) { grid-column: 2 / 4; grid-row: 1; padding: 0; }
+    .ntable tbody :global(td.s) { grid-column: 2; grid-row: 2; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .ntable tbody :global(td.w) { grid-column: 3; grid-row: 2; margin-left: -8px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .ntable tbody :global(td.w)::before { content: "\00B7  "; white-space: pre; }
+    .ntable tbody :global(tr)::after { content: "\203A"; grid-column: 4; grid-row: 1 / 3; align-self: center; color: var(--faint); font-size: 22px; line-height: 1; }
+    .ntable :global(td a) { pointer-events: none; }
   }
 </style>
