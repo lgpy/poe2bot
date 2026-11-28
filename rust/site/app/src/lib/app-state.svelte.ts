@@ -12,6 +12,11 @@ export class AppState {
   /** The Builds view's class filter. Filters live here so they survive a change of view. */
   buildsClass = $state('');
   playersQuery = $state('');
+  showcaseQuery = $state('');
+  showcaseSource = $state('');
+  showcaseRarity = $state('');
+  showcaseSlot = $state('');
+  showcasePlayer = $state('');
   foundQuery = $state('');
   foundPlayer = $state('');
   wishlistTier = $state('all');

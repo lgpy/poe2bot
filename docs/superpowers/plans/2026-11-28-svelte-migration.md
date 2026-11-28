@@ -78,6 +78,8 @@ Views go simplest first, so the shared pieces (thumbnails, player links, class c
 | 8 | New player tips | static HTML, `markGuidePart` | Accordion (guide sections) | `#guide-<part>` opens and scrolls to its section |
 | 9 | Resources | static HTML | none | External links keep `rel="noopener noreferrer"` |
 
+**Showcase has no popup.** The current page draws each in-game tooltip straight on its card, so the port does too and uses no Hover Card. (ui-sdk's Hover Card also needs a link as its trigger, and a tap follows it without opening the card.) This replaces the Hover Card entries above and in phase 4's keyboard test.
+
 **For every view**
 
 1. Build it as `src/views/<Name>.svelte`, reading data from context and filters from `$state`, with derived lists in `$derived`.

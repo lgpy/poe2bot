@@ -15,3 +15,15 @@ export function mechClass(name: string): string {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   return slug ? `m-${slug}` : '';
 }
+
+const SINGULARS: Record<string, string> = {
+  'Body Armours': 'Body Armour',
+  Boots: 'Boots',
+  Gloves: 'Gloves',
+  Staves: 'Staff',
+  Quarterstaves: 'Quarterstaff',
+  Foci: 'Focus',
+};
+/** "Amulets" is an item class; one of them is an "Amulet". */
+export const singular = (itemClass: string): string =>
+  Object.hasOwn(SINGULARS, itemClass) ? SINGULARS[itemClass]! : itemClass.replace(/ies$/, 'y').replace(/([^s])s$/, '$1');

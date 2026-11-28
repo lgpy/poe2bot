@@ -4,7 +4,7 @@
   import ItemGrid from '../components/ItemGrid.svelte';
   import ItemTable from '../components/ItemTable.svelte';
   import SectionLabel from '../components/SectionLabel.svelte';
-  import TierSwitch from '../components/TierSwitch.svelte';
+  import SegmentSwitch from '../components/SegmentSwitch.svelte';
   import ViewHead from '../components/ViewHead.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
   import { useApp } from '../lib/app-state.svelte';
@@ -66,7 +66,7 @@
   <ViewHead title="Wishlist">
     {#snippet help()}{summary} <span class="more-help">Found one? Paste it in <code>#found-uniques</code> on Discord and it comes off your wishlist.</span>{/snippet}
     {#snippet filters()}
-      <TierSwitch label="Tier" items={tiers} value={app.wishlistTier} disabled={!data} onchange={(v) => (app.wishlistTier = v)} />
+      <SegmentSwitch label="Tier" items={tiers} value={app.wishlistTier} disabled={!data} onchange={(v) => (app.wishlistTier = v)} />
       <FilterSelect label="Slot" items={slotOptions} value={app.wishlistSlot} disabled={!data} onchange={(v) => (app.wishlistSlot = v)} />
       <FilterCombobox label="Player" items={playerOptions} value={app.wishlistPlayer} disabled={!data} onchange={(v) => (app.wishlistPlayer = v)} />
     {/snippet}

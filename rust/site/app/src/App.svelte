@@ -13,6 +13,7 @@
   import Farms from './views/Farms.svelte';
   import Player from './views/Player.svelte';
   import Players from './views/Players.svelte';
+  import Showcase from './views/Showcase.svelte';
   import Wishlist from './views/Wishlist.svelte';
 
   const app = provideApp(new AppState());
@@ -87,6 +88,8 @@
       <Player id={router.current.player} />
     {:else if router.current.tab === 'players'}
       <Players />
+    {:else if router.current.tab === 'showcase'}
+      <Showcase />
     {:else if router.current.tab === 'found-all'}
       <FoundUniques />
     {:else if router.current.tab === 'farms'}
