@@ -37,7 +37,7 @@ function safeBuildUrl(u) {
     return x.protocol === "https:" && BUILD_HOSTS.has(x.hostname) && !x.username && !x.password && x.port === "" ? x.href : null;
   } catch { return null; }
 }
-const buildLink = b => (b.link ? `<a class="blink" href="${esc(b.link)}" target="_blank" rel="noopener noreferrer">Open build</a>` : "");
+const buildLink = b => (b.link ? `<a class="blink" href="${esc(b.link)}" target="_blank" rel="noopener noreferrer">Open<span class="sr"> build ${esc(b.name)}</span></a>` : "");
 /** Player keys look like p3fa9c1d2e4; anything else gets no link. */
 const KEY_RE = /^p[0-9a-f]{10}$/;
 const PLAYER_HASH = "#player-";
@@ -45,11 +45,9 @@ const playerHref = id => (KEY_RE.test(id) ? PLAYER_HASH + id : null);
 /** `inner` must already be escaped HTML. */
 function playerLink(id, inner, cls) {
   const h = playerHref(id);
-  return h ? `<a class="${esc(cls)}" href="${esc(h)}">${inner}</a>` : cls === "chip" ? `<span class="chip">${inner}</span>` : inner;
+  return h ? `<a class="${esc(cls)}" href="${esc(h)}">${inner}</a>` : inner;
 }
 const slotLabel = s => (s === "Offhand" ? "Off-hand" : s);
-const SLOT_ICONS = new Set(["weapon", "offhand", "helmet", "body-armour", "gloves", "boots", "amulet", "ring", "belt", "flask", "charm", "jewel"]);
-const slotClass = s => { const k = String(s || "").toLowerCase().replace(/\s+/g, "-"); return ` s-${SLOT_ICONS.has(k) ? k : "other"}`; };
 const LEFT = "(left server)";
 const NO_ASC = "No ascendancy yet";
 const UNKNOWN_CLASS = "Unknown class";
@@ -138,7 +136,7 @@ document.addEventListener("error", e => {
   const sigil = t.closest(".sigil");
   if (sigil) { sigil.textContent = sigil.dataset.letter || "?"; return; }
   const ph = document.createElement("span");
-  ph.className = t.closest(".pill") ? "ph sm" : t.closest(".hero") ? "ph lg" : "ph";
+  ph.className = t.closest(".ntable") ? "ph sm" : t.closest(".hero") ? "ph lg" : "ph";
   ph.setAttribute("aria-hidden", "true");
   t.replaceWith(ph);
 }, true);
@@ -154,24 +152,23 @@ function relTime(ms) {
   return plural(Math.round(h / 24), "day") + " ago";
 }
 // ---------- Recently found (sidebar) ----------
+const NOTHING_FOUND = "Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.";
+const foundName = f => (f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`);
+function foundItem(f) {
+  const when = f.at == null ? "" : ` · <time datetime="${esc(new Date(f.at).toISOString())}" title="${esc(new Date(f.at).toLocaleString())}">${esc(relTime(f.at))}</time>`;
+  return `<li>${thumb(f.img)}<div>${foundName(f)}<span class="fm">${playerLink(f.id, esc(nameOf(f.id)), "plink")}${when}</span></div></li>`;
+}
 function renderFound() {
   const box = $("#found");
-  if (!FOUND.length) { box.innerHTML = `<li class="fempty">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</li>`; return; }
-  box.innerHTML = FOUND.slice(0, RECENT_FOUND).map(f => {
-    const name = f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`;
-    const when = f.at == null ? "" : ` · <time datetime="${esc(new Date(f.at).toISOString())}" title="${esc(new Date(f.at).toLocaleString())}">${esc(relTime(f.at))}</time>`;
-    return `<li>${thumb(f.img)}<div>${name}<span class="fm">by ${playerLink(f.id, esc(nameOf(f.id)), "plink")}${when}</span></div></li>`;
-  }).join("") + (FOUND.length > RECENT_FOUND ? `<li class="fempty"><a href="#found-all">See all ${FOUND.length} found uniques</a></li>` : "");
+  if (!FOUND.length) { box.innerHTML = `<li class="fempty">${NOTHING_FOUND}</li>`; return; }
+  box.innerHTML = FOUND.slice(0, RECENT_FOUND).map(foundItem).join("")
+    + `<li class="fempty"><a href="#found-all">See all found uniques</a></li>`;
 }
 /** The Home page's "Latest finds": the newest few, as small cards. */
 function renderHomeFound() {
   const box = $("#home-found");
-  if (!FOUND.length) { box.innerHTML = `<li class="fempty" style="display:block">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</li>`; return; }
-  box.innerHTML = FOUND.slice(0, HOME_FOUND).map(f => {
-    const name = f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`;
-    const when = f.at == null ? "" : ` · <time datetime="${esc(new Date(f.at).toISOString())}" title="${esc(new Date(f.at).toLocaleString())}">${esc(relTime(f.at))}</time>`;
-    return `<li>${thumb(f.img)}<div>${name}<span class="fm">by ${playerLink(f.id, esc(nameOf(f.id)), "plink")}${when}</span></div></li>`;
-  }).join("");
+  if (!FOUND.length) { box.innerHTML = `<li class="fempty">${NOTHING_FOUND}</li>`; return; }
+  box.innerHTML = FOUND.slice(0, HOME_FOUND).map(foundItem).join("");
 }
 const HOME_FOUND = 4;
 /** The sidebar shows this many; the Found uniques tab shows them all. */
@@ -183,54 +180,65 @@ function fillFoundFilters() {
   const counts = new Map();
   for (const f of FOUND) counts.set(f.id, (counts.get(f.id) || 0) + 1);
   const ids = [...counts.keys()].map(id => ({ id, name: nameOf(id), n: counts.get(id) })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
-  $("#fplayer").innerHTML = `<option value="">Everyone</option>` + ids.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.n})</option>`).join("");
+  $("#fplayer").innerHTML = `<option value="">All</option>` + ids.map(p => `<option value="${esc(p.id)}">${esc(p.name)} (${p.n})</option>`).join("");
 }
 function renderFoundAll() {
   const box = $("#foundlist");
   const players = new Set(FOUND.map(f => f.id)).size;
-  $("#found-sum").textContent = FOUND.length ? `${plural(FOUND.length, "unique")} found by ${plural(players, "player")}` : "";
-  if (!FOUND.length) { box.innerHTML = `<div class="empty">Nothing found yet. Paste a unique in #found-uniques on Discord when you get one.</div>`; return; }
+  $("#found-sum").textContent = FOUND.length ? `${plural(FOUND.length, "unique")} found by ${plural(players, "player")}.` : "Every unique the league has found.";
+  if (!FOUND.length) { box.innerHTML = `<div class="empty">${NOTHING_FOUND}</div>`; return; }
   const q = fstate.q.trim().toLowerCase();
   const rows = FOUND.filter(f => (!fstate.player || f.id === fstate.player) && (!q || `${f.name} ${nameOf(f.id)}`.toLowerCase().includes(q)));
   if (!rows.length) { box.innerHTML = `<div class="empty">No found uniques match these filters.</div>`; return; }
-  box.innerHTML = rows.map(f => {
-    const name = f.wiki ? `<a class="fn" href="${esc(f.wiki)}" target="_blank" rel="noopener noreferrer">${esc(f.name)}</a>` : `<span class="fn">${esc(f.name)}</span>`;
+  box.innerHTML = table("ftable", ["Unique", "Found by", "When"], rows.map(f => {
     let when = "";
     if (f.at != null) {
       const d = new Date(f.at);
       when = `<time datetime="${esc(d.toISOString())}" title="${esc(d.toLocaleString())}">${esc(d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}</time>`;
     }
-    const main = mainClass(BUILDS.filter(b => b.id === f.id));
-    return `<div class="frow">${thumb(f.img)}${name}${playerLink(f.id, esc(nameOf(f.id)), "chip" + ccClass(main))}${when}</div>`;
-  }).join("");
+    return `<tr><td><span class="cell">${thumb(f.img)}${foundName(f)}</span></td><td>${playerLink(f.id, esc(nameOf(f.id)), "plink")}</td><td>${when}</td></tr>`;
+  }));
 }
+/** `heads` are our own fixed labels; `rows` must already be escaped <tr> HTML. */
+function table(cls, heads, rows) {
+  return `<div class="tbox ${cls}"><table><thead><tr>${heads.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+/** A section label with an optional count after it. `text` must already be escaped HTML. */
+const secLabel = (text, n, cls) => `<h2 class="sec${cls ? " " + cls : ""}">${text}${n == null ? "" : ` <span class="ct">· ${int(n)}</span>`}</h2>`;
 $("#fq").addEventListener("input", e => { fstate.q = e.target.value; renderFoundAll(); });
 $("#fplayer").addEventListener("change", e => { fstate.player = e.target.value; renderFoundAll(); });
 function renderUpdated() {
   const el = $("#updated");
-  if (GENERATED == null) { el.textContent = "Updated time unknown"; el.removeAttribute("title"); return; }
+  const phone = $("#updated-phone");
+  if (GENERATED == null) { el.textContent = phone.textContent = "Updated time unknown"; el.removeAttribute("title"); phone.removeAttribute("title"); return; }
   el.textContent = "Updated " + relTime(GENERATED);
-  el.title = new Date(GENERATED).toLocaleString();
+  phone.textContent = relTime(GENERATED);
+  el.title = phone.title = new Date(GENERATED).toLocaleString();
 }
 
-// ---------- Header stats ----------
+// ---------- Home stats and the counts under the page titles ----------
 function renderStats() {
-  $("#stats").innerHTML = [
-    [ALL.filter(i => i.core).length, "build-enabling", "core"],
-    [ALL.filter(i => !i.core).length, "nice to have", "nice"],
-    [PLAYERS.length, "players", "players"],
-    [BUILDS.length, "builds", "builds"],
-    [SHOWCASE.length, "items showcased", "showcase"],
-  ].map(([n, l, c]) => `<div class="stat ${c}"><b>${int(n)}</b><span>${esc(l)}</span></div>`).join("");
-  $("#home-stats").innerHTML = $("#stats").innerHTML;
+  $("#home-stats").innerHTML = [
+    [ALL.filter(i => i.core).length, "build-enabling"],
+    [ALL.filter(i => !i.core).length, "nice to have"],
+    [PLAYERS.length, "players"],
+    [BUILDS.length, "builds"],
+    [SHOWCASE.length, "items showcased"],
+  ].map(([n, l]) => `<div class="stat"><b>${int(n)}</b><span>${esc(l)}</span></div>`).join("");
+  $("#nav-count").textContent = String(ALL.length);
+  const wanting = new Set(ALL.flatMap(i => i.wanters.map(w => w.id))).size;
+  $("#help-wanted").textContent = ALL.length ? `${plural(ALL.length, "unique")} wanted by ${plural(wanting, "player")}.` : "Nobody needs a unique right now.";
+  const building = new Set(BUILDS.map(b => b.id)).size;
+  $("#help-builds").textContent = BUILDS.length ? `${plural(BUILDS.length, "build")} from ${plural(building, "player")}.` : "No builds yet.";
+  $("#help-players").textContent = EVERYONE.length ? `${plural(EVERYONE.length, "player")} on the board.` : "No players yet.";
 }
 
 // ---------- Wanted ----------
 const state = { tier: "all", q: "", slot: "", player: "" };
 function fillWantedFilters() {
   const slots = [...new Set(ALL.map(i => i.slot))].sort((a, b) => slotRank(a) - slotRank(b) || a.localeCompare(b));
-  $("#slot").innerHTML = `<option value="">All slots</option>` + slots.map(s => `<option value="${esc(s)}">${esc(slotLabel(s))}</option>`).join("");
-  $("#player").innerHTML = `<option value="">Everyone</option>` + PLAYERS.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  $("#slot").innerHTML = `<option value="">All</option>` + slots.map(s => `<option value="${esc(s)}">${esc(slotLabel(s))}</option>`).join("");
+  $("#player").innerHTML = `<option value="">All</option>` + PLAYERS.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
 }
 
 function matches(i) {
@@ -239,28 +247,44 @@ function matches(i) {
   if (state.slot && i.slot !== state.slot) return false;
   if (state.player && !i.wanters.some(w => w.id === state.player)) return false;
   const q = state.q.trim().toLowerCase();
-  if (q && !(`${i.item} ${i.base} ${i.cls}`.toLowerCase().includes(q))) return false;
+  if (q && !(`${i.item} ${i.base} ${i.cls} ${i.wanters.map(w => w.p).join(" ")}`.toLowerCase().includes(q))) return false;
   return true;
 }
 const bySlot = (a, b) => slotRank(a.slot) - slotRank(b.slot) || a.slot.localeCompare(b.slot);
 const byDemand = (a, b) => b.wanters.length - a.wanters.length || a.item.localeCompare(b.item);
 
-function chips(i) {
+function wanterNames(i) {
   return i.wanters.slice().sort((a, b) => a.p.localeCompare(b.p))
-    .map(w => playerLink(w.id, `${esc(w.p)}${w.rem > 1 ? ` ×${int(w.rem)}` : ""}`, "chip" + ccClass(mainClass(BUILDS.filter(b => b.id === w.id))))).join("");
+    .map(w => playerLink(w.id, `<span class="name">${esc(w.p)}${w.rem > 1 ? ` ×${int(w.rem)}` : ""}</span>`, "plink")).join(", ");
 }
 // A card is a plain container. The item name is a real <button> whose ::after overlay covers
-// the whole card (so a click anywhere opens the drawer); the player chips sit above that
+// the whole card (so a click anywhere opens the drawer); the player names sit above that
 // overlay, so they stay separate links (no interactive element nested in another).
 function itemCard(i) {
   return `<article class="card">
     <div class="slotbox">${thumb(i.img)}</div>
-    <div>${i.wanters.length > 1 ? `<span class="demand">${i.wanters.length} want</span>` : ""}
-      <button type="button" class="open" data-item="${i.idx}"><span class="iname">${esc(i.item)}</span></button><div class="ibase">${esc(i.base)}</div>
-      <div class="who">${chips(i)}</div></div></article>`;
+    <div class="body"><button type="button" class="open" data-item="${i.idx}"><span class="iname">${esc(i.item)}</span></button>
+      <div class="ibase">${i.base ? `${esc(i.base)} · ` : ""}${esc(slotLabel(i.slot))}</div>
+      <div class="who">Wanted by ${wanterNames(i)}</div></div></article>`;
 }
-function itemPill(i) {
-  return `<button type="button" class="pill" data-item="${i.idx}">${thumb(i.img, "sm")}${esc(i.item)}${i.wanters.length > 1 ? ` <span class="n">×${i.wanters.length}</span>` : ""}</button>`;
+// A row opens the drawer when clicked anywhere; the name is its button for keyboards.
+// `grouped` (the Wishlist) puts each slot under its own heading row instead of a Slot column;
+// `items` must already be in slot order.
+function itemTable(items, grouped) {
+  const heads = grouped ? ["Unique", "Wanted by"] : ["Unique", "Slot", "Wanted by"];
+  let slot = null;
+  const rows = items.map(i => {
+    const head = grouped && i.slot !== slot ? `<tr class="slotrow"><th colspan="${heads.length}" scope="colgroup">${esc(slotLabel(i.slot))}</th></tr>` : "";
+    slot = i.slot;
+    return head + `<tr data-item="${i.idx}"><td class="u"><span class="cell">${thumb(i.img, "sm")}<button type="button" class="rowopen" data-item="${i.idx}">${esc(i.item)}</button></span></td>`
+      + (grouped ? "" : `<td class="s">${esc(slotLabel(i.slot))}</td>`) + `<td class="w">${wanterNames(i)}</td></tr>`;
+  });
+  return table(grouped ? "ntable grouped" : "ntable", heads, rows);
+}
+/** Build-enabling cards under a heading per slot; `items` must already be in slot order. */
+function slotSections(items) {
+  const slots = [...new Set(items.map(i => i.slot))];
+  return slots.map(s => `<h3 class="sub">${esc(slotLabel(s))}</h3><div class="grid">${items.filter(i => i.slot === s).map(itemCard).join("")}</div>`).join("");
 }
 
 function renderWanted() {
@@ -269,24 +293,14 @@ function renderWanted() {
   const nice = items.filter(i => !i.core).sort((a, b) => bySlot(a, b) || byDemand(a, b));
   let html = "";
   if (state.tier !== "nice") {
-    html += `<h2 class="sec"><span class="dot core"></span>Build-enabling <small>pick these up first</small></h2>`;
-    if (!core.length) html += `<div class="empty">${ALL.length ? "No build-enabling items match these filters." : "Nobody needs a build-enabling unique right now."}</div>`;
-    let slot = null;
-    for (const i of core) {
-      if (i.slot !== slot) { if (slot !== null) html += `</div>`; slot = i.slot; html += `<h3 class="slot${slotClass(slot)}">${esc(slotLabel(slot))}</h3><div class="grid">`; }
-      html += itemCard(i);
-    }
-    if (slot !== null) html += `</div>`;
+    html += secLabel("Build-enabling", core.length, "core");
+    html += core.length ? slotSections(core)
+      : `<div class="empty">${ALL.length ? "No build-enabling items match these filters." : "Nobody needs a build-enabling unique right now."}</div>`;
   }
   if (state.tier !== "core") {
-    html += `<h2 class="sec"><span class="dot nice"></span>Nice to have <small>worth grabbing if it drops</small></h2>`;
-    if (!nice.length) html += `<div class="empty">${ALL.length ? "No nice-to-have items match these filters." : "Nothing on the list yet. Add a build in Discord with /build add."}</div>`;
-    else {
-      const groups = new Map();
-      for (const i of nice) { if (!groups.has(i.slot)) groups.set(i.slot, []); groups.get(i.slot).push(i); }
-      html += `<div class="rows">` + [...groups.keys()].sort((a, b) => slotRank(a) - slotRank(b) || a.localeCompare(b)).map(s =>
-        `<div class="row"><div class="k${slotClass(s)}">${esc(slotLabel(s))}</div><div class="v">${groups.get(s).map(itemPill).join("")}</div></div>`).join("") + `</div>`;
-    }
+    html += secLabel("Nice to have", nice.length, "nice");
+    html += nice.length ? itemTable(nice, true)
+      : `<div class="empty">${ALL.length ? "No nice-to-have items match these filters." : "Nothing on the list yet. Add a build in Discord with /build add."}</div>`;
   }
   $("#wanted").innerHTML = html;
 }
@@ -296,7 +310,20 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
   document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
   renderWanted();
 }));
-$("#q").addEventListener("input", e => { state.q = e.target.value; renderWanted(); });
+// The top bar's search is the Wishlist search: typing in it from another view goes there.
+function showWishlist() {
+  if (location.hash === "#wanted") return;
+  history.pushState(null, "", "#wanted"); // no hashchange, so focus stays in the search box
+  route(false);
+  window.scrollTo(0, 0);
+}
+$("#q").addEventListener("input", e => {
+  state.q = e.target.value;
+  if (!READY) return;
+  if (state.q) showWishlist();
+  renderWanted();
+});
+$("#q").addEventListener("keydown", e => { if (e.key === "Enter" && READY) showWishlist(); });
 $("#slot").addEventListener("change", e => { state.slot = e.target.value; renderWanted(); });
 $("#player").addEventListener("change", e => { state.player = e.target.value; renderWanted(); });
 
@@ -338,13 +365,36 @@ document.addEventListener("click", e => {
     return;
   }
   const t = e.target.closest("[data-item]");
-  if (t) return openItem(t.dataset.item);
+  if (t) {
+    // A click on a table row: focus its button, so closing the drawer returns there.
+    if (t.tagName === "TR") t.querySelector("button")?.focus({ preventScroll: true });
+    return openItem(t.dataset.item);
+  }
   if (e.target.closest("[data-close]")) closeItem();
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closeItem(); });
+function setMenu(open) {
+  document.body.classList.toggle("menu-open", open);
+  $("#menu-btn").setAttribute("aria-expanded", String(open));
+}
+function setSearch(open) {
+  document.body.classList.toggle("search-open", open);
+  $("#search-btn").setAttribute("aria-expanded", String(open));
+  if (open) $("#q").focus();
+}
+$("#menu-btn").addEventListener("click", () => setMenu(!document.body.classList.contains("menu-open")));
+$("#search-btn").addEventListener("click", () => setSearch(!document.body.classList.contains("search-open")));
+$("#site-nav").addEventListener("click", e => { if (e.target.closest("a")) setMenu(false); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") { closeItem(); setMenu(false); return; }
+  // "/" jumps to the search box, unless the player is already typing somewhere.
+  if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest("input, select, textarea") || $("#drawer-root").firstChild) return;
+  e.preventDefault();
+  setSearch(true);
+});
 
 
-// ---------- Class colours ----------
+// ---------- Class pictures and colours ----------
 // cc-<class> sets the --cc accent in CSS; only plain one-word class names get one.
 const ccClass = name => (name && /^[a-z]+$/i.test(name) ? ` cc-${name.toLowerCase()}` : "");
 function mainClass(builds) {
@@ -355,51 +405,68 @@ function mainClass(builds) {
 const classIcon = name => (CLASSES.find(c => c.name === name) || {}).icon || null;
 // ---------- Builds ----------
 function fillClassFilter() {
-  $("#cls").innerHTML = `<option value="">All classes</option>` + CLASSES.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
+  $("#cls").innerHTML = `<option value="">All</option>` + CLASSES.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join("");
 }
 function sigil(name, icon) {
   const letter = (name[0] || "?").toUpperCase();
   return `<span class="sigil" data-letter="${esc(letter)}">${icon ? `<img src="${esc(icon)}" alt="">` : esc(letter)}</span>`;
 }
-function classCard(title, icon, builds, letterOverride) {
-  const n = new Set(builds.map(b => b.id)).size;
-  const ascs = new Map();
-  for (const b of builds) { const a = b.asc || NO_ASC; if (!ascs.has(a)) ascs.set(a, []); ascs.get(a).push(b); }
-  const players = a => new Set(ascs.get(a).map(x => x.id)).size;
-  const order = [...ascs.keys()].sort((a, b) => players(b) - players(a) || a.localeCompare(b));
-  return `<article class="cls${ccClass(title)}"><header>${sigil(letterOverride || title, icon)}<h3>${esc(title)}</h3><span class="count">${plural(n, "player")}</span></header>
-    ${order.map(a => `<div class="asc"><div class="an">${esc(a)}<small>${players(a)}</small></div>
-      <ul>${ascs.get(a).slice().sort((x, y) => x.p.localeCompare(y.p) || x.name.localeCompare(y.name)).map(b => `<li>${playerLink(b.id, `<b>${esc(b.p)}</b>`, "plink")} <span>— ${esc(b.name)}</span>${buildLink(b)}</li>`).join("")}</ul></div>`).join("")}
-  </article>`;
+/** One meter row. `icon`, `name`, `sub` must already be escaped HTML; `cls` is from ccClass. */
+function meterRow(icon, name, sub, n, max, unit, cls = "") {
+  return `<div class="mrow${cls}">${icon}<span class="mname"><b>${name}</b>${sub ? `<span>${sub}</span>` : ""}</span>`
+    + `<span class="track" aria-hidden="true"><span class="fill" data-pct="${((n / max) * 100).toFixed(1)}"></span></span>`
+    + `<span class="mcount">${int(n)}<small>${n === 1 ? unit : unit + "s"}</small></span></div>`;
+}
+/** Rows plus one muted line naming whatever nobody uses. `nobody` is a list of plain names. */
+function meterPanel(rows, nobody) {
+  return `<div class="panel meters">${rows.join("")}${nobody.length ? `<p class="nobody">Nobody yet: ${nobody.map(esc).join(", ")}</p>` : ""}</div>`;
+}
+// Widths are set through the CSSOM (not style="" attributes) so the CSP needs no inline styles.
+function fillMeters(box) {
+  box.querySelectorAll(".fill").forEach(f => { f.style.width = `${Number(f.dataset.pct) || 0}%`; });
 }
 function renderBuilds() {
   const sel = $("#cls").value;
   const known = new Set(CLASSES.map(c => c.name));
-  const players = c => new Set(BUILDS.filter(b => b.cls === c).map(b => b.id)).size;
-  const counts = CLASSES.map(c => [c, players(c.name)]).sort((a, b) => b[1] - a[1] || a[0].name.localeCompare(b[0].name));
-  const max = Math.max(1, ...counts.map(c => c[1]));
-  $("#classbars").innerHTML = counts.map(([c, n]) => `<div class="bar${ccClass(c.name)}"><span class="bname">${c.icon ? `<img src="${esc(c.icon)}" alt="">` : `<span class="bph"></span>`}${esc(c.name)}</span><div class="track"><div class="fill" data-pct="${((n / max) * 100).toFixed(1)}"></div></div><span class="num">${n}</span></div>`).join("");
-  // Widths are set through the CSSOM (not style="" attributes) so the CSP needs no inline styles.
-  document.querySelectorAll("#classbars .fill").forEach(f => { f.style.width = `${Number(f.dataset.pct) || 0}%`; });
-  const shown = counts.filter(([c, n]) => n > 0 && (!sel || c.name === sel));
-  let html = shown.map(([c]) => classCard(c.name, c.icon, BUILDS.filter(b => b.cls === c.name))).join("");
+  const groups = CLASSES.map(c => ({ name: c.name, icon: c.icon, builds: BUILDS.filter(b => b.cls === c.name) }));
   const unknown = BUILDS.filter(b => !known.has(b.cls));
-  if (!sel && unknown.length) html += classCard(UNKNOWN_CLASS, null, unknown, "?");
-  if (!html) html = BUILDS.length ? `<div class="empty">Nobody is playing ${esc(sel)} yet.</div>` : `<div class="empty">No builds yet. Add one in Discord with /build add.</div>`;
-  $("#classes").innerHTML = html;
+  if (unknown.length) groups.push({ name: UNKNOWN_CLASS, icon: null, letter: "?", builds: unknown });
+  const used = groups.filter(g => g.builds.length).sort((a, b) => b.builds.length - a.builds.length || a.name.localeCompare(b.name));
+  const max = Math.max(1, ...used.map(g => g.builds.length));
+  const rows = used.map(g => {
+    const ascs = [...new Set(g.builds.map(b => b.asc || NO_ASC))].sort((a, b) => a.localeCompare(b));
+    return meterRow(sigil(g.letter || g.name, g.icon), esc(g.name), ascs.map(esc).join(", "), g.builds.length, max, "build", ccClass(g.name));
+  });
+  $("#classbars").innerHTML = meterPanel(rows, groups.filter(g => !g.builds.length).map(g => g.name).sort((a, b) => a.localeCompare(b)));
+  fillMeters($("#classbars"));
+  const shown = BUILDS.filter(b => !sel || b.cls === sel).sort((a, b) => a.p.localeCompare(b.p) || a.name.localeCompare(b.name));
+  if (!shown.length) {
+    $("#classes").innerHTML = BUILDS.length ? `<div class="empty">Nobody is playing ${esc(sel)} yet.</div>` : `<div class="empty">No builds yet. Add one in Discord with /build add.</div>`;
+    return;
+  }
+  $("#classes").innerHTML = table("btable", ["Player", "Build", "Ascendancy", "Guide"], shown.map(b =>
+    `<tr><td class="strong">${playerLink(b.id, esc(b.p), "plink")}</td><td>${esc(b.name)}</td><td>${ascCell(b)}</td><td>${buildLink(b) || `<span class="dim">None</span>`}</td></tr>`));
+}
+/** A build's class icon and ascendancy (or its class while it has none). */
+function ascCell(b) {
+  const icon = classIcon(b.cls);
+  const label = b.asc || `${b.cls || UNKNOWN_CLASS} · ${NO_ASC}`;
+  return `<span class="cell${ccClass(b.cls)}">${icon ? `<img src="${esc(icon)}" alt="">` : ""}<span class="dim">${esc(label)}</span></span>`;
 }
 $("#cls").addEventListener("change", renderBuilds);
 
 // ---------- Farms ----------
-// m-<slug> sets the mechanic colour (--mc) in CSS.
+// m-<slug> sets the mechanic colour in CSS.
 const mechClass = name => { const k = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); return k ? ` m-${k}` : ""; };
 function renderFarms() {
-  const rows = MECHS.map((m, i) => ({ m: m.name, icon: m.icon, i, who: (FARMS.get(m.name) || []).map(id => ({ id, p: nameOf(id) })).sort((a, b) => a.p.localeCompare(b.p)) }))
+  const all = MECHS.map((m, i) => ({ m: m.name, icon: m.icon, i, who: (FARMS.get(m.name) || []).map(id => ({ id, p: nameOf(id) })).sort((a, b) => a.p.localeCompare(b.p)) }))
     .sort((a, b) => b.who.length - a.who.length || a.i - b.i);
-  $("#farms").innerHTML = rows.length ? rows.map(r => `<div class="farm${mechClass(r.m)}${r.who.length ? "" : " zero"}">${thumb(r.icon)}
-    <div><div class="fname">${esc(r.m)}</div><div class="fcount">${plural(r.who.length, "player")}</div>
-    <div class="fwho">${r.who.length ? r.who.map(w => playerLink(w.id, esc(w.p), "plink")).join(", ") : "Nobody right now"}</div></div></div>`).join("")
-    : `<div class="empty">No mechanics listed.</div>`;
+  if (!all.length) { $("#farms").innerHTML = `<div class="empty">No mechanics listed.</div>`; return; }
+  const used = all.filter(r => r.who.length);
+  const max = Math.max(1, ...used.map(r => r.who.length));
+  $("#farms").innerHTML = meterPanel(used.map(r => meterRow(thumb(r.icon), esc(r.m), r.who.map(w => playerLink(w.id, esc(w.p), "plink")).join(", "), r.who.length, max, "player", mechClass(r.m))),
+    all.filter(r => !r.who.length).map(r => r.m));
+  fillMeters($("#farms"));
 }
 
 // ---------- Players ----------
@@ -411,9 +478,9 @@ function renderPlayers() {
     const p = playerInfo(id);
     const cls = p.classes.length ? `<div class="pcls">${p.classes.map(esc).join(", ")}</div>` : `<div class="pcls none">No builds yet</div>`;
     const main = mainClass(p.builds), ic = classIcon(main);
-    const inner = `${ic ? `<span class="pbadge"><img src="${esc(ic)}" alt="${esc(main)}"></span>` : ""}<div class="pname">${esc(p.name)}</div>${cls}${countsHtml(p)}`;
+    const inner = `${ic ? `<span class="pbadge sigil" data-letter="${esc(main[0])}"><img src="${esc(ic)}" alt="${esc(main)}"></span>` : ""}<div class="pname">${esc(p.name)}</div>${cls}${countsHtml(p)}`;
     const h = playerHref(id);
-    return h ? `<a class="pcard${ccClass(main)}" href="${esc(h)}">${inner}</a>` : `<div class="pcard${ccClass(main)}">${inner}</div>`;
+    return h ? `<a class="pcard" href="${esc(h)}">${inner}</a>` : `<div class="pcard">${inner}</div>`;
   }).join("")
     : `<div class="empty">${EVERYONE.length ? "No player matches that name." : "No players yet. Add a build in Discord with /build add."}</div>`;
 }
@@ -430,23 +497,23 @@ function renderPlayer(id) {
   const p = playerInfo(id);
   document.title = `${p.name} · Fat Ark League Board`;
   const main = mainClass(p.builds), ic = classIcon(main);
-  let html = `${back}<header class="phead${main ? " themed" + ccClass(main) : ""}">`
-    + (main ? `<span class="pemblem">${ic ? `<img src="${esc(ic)}" alt="">` : esc(main[0])}</span>` : "")
-    + `<h2>${esc(p.name)}${main ? `<span class="mainbadge">${esc(main)} main</span>` : ""}</h2>`
+  let html = `${back}<header class="phead">`
+    + (main ? sigil(main, ic) : "")
+    + `<div><h1>${esc(p.name)}</h1>`
     + (p.classes.length ? `<div class="pcls">${p.classes.map(esc).join(", ")}</div>` : "")
-    + `${countsHtml(p)}</header>`;
-  html += `<h2 class="sec">Builds</h2>`;
-  html += p.builds.length ? `<ul class="blist">${p.builds.map(b => `<li><span class="bn">${esc(b.name)}</span>`
-    + `<span class="bc">${esc(b.cls || UNKNOWN_CLASS)} · ${esc(b.asc || NO_ASC)}</span>${buildLink(b)}</li>`).join("")}</ul>`
+    + `${countsHtml(p)}</div></header>`;
+  html += secLabel("Builds", p.builds.length);
+  html += p.builds.length ? table("ptable", ["Build", "Ascendancy", "Guide"], p.builds.map(b =>
+    `<tr><td class="strong">${esc(b.name)}</td><td>${ascCell(b)}</td><td>${buildLink(b) || `<span class="dim">None</span>`}</td></tr>`))
     : `<div class="empty">No builds registered.</div>`;
-  html += `<h2 class="sec"><span class="dot core"></span>Still needs <small>build-enabling first</small></h2>`;
-  html += `<h3 class="slot">Build-enabling</h3>`;
-  html += p.core.length ? `<div class="grid">${p.core.slice().sort((a, b) => bySlot(a, b) || a.item.localeCompare(b.item)).map(itemCard).join("")}</div>`
+  const inOrder = items => items.slice().sort((a, b) => bySlot(a, b) || a.item.localeCompare(b.item));
+  html += secLabel("Still needs: build-enabling", p.core.length, "core");
+  html += p.core.length ? `<div class="grid">${inOrder(p.core).map(itemCard).join("")}</div>`
     : `<div class="empty">No build-enabling uniques needed.</div>`;
-  html += `<h3 class="slot">Nice to have</h3>`;
-  html += p.nice.length ? `<div class="pills">${p.nice.slice().sort((a, b) => bySlot(a, b) || a.item.localeCompare(b.item)).map(itemPill).join("")}</div>`
+  html += secLabel("Still needs: nice to have", p.nice.length, "nice");
+  html += p.nice.length ? itemTable(inOrder(p.nice))
     : `<div class="empty">Nothing nice to have on the list.</div>`;
-  html += `<h2 class="sec">Farming</h2>`;
+  html += secLabel("Farming", p.farms.length);
   html += p.farms.length ? `<div class="mechs">${p.farms.map(m => `<span class="mech">${thumb(m.icon)}${esc(m.name)}</span>`).join("")}</div>`
     : `<div class="empty">Not farming anything listed.</div>`;
   $("#pview").innerHTML = html;
@@ -458,9 +525,9 @@ const sstate = { q: "", src: "", rar: "", slot: "", player: "" };
 const singular = c => ({ "Body Armours": "Body Armour", Boots: "Boots", Gloves: "Gloves", Staves: "Staff", Quarterstaves: "Quarterstaff", Foci: "Focus" }[c] || c.replace(/ies$/, "y").replace(/([^s])s$/, "$1"));
 function fillShowcaseFilters() {
   const slots = [...new Set(SHOWCASE.map(s => s.slot))].sort((a, b) => slotRank(a) - slotRank(b) || a.localeCompare(b));
-  $("#sslot").innerHTML = `<option value="">All slots</option>` + slots.map(s => `<option value="${esc(s)}">${esc(slotLabel(s))}</option>`).join("");
+  $("#sslot").innerHTML = `<option value="">All</option>` + slots.map(s => `<option value="${esc(s)}">${esc(slotLabel(s))}</option>`).join("");
   const ids = [...new Set(SHOWCASE.map(s => s.id))].map(id => ({ id, name: nameOf(id) })).sort((a, b) => a.name.localeCompare(b.name));
-  $("#splayer").innerHTML = `<option value="">Everyone</option>` + ids.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+  $("#splayer").innerHTML = `<option value="">All</option>` + ids.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
 }
 function showcaseMatches(s) {
   if (sstate.src && s.source !== sstate.src) return false;
@@ -496,12 +563,12 @@ function tooltip(s) {
   const builds = BUILDS.filter(b => b.id === s.id), main = mainClass(builds);
   const asc = (builds.find(b => b.cls === main && b.asc) || {}).asc || main;
   const icon = classIcon(main), who = nameOf(s.id);
-  // The poster leads the card: class-coloured banner with their class icon, name and build.
+  // The poster leads the card: their class icon, name and build. The item below keeps the game's look.
   return `<article class="tip ${esc(s.rarity)}">
-    <div class="poster${ccClass(main)}"><span class="pav">${icon ? `<img src="${esc(icon)}" alt="">` : esc((who[0] || "?").toUpperCase())}</span><div class="pwho">${playerLink(s.id, esc(who), "pnm")}<span class="psub">${asc ? esc(asc) + " · " : ""}${s.source === "dropped" ? "dropped" : "crafted"} ${when}</span></div></div>
-    <div class="hd"><div class="nm">${esc(s.name)}</div>${base}</div>
+    <div class="poster">${sigil(who, icon)}<div class="pwho">${playerLink(s.id, esc(who), "pnm")}<span class="psub">${asc ? esc(asc) + " · " : ""}${s.source === "dropped" ? "dropped" : "crafted"} ${when}</span></div></div>
+    <div class="item"><div class="hd"><div class="nm">${esc(s.name)}</div>${base}</div>
     <div class="art">${thumb(s.img)}</div>
-    <div class="bd">${parts.join(sep)}</div>
+    <div class="bd">${parts.join(sep)}</div></div>
     ${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}</article>`;
 }
 function renderShowcase() {
@@ -537,16 +604,18 @@ function route(moveFocus) {
   $("#view-board").hidden = page !== "board";
   for (const t of TABS) $("#view-" + t).hidden = player !== null || t !== tab;
   $("#view-player").hidden = player === null;
-  document.querySelectorAll("nav.main a").forEach(a => {
-    if (a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-  });
-  document.querySelectorAll("nav.tabs a").forEach(a => {
-    if (a.dataset.tab !== tab) return a.removeAttribute("aria-current");
+  document.body.dataset.page = page;
+  // One nav for main pages and board tabs alike; a player page counts as Players.
+  document.querySelectorAll("nav.side a[data-page], nav.side a[data-tab]").forEach(a => {
+    const current = a.dataset.tab ? a.dataset.tab === tab : a.dataset.page === page;
+    if (!current) return a.removeAttribute("aria-current");
     a.setAttribute("aria-current", "page");
-    // On a phone the tab strip scrolls sideways: keep the current tab visible.
-    const nav = a.parentElement, left = a.offsetLeft - nav.offsetLeft;
-    if (left < nav.scrollLeft || left + a.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = left - 8;
+    // On a phone the nav strip scrolls sideways: keep the current link visible.
+    const nav = a.parentElement, at = a.getBoundingClientRect(), box = nav.getBoundingClientRect();
+    if (at.left < box.left || at.right > box.right) nav.scrollLeft += at.left - box.left - 16;
   });
+  setMenu(false);
+  if (tab !== "wanted") setSearch(false);
   // The old view is hidden now: don't send focus back into it.
   closeItem(false);
   if (player === null) document.title = page === "guide" ? "Beginner Guide · Fat Ark" : page === "resources" ? "Resources · Fat Ark" : page === "board" ? "League Board · Fat Ark" : "Fat Ark League Board";
@@ -615,7 +684,7 @@ if (renderLaunch()) {
 // ---------- Load ----------
 function showError(detail) {
   document.body.dataset.state = "error";
-  $("#updated").textContent = "Couldn't load";
+  $("#updated").textContent = $("#updated-phone").textContent = "Couldn't load";
   const box = `<div class="empty state error" role="alert"><b>Couldn't load the league board</b><span>${esc(detail)} Try refreshing the page in a minute.</span></div>`;
   $("#wanted").innerHTML = box;
   $("#classbars").innerHTML = "";
