@@ -9,13 +9,13 @@
   import { AppState, provideApp } from './lib/app-state.svelte';
   import { Router, titleFor, type Route } from './lib/route.svelte';
   import Builds from './views/Builds.svelte';
-  import EmptyView from './views/EmptyView.svelte';
   import FoundUniques from './views/FoundUniques.svelte';
   import Guide from './views/Guide.svelte';
   import Home from './views/Home.svelte';
   import Farms from './views/Farms.svelte';
   import Player from './views/Player.svelte';
   import Players from './views/Players.svelte';
+  import Resources from './views/Resources.svelte';
   import Showcase from './views/Showcase.svelte';
   import Wishlist from './views/Wishlist.svelte';
 
@@ -105,7 +105,7 @@
     {:else if router.current.tab === 'builds'}
       <Builds />
     {:else}
-      <EmptyView route={router.current} />
+      <Resources />
     {/if}
     <footer class="note">This board comes from the league's Discord bot and updates within a minute of any change. Item data and pictures: <a href="https://www.poe2wiki.net" target="_blank" rel="noopener noreferrer">poe2wiki.net</a>.</footer>
   </main>
