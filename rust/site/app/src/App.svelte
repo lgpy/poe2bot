@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import LaunchStrip from './components/LaunchStrip.svelte';
   import ItemDrawer from './components/ItemDrawer.svelte';
   import RecentlyFound from './components/RecentlyFound.svelte';
   import SideNav from './components/SideNav.svelte';
@@ -10,6 +11,7 @@
   import Builds from './views/Builds.svelte';
   import EmptyView from './views/EmptyView.svelte';
   import FoundUniques from './views/FoundUniques.svelte';
+  import Home from './views/Home.svelte';
   import Farms from './views/Farms.svelte';
   import Player from './views/Player.svelte';
   import Players from './views/Players.svelte';
@@ -77,12 +79,15 @@
 />
 
 <TopBar onsearch={showWishlist} />
+<LaunchStrip />
 
 <div class="shell">
   <SideNav route={router.current} />
   <main bind:this={main}>
     <Updated phone />
-    {#if router.current.tab === 'wanted'}
+    {#if router.current.page === 'home'}
+      <Home />
+    {:else if router.current.tab === 'wanted'}
       <Wishlist />
     {:else if router.current.player !== null}
       <Player id={router.current.player} />
