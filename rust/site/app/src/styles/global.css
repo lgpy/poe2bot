@@ -85,6 +85,13 @@ h2.sec .ct { color: var(--faint); font-weight: 500; font-variant-numeric: tabula
 .field input { flex: 1; min-width: 0; height: 100%; padding: 0 14px 0 6px; background: transparent; border: 0; outline: none; color: var(--fg); font: inherit; text-overflow: ellipsis; }
 .field.grow { flex: 1 1 220px; }
 
+/* The open list of a dropdown, with or without typing. */
+[data-slot="select-content"], [data-slot="combobox-content"] { min-width: var(--anchor-width); max-width: min(360px, calc(100vw - 16px)); max-height: min(var(--available-height), 520px); margin: 0; padding: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); color: var(--fg); font: 14px/1.5 var(--font-body); }
+[data-slot="select-item"], [data-slot="combobox-item"] { display: flex; align-items: center; min-height: 32px; padding: 4px 24px 4px 10px; border-radius: 5px; outline: none; overflow-wrap: anywhere; cursor: pointer; }
+[data-slot="select-item"][data-selected], [data-slot="combobox-item"][data-selected] { color: var(--unique); font-weight: 600; }
+[data-slot="select-item"][data-highlighted], [data-slot="combobox-item"][data-highlighted] { background: var(--raised); }
+[data-slot="combobox-empty"][data-empty] { padding: 6px 10px; color: var(--muted); }
+
 /* Player links (names everywhere link to the player's page) and unique names */
 a.plink { color: inherit; text-decoration: none; }
 a.plink:hover { text-decoration: underline; }
@@ -103,6 +110,7 @@ a.fn:hover { text-decoration: underline; }
   .field { height: 46px; }
   .field input { font-size: 16px; } /* stops iOS zooming on focus */
   .field.grow { grid-column: 1 / -1; }
+  [data-slot="select-item"], [data-slot="combobox-item"] { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

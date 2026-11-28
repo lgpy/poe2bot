@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Field, FieldLabel } from '@ui-sdk/svelte/field';
+  import { Input } from '@ui-sdk/svelte/input';
   import { tick } from 'svelte';
   import { useApp } from '../lib/app-state.svelte';
   import Updated from './Updated.svelte';
@@ -10,19 +12,19 @@
   let { onsearch }: Props = $props();
 
   const app = useApp();
-  let input: HTMLInputElement;
+  let box: HTMLElement;
 
   async function openSearch(open: boolean) {
     app.searchOpen = open;
     if (!open) return;
     // The phone's search box is display:none until the body class lands.
     await tick();
-    input.focus();
+    box.querySelector('input')?.focus();
   }
 
-  // "/" jumps to the search box, unless the player is already typing somewhere.
+  // "/" jumps to the search box, unless the player is typing somewhere or the drawer is open.
   function slash(e: KeyboardEvent) {
-    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || app.openItem !== null) return;
     if (e.target instanceof Element && e.target.closest('input, select, textarea, [role="combobox"], [role="listbox"]')) return;
     e.preventDefault();
     void openSearch(true);
@@ -40,24 +42,24 @@
   <button type="button" class="iconbtn menu" aria-label="Menu" aria-expanded={app.menuOpen} aria-controls="site-nav" onclick={() => (app.menuOpen = !app.menuOpen)}>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
   </button>
-  <div class="search" role="search">
+  <div class="search" role="search" bind:this={box}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-    <label class="sr" for="q">Search uniques or players</label>
-    <input
-      id="q"
-      type="search"
-      placeholder="Search uniques or players"
-      autocomplete="off"
-      bind:this={input}
-      value={app.search}
-      oninput={(e) => {
-        app.search = e.currentTarget.value;
-        if (app.search) onsearch();
-      }}
-      onkeydown={(e) => {
-        if (e.key === 'Enter') onsearch();
-      }}
-    >
+    <Field class="search-field">
+      <FieldLabel class="sr">Search uniques or players</FieldLabel>
+      <Input
+        type="search"
+        placeholder="Search uniques or players"
+        autocomplete="off"
+        value={app.search}
+        onValueChange={(value) => {
+          app.search = value;
+          if (value) onsearch();
+        }}
+        onkeydown={(e) => {
+          if (e.key === 'Enter') onsearch();
+        }}
+      />
+    </Field>
     <kbd aria-hidden="true">/</kbd>
   </div>
   <div class="upd-slot"><Updated /></div>
@@ -78,8 +80,9 @@
   .search { display: flex; align-items: center; gap: 8px; width: 300px; height: 40px; padding: 0 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; }
   .search:focus-within { outline: 2px solid var(--unique); outline-offset: 1px; }
   .search svg { flex: none; color: var(--muted); }
-  .search input { flex: 1; min-width: 0; height: 100%; padding: 0; background: transparent; border: 0; outline: none; color: var(--fg); font: inherit; }
-  .search input::placeholder { color: var(--muted); }
+  .search :global(.search-field) { display: contents; }
+  .search :global(input) { flex: 1; min-width: 0; height: 100%; padding: 0; background: transparent; border: 0; outline: none; color: var(--fg); font: inherit; }
+  .search :global(input::placeholder) { color: var(--muted); }
   .search kbd { font: 11px var(--font-body); color: var(--muted); border: 1px solid var(--line-2); border-radius: 4px; padding: 1px 6px; }
   :global(body:not([data-state="ready"])) .search { opacity: .45; }
   .iconbtn { display: none; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--fg); cursor: pointer; }
@@ -95,6 +98,6 @@
     .iconbtn { display: inline-flex; }
     .search { display: none; order: 9; width: 100%; height: 44px; }
     :global(body.search-open) .search { display: flex; }
-    .search input { font-size: 16px; } /* stops iOS zooming on focus */
+    .search :global(input) { font-size: 16px; } /* stops iOS zooming on focus */
   }
 </style>

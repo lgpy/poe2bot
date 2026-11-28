@@ -5,13 +5,15 @@
     heads: string[];
     /** Each kind has its own minimum width and phone layout. */
     kind: 'btable' | 'ptable' | 'ntable' | 'ftable';
+    /** The table has a heading row per slot instead of a Slot column. */
+    grouped?: boolean;
     /** The body rows, as <tr> elements. */
     children: Snippet;
   }
-  let { heads, kind, children }: Props = $props();
+  let { heads, kind, grouped = false, children }: Props = $props();
 </script>
 
-<div class={['tbox', kind]}>
+<div class={['tbox', kind, grouped && 'grouped']}>
   <table>
     <thead>
       <tr>{#each heads as head (head)}<th scope="col">{head}</th>{/each}</tr>
@@ -43,6 +45,9 @@
   .ntable :global(.cell img) { width: 32px; height: 32px; flex: none; object-fit: contain; }
   .ntable :global(.rowopen) { padding: 4px 0; background: none; border: 0; color: var(--unique); font: inherit; font-weight: 500; text-align: left; cursor: pointer; }
 
+  .ntable tbody :global(tr.slotrow) { cursor: default; background: var(--panel); }
+  .ntable :global(tr.slotrow th) { text-align: left; padding: 7px 14px; border-bottom: 1px solid var(--raised); color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+
   @media (max-width: 767px) {
     th, .tbox :global(td) { padding-inline: 12px; }
     .btable :global(td a), .ftable :global(td a) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
@@ -65,5 +70,11 @@
     .ntable tbody :global(td.w)::before { content: "\00B7  "; white-space: pre; }
     .ntable tbody :global(tr)::after { content: "\203A"; grid-column: 4; grid-row: 1 / 3; align-self: center; color: var(--faint); font-size: 22px; line-height: 1; }
     .ntable :global(td a) { pointer-events: none; }
+
+    .ntable tbody :global(tr.slotrow) { display: block; min-height: 0; padding: 0; }
+    .ntable tbody :global(tr.slotrow)::after { content: none; }
+    .ntable :global(tr.slotrow th) { display: block; padding: 8px 12px; border: 0; }
+    .grouped tbody :global(td.w) { grid-column: 2 / 4; margin-left: 0; }
+    .grouped tbody :global(td.w)::before { content: none; }
   }
 </style>

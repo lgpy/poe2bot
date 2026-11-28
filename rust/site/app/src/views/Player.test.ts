@@ -115,11 +115,11 @@ test('a key that is not a proper player key is not found, even if data names it'
   expect(within(main()).getByRole('alert').textContent).toContain('Player not found');
 });
 
-test('pressing a row anywhere moves focus to its name button, but a wanter link is just a link', async () => {
+test('pressing a row anywhere opens the item; closing it comes back to the row', async () => {
   const { user } = await start(`#player-${A}`, league);
   const row = rows('ntable')[0]!;
   await user.click(row.querySelector('td.s')!);
-  expect(document.activeElement).toBe(row.querySelector('button'));
-  await user.click(within(row).getByRole('link', { name: 'Zed' }));
-  expect(document.activeElement).not.toBe(row.querySelector('button'));
+  const drawer = await screen.findByRole('dialog', { name: flask!.name, hidden: true });
+  await user.click(within(drawer).getByRole('button', { name: 'Close', hidden: true }));
+  await waitFor(() => expect(document.activeElement).toBe(row.querySelector('button')));
 });

@@ -14,10 +14,26 @@ export class AppState {
   playersQuery = $state('');
   foundQuery = $state('');
   foundPlayer = $state('');
-  /** The idx of the item whose details were asked for. The drawer ports with the Wishlist. */
+  wishlistTier = $state('all');
+  wishlistSlot = $state('');
+  wishlistPlayer = $state('');
+  /** The idx of the item in the details drawer, or null while it's closed. */
   openItem = $state<number | null>(null);
+  /** Whether closing the drawer sends focus back to what opened it. */
+  returnFocus = $state(true);
   menuOpen = $state(false);
   searchOpen = $state(false);
+
+  openDetails(idx: number): void {
+    this.returnFocus = true;
+    this.openItem = idx;
+  }
+
+  closeDetails(returnFocus: boolean): void {
+    if (this.openItem === null) return;
+    this.returnFocus = returnFocus;
+    this.openItem = null;
+  }
 
   async fetchData(): Promise<void> {
     try {

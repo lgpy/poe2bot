@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
+  import ItemDrawer from './components/ItemDrawer.svelte';
   import RecentlyFound from './components/RecentlyFound.svelte';
   import SideNav from './components/SideNav.svelte';
   import TopBar from './components/TopBar.svelte';
@@ -12,6 +13,7 @@
   import Farms from './views/Farms.svelte';
   import Player from './views/Player.svelte';
   import Players from './views/Players.svelte';
+  import Wishlist from './views/Wishlist.svelte';
 
   const app = provideApp(new AppState());
   const router = new Router((route, moved) => void arrive(route, moved));
@@ -19,13 +21,17 @@
 
   async function arrive(route: Route, moved: boolean) {
     app.menuOpen = false;
+    app.closeDetails(false);
     if (route.tab !== 'wanted') app.searchOpen = false;
     await tick();
     const part = route.guidePart ? document.getElementById(`g-${route.guidePart}`) : null;
     if (part) part.scrollIntoView({ block: 'start' });
     else if (moved || route.player !== null) window.scrollTo(0, 0);
-    if (!moved) return;
-    // Focus the new view's heading, so keyboard and screen reader users land on it.
+    if (moved) focusView(part);
+  }
+
+  // Focus the view's heading, so keyboard and screen reader users land on it.
+  function focusView(part: HTMLElement | null = null) {
     const view = part ?? main.querySelector('section');
     const target = view?.querySelector<HTMLElement>('h1, h2') ?? view;
     if (!(target instanceof HTMLElement)) return;
@@ -75,7 +81,9 @@
   <SideNav route={router.current} />
   <main bind:this={main}>
     <Updated phone />
-    {#if router.current.player !== null}
+    {#if router.current.tab === 'wanted'}
+      <Wishlist />
+    {:else if router.current.player !== null}
       <Player id={router.current.player} />
     {:else if router.current.tab === 'players'}
       <Players />
@@ -92,3 +100,10 @@
   </main>
   <RecentlyFound />
 </div>
+
+<ItemDrawer
+  onsamepage={async () => {
+    await tick();
+    focusView();
+  }}
+/>

@@ -17,7 +17,7 @@
 <article class="card">
   <div class="slotbox"><Thumb src={item.img} /></div>
   <div class="body">
-    <button type="button" class="open" onclick={() => (app.openItem = item.idx)}><span class="iname">{item.item}</span></button>
+    <button type="button" class="open" onclick={() => app.openDetails(item.idx)}><span class="iname">{item.item}</span></button>
     <div class="ibase">{item.base ? `${item.base} \u{b7} ` : ''}{slotLabel(item.slot)}</div>
     <div class="who">Wanted by <WanterNames wanters={item.wanters} /></div>
   </div>
