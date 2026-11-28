@@ -12,3 +12,4 @@ __pycache__/
 # Svelte app (rust/site/app): packages and build output
 node_modules/
 dist/
+.svelte-check/
