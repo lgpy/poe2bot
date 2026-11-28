@@ -29,9 +29,13 @@ pub fn commands() -> Vec<Command> {
     crate::commands::all()
 }
 
-/// Default intents plus members (needed to show players' display names).
+/// Default intents plus members (needed to show players' display names) and message content
+/// (to spot items pasted in the showcase channel). Both are switched on for the bot in the
+/// Discord Developer Portal (Bot, Privileged Gateway Intents).
 pub fn intents() -> GatewayIntents {
-    GatewayIntents::non_privileged() | GatewayIntents::GUILD_MEMBERS
+    GatewayIntents::non_privileged()
+        | GatewayIntents::GUILD_MEMBERS
+        | GatewayIntents::MESSAGE_CONTENT
 }
 
 /// Build the framework and run the client until it stops.
@@ -149,6 +153,11 @@ async fn event_handler(
                 data.refresh_list(ctx).await;
             }
         }
+        FullEvent::Message { new_message } => {
+            if let Err(e) = crate::commands::showcase::on_message(ctx, data, new_message).await {
+                tracing::warn!("Showcase from a pasted message failed: {e}");
+            }
+        }
         FullEvent::MessageDelete {
             deleted_message_id, ..
         } => {
@@ -247,6 +256,7 @@ async fn on_ready(ctx: &serenity::all::Context, data: &BotData) {
             Err(e) => tracing::error!("Couldn't set up mechanic icons; using plain emojis: {e}"),
         }
     }
+    crate::commands::showcase::ensure_channel(ctx, data).await;
     data.refresh_list(ctx).await;
 }
 

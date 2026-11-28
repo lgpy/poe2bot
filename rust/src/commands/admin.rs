@@ -1,4 +1,4 @@
-//! /setup channel | refresh-uniques | icons.
+//! /setup channel | showcase | refresh-uniques | icons.
 //!
 //! Non-ASCII characters are written as escapes: \u{2014} em dash.
 
@@ -33,7 +33,7 @@ pub fn icons_message(added: usize, problems: &[String]) -> String {
 #[poise::command(
     slash_command,
     rename = "setup",
-    subcommands("setup_channel", "setup_refresh_uniques", "setup_icons"),
+    subcommands("setup_channel", "setup_showcase", "setup_refresh_uniques", "setup_icons"),
     subcommand_required,
     default_member_permissions = "MANAGE_GUILD"
 )]
@@ -41,7 +41,31 @@ pub async fn setup(_ctx: Context<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Choose the channel where the wanted list lives
+/// Choose the channel where pasted items become showcases
+#[poise::command(slash_command, rename = "showcase")]
+pub async fn setup_showcase(
+    ctx: Context<'_>,
+    #[description = "Channel where players paste items to showcase them"]
+    #[channel_types("Text", "News")]
+    channel: ChannelId,
+) -> Result<(), Error> {
+    if !is_admin(ctx) {
+        return send(ctx, Reply::private(ONLY_ADMINS)).await;
+    }
+    crate::state::lock_db(&ctx.data().db)
+        .set_setting(crate::commands::showcase::CHANNEL_KEY, &channel.get().to_string())?;
+    send(
+        ctx,
+        Reply::private(format!(
+            "Items pasted in <#{}> now become showcases. The bot needs Manage Messages there \
+             to tidy away the raw paste.",
+            channel.get()
+        )),
+    )
+    .await
+}
+
+/// Choose the channel where the wishlist lives
 #[poise::command(slash_command, rename = "channel")]
 pub async fn setup_channel(
     ctx: Context<'_>,
@@ -59,7 +83,7 @@ pub async fn setup_channel(
     send(
         ctx,
         Reply::private(format!(
-            "The wanted list now lives in <#{}>.",
+            "The wishlist now lives in <#{}>.",
             channel.get()
         )),
     )

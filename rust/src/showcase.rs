@@ -554,6 +554,54 @@ impl Source {
     }
 }
 
+// --- pasted messages ----------------------------------------------------------
+
+/// Split a chat message into (item text, note) when it holds an item copied from the game.
+/// The item starts at "Item Class:" and runs to the first blank line (game copies have none);
+/// anything typed before it or after that blank line is the note. Code fences are ignored.
+pub fn split_paste(content: &str) -> Option<(String, String)> {
+    let content = content.replace('\r', "");
+    let start = content.find("Item Class:")?;
+    let before = &content[..start];
+    let rest = &content[start..];
+    let (item, after) = match rest.find("\n\n") {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let clean = |s: &str| {
+        s.lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with("```"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let item: String = item
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("```"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let note = [clean(before), clean(after)]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    Some((item, note))
+}
+
+/// Crafted or dropped for a pasted item: the note decides when it says so ("dropped",
+/// "drop", "crafted", "craft"), else uniques count as dropped and everything else as crafted.
+pub fn guess_source(item: &Item, note: &str) -> Source {
+    let n = note.to_lowercase();
+    let says_drop = n.contains("drop");
+    let says_craft = n.contains("craft");
+    match (says_drop, says_craft) {
+        (true, false) => Source::Dropped,
+        (false, true) => Source::Crafted,
+        _ if item.rarity == Rarity::Unique => Source::Dropped,
+        _ => Source::Crafted,
+    }
+}
+
 // --- Discord card -------------------------------------------------------------
 
 const ANSI_GREY: &str = "\u{1b}[0;30m";
@@ -980,6 +1028,30 @@ Note: ~price 1 exalted
         let c = card(&i, &bare, "", None, None);
         assert_eq!(c.author, "Kesh");
         assert!(c.fields.is_empty() && c.url.is_empty() && c.author_icon.is_none());
+    }
+
+    #[test]
+    fn pasted_messages() {
+        assert_eq!(split_paste("just chatting"), None);
+        let (item, note) = split_paste(HEADHUNTER).unwrap();
+        assert_eq!(item, HEADHUNTER.trim_end());
+        assert_eq!(note, "");
+        let msg = format!("look what dropped\n```\n{JEWEL}```\n\nRegal or keep?");
+        let (item, note) = split_paste(&msg).unwrap();
+        assert!(item.starts_with("Item Class: Jewels") && !item.contains("```"));
+        assert_eq!(note, "look what dropped Regal or keep?");
+        assert_eq!(parse(&item).unwrap().mods.len(), 2);
+    }
+
+    #[test]
+    fn source_guess() {
+        let rare = parse(WOE_SUIT).unwrap();
+        let unique = parse(HEADHUNTER).unwrap();
+        assert_eq!(guess_source(&rare, ""), Source::Crafted);
+        assert_eq!(guess_source(&unique, ""), Source::Dropped);
+        assert_eq!(guess_source(&rare, "Dropped in T15"), Source::Dropped);
+        assert_eq!(guess_source(&unique, "crafted the corruption"), Source::Crafted);
+        assert_eq!(guess_source(&rare, "dropped then crafted"), Source::Crafted);
     }
 
     #[test]

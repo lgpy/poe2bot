@@ -1,4 +1,6 @@
-//! /showcase add and /showcase remove: post an item to the channel and the website.
+//! Item showcase: paste an item in the showcase channel (set with /setup showcase), or use
+//! /showcase add; /showcase remove takes one down. Each becomes a card in Discord and an
+//! entry on the website.
 //!
 //! Non-ASCII characters are written as escapes: \u{b7} middle dot.
 
@@ -80,6 +82,151 @@ pub async fn add(
             lock_db(&ctx.data().db).set_showcase_message(id, m.channel_id.get(), m.id.get())?;
         }
         Err(e) => tracing::debug!("Showcase {id}: couldn't read the posted message: {e}"),
+    }
+    Ok(())
+}
+
+/// Settings key of the channel where pasted items become showcases.
+pub const CHANNEL_KEY: &str = "showcase_channel_id";
+/// How long the bot's "couldn't read that" reply stays in the showcase channel.
+const ERROR_REPLY_SECONDS: u64 = 30;
+
+/// The showcase channel, if one is set.
+pub fn showcase_channel(db: &Mutex<Database>) -> Option<u64> {
+    lock_db(db)
+        .get_setting(CHANNEL_KEY)
+        .ok()
+        .flatten()
+        .and_then(|v| v.trim().parse().ok())
+        .filter(|id| *id != 0)
+}
+
+/// Name of the channel the bot creates when none is set.
+pub const CHANNEL_NAME: &str = "showcase";
+
+/// Make sure there is a showcase channel: keep the one set with /setup showcase if it still
+/// exists, else use a text channel called #showcase, else create one (needs Manage Channels).
+pub async fn ensure_channel(ctx: &serenity::Context, data: &crate::state::Data) {
+    let guild = serenity::GuildId::new(data.guild_id);
+    let channels = match guild.channels(&ctx.http).await {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!("Showcase: couldn't list channels: {e}");
+            return;
+        }
+    };
+    if let Some(id) = showcase_channel(&data.db)
+        && channels.contains_key(&ChannelId::new(id))
+    {
+        return;
+    }
+    let existing = channels
+        .values()
+        .find(|c| c.kind == serenity::ChannelType::Text && c.name == CHANNEL_NAME)
+        .map(|c| c.id);
+    let id = match existing {
+        Some(id) => id,
+        None => {
+            let topic = "Paste an item from the game (hover it, press Ctrl+C) to show it off. \
+                         Add a note before or after it. It also appears on the website.";
+            match guild
+                .create_channel(
+                    &ctx.http,
+                    serenity::CreateChannel::new(CHANNEL_NAME)
+                        .kind(serenity::ChannelType::Text)
+                        .topic(topic),
+                )
+                .await
+            {
+                Ok(c) => {
+                    tracing::info!("Showcase: created #{CHANNEL_NAME}");
+                    c.id
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        "Showcase: couldn't create #{CHANNEL_NAME} (needs Manage Channels): {e}"
+                    );
+                    return;
+                }
+            }
+        }
+    };
+    if let Err(e) = lock_db(&data.db).set_setting(CHANNEL_KEY, &id.get().to_string()) {
+        tracing::warn!("Showcase: couldn't save the channel: {e}");
+    }
+}
+
+/// A message in the showcase channel: if it holds an item copied from the game, post the
+/// showcase card in its place and delete the raw paste.
+pub async fn on_message(
+    ctx: &serenity::Context,
+    data: &crate::state::Data,
+    msg: &serenity::Message,
+) -> Result<(), Error> {
+    if msg.author.bot || msg.guild_id.map(|g| g.get()) != Some(data.guild_id) {
+        return Ok(());
+    }
+    if showcase_channel(&data.db) != Some(msg.channel_id.get()) {
+        return Ok(());
+    }
+    let Some((text, note)) = showcase::split_paste(&msg.content) else {
+        return Ok(()); // ordinary chat
+    };
+    let text = clip(text.trim(), MAX_TEXT);
+    let note = clip(note.trim(), MAX_NOTE);
+    let item = match showcase::parse(&text) {
+        Ok(i) => i,
+        Err(e) => {
+            let reply = msg
+                .channel_id
+                .send_message(
+                    &ctx.http,
+                    serenity::CreateMessage::new()
+                        .content(format!("<@{}> {e}", msg.author.id.get()))
+                        .allowed_mentions(CreateAllowedMentions::new())
+                        .reference_message(msg),
+                )
+                .await?;
+            let http = ctx.http.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_secs(ERROR_REPLY_SECONDS)).await;
+                let _ = reply.delete(&http).await;
+            });
+            return Ok(());
+        }
+    };
+    let how = showcase::guess_source(&item, &note);
+    let picture = showcase::find_picture(&data.http, &item)
+        .await
+        .unwrap_or_default();
+    let uid = msg.author.id.get() as i64;
+    let id = lock_db(&data.db).add_showcase(uid, &text, how.as_str(), &note, &picture)?;
+    let poster = showcase::Poster {
+        name: data.name_of(ctx, uid),
+        build: main_build(&data.db, uid),
+        avatar: Some(msg.author.face()),
+    };
+    let site_url = data.publisher.as_ref().map(|p| p.url());
+    let card = showcase::card(
+        &item,
+        &poster,
+        &note,
+        (!picture.is_empty()).then(|| picture.clone()),
+        site_url.as_deref(),
+    );
+    let posted = msg
+        .channel_id
+        .send_message(
+            &ctx.http,
+            serenity::CreateMessage::new()
+                .content(showcase::lead(uid, how, &item))
+                .embed(card_embed(&card))
+                .allowed_mentions(CreateAllowedMentions::new()),
+        )
+        .await?;
+    lock_db(&data.db).set_showcase_message(id, posted.channel_id.get(), posted.id.get())?;
+    if let Err(e) = msg.delete(&ctx.http).await {
+        tracing::warn!("Showcase: couldn't delete the pasted item (needs Manage Messages): {e}");
     }
     Ok(())
 }
