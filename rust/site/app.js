@@ -48,6 +48,8 @@ function playerLink(id, inner, cls) {
   return h ? `<a class="${esc(cls)}" href="${esc(h)}">${inner}</a>` : cls === "chip" ? `<span class="chip">${inner}</span>` : inner;
 }
 const slotLabel = s => (s === "Offhand" ? "Off-hand" : s);
+const SLOT_ICONS = new Set(["weapon", "offhand", "helmet", "body-armour", "gloves", "boots", "amulet", "ring", "belt", "flask", "charm", "jewel"]);
+const slotClass = s => { const k = String(s || "").toLowerCase().replace(/\s+/g, "-"); return ` s-${SLOT_ICONS.has(k) ? k : "other"}`; };
 const LEFT = "(left server)";
 const NO_ASC = "No ascendancy yet";
 const UNKNOWN_CLASS = "Unknown class";
@@ -158,9 +160,9 @@ function renderUpdated() {
 function renderStats() {
   $("#stats").innerHTML = [
     [ALL.filter(i => i.core).length, "build-enabling", "core"],
-    [ALL.filter(i => !i.core).length, "nice to have", ""],
-    [PLAYERS.length, "players", ""],
-    [BUILDS.length, "builds", ""],
+    [ALL.filter(i => !i.core).length, "nice to have", "nice"],
+    [PLAYERS.length, "players", "players"],
+    [BUILDS.length, "builds", "builds"],
   ].map(([n, l, c]) => `<div class="stat ${c}"><b>${int(n)}</b><span>${esc(l)}</span></div>`).join("");
 }
 
@@ -186,7 +188,7 @@ const byDemand = (a, b) => b.wanters.length - a.wanters.length || a.item.localeC
 
 function chips(i) {
   return i.wanters.slice().sort((a, b) => a.p.localeCompare(b.p))
-    .map(w => playerLink(w.id, `${esc(w.p)}${w.rem > 1 ? ` ×${int(w.rem)}` : ""}`, "chip")).join("");
+    .map(w => playerLink(w.id, `${esc(w.p)}${w.rem > 1 ? ` ×${int(w.rem)}` : ""}`, "chip" + ccClass(mainClass(BUILDS.filter(b => b.id === w.id))))).join("");
 }
 // A card is a plain container. The item name is a real <button> whose ::after overlay covers
 // the whole card (so a click anywhere opens the drawer); the player chips sit above that
@@ -212,7 +214,7 @@ function renderWanted() {
     if (!core.length) html += `<div class="empty">${ALL.length ? "No build-enabling items match these filters." : "Nobody needs a build-enabling unique right now."}</div>`;
     let slot = null;
     for (const i of core) {
-      if (i.slot !== slot) { if (slot !== null) html += `</div>`; slot = i.slot; html += `<h3 class="slot">${esc(slotLabel(slot))}</h3><div class="grid">`; }
+      if (i.slot !== slot) { if (slot !== null) html += `</div>`; slot = i.slot; html += `<h3 class="slot${slotClass(slot)}">${esc(slotLabel(slot))}</h3><div class="grid">`; }
       html += itemCard(i);
     }
     if (slot !== null) html += `</div>`;
@@ -224,7 +226,7 @@ function renderWanted() {
       const groups = new Map();
       for (const i of nice) { if (!groups.has(i.slot)) groups.set(i.slot, []); groups.get(i.slot).push(i); }
       html += `<div class="rows">` + [...groups.keys()].sort((a, b) => slotRank(a) - slotRank(b) || a.localeCompare(b)).map(s =>
-        `<div class="row"><div class="k">${esc(slotLabel(s))}</div><div class="v">${groups.get(s).map(itemPill).join("")}</div></div>`).join("") + `</div>`;
+        `<div class="row"><div class="k${slotClass(s)}">${esc(slotLabel(s))}</div><div class="v">${groups.get(s).map(itemPill).join("")}</div></div>`).join("") + `</div>`;
     }
   }
   $("#wanted").innerHTML = html;
