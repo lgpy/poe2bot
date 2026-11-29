@@ -68,7 +68,7 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 ## Launch-day wipe
 
 To clear all player data (builds, wishlists, found and drops, showcases, farm picks) while
-keeping channels, settings and the catalog: stop the bot, then run
+keeping PoE account links, channels, settings and the catalog: stop the bot, then run
 `rust\target\release\poe2bot.exe --wipe-player-data` and type `WIPE`. A dated backup is
 saved next to the DB first. Then start the bot normally. Don't run this unless Eric asks.
 

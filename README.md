@@ -227,7 +227,7 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 ## Starting fresh for a new league
 
 To clear everything players have entered (builds, wishlists, found uniques, showcases and farm
-picks) while keeping the channels and settings:
+picks) while keeping the channels, settings and `/account link` links:
 
 1. Close the bot's window to stop it.
 2. In PowerShell, from the repo folder, run

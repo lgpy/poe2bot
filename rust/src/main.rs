@@ -47,7 +47,7 @@ fn checked_site_dir(cfg: &config::Config, abs_db: &Path) -> Option<PathBuf> {
 fn wipe_player_data(db: &Database) {
     println!(
         "This deletes every build, wishlist item, found unique, showcase and farm pick, as if \
-         nobody had used the bot. Channels and settings stay.\nType WIPE and press Enter to \
+         nobody had used the bot. PoE account links, channels and settings stay.\nType WIPE and press Enter to \
          continue, or anything else to cancel:"
     );
     let mut answer = String::new();

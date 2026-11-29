@@ -985,8 +985,8 @@ impl Database {
 
     /// League start (`poe2bot --wipe-player-data`): delete every build (and so every wishlist
     /// item), all found marks, the Recently found history, every showcase and every farm pick,
-    /// as if nobody had used the bot. Settings (channels, the player-key salt) and the uniques
-    /// catalog stay.
+    /// as if nobody had used the bot. PoE account links, settings (channels, the player-key
+    /// salt) and the uniques catalog stay.
     pub fn wipe_player_data(&self) -> Result<Wiped> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("DELETE FROM wanted", [])?;
@@ -994,8 +994,7 @@ impl Database {
         let finds = tx.execute("DELETE FROM found", [])? + tx.execute("DELETE FROM drops", [])?;
         let showcases = tx.execute("DELETE FROM showcases", [])?;
         let farms = tx.execute("DELETE FROM farms", [])?;
-        // Account links and the stored ladder; the league's address is a setting and stays.
-        tx.execute("DELETE FROM accounts", [])?;
+        // The stored ladder; account links and the league's address (a setting) stay.
         tx.execute("DELETE FROM ladder", [])?;
         tx.commit()?;
         Ok(Wiped { builds, finds, showcases, farms })
@@ -1402,6 +1401,7 @@ mod tests {
         mark(&db, A, "Ventor's Gamble");
         db.add_drop(B, "Astramentis").unwrap();
         db.set_setting("list_channel_id", "42").unwrap();
+        db.link_account(A, "miu#7776").unwrap();
         db.add_showcase(A, "Item Class: Belts", "dropped", "", "").unwrap();
         db.conn
             .execute("INSERT INTO farms (owner_id, mechanic) VALUES (?, ?)", params![A, MECHANICS[0]])
@@ -1420,6 +1420,7 @@ mod tests {
         assert!(db.showcases(10).unwrap().is_empty());
         assert!(db.all_farms().unwrap().is_empty());
         assert_eq!(db.get_setting("list_channel_id").unwrap().as_deref(), Some("42"));
+        assert_eq!(db.account_owner("miu#7776").unwrap(), Some(A));
 
         // The backup still has everything.
         let old = Database::open(&backup).unwrap();
