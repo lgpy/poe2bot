@@ -132,8 +132,8 @@
 <style>
   nav.side { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
   .grp { display: none; }
-  a, .toggle { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px; color: var(--muted); font-weight: 600; text-decoration: none; white-space: nowrap; }
-  .toggle { background: transparent; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+  a, .toggle { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px; color: var(--muted); font-weight: 700; text-decoration: none; white-space: nowrap; }
+  .toggle { background: transparent; border: 0; font: inherit; font-weight: 700; cursor: pointer; }
   a:hover, .toggle:hover, .toggle[aria-expanded="true"] { color: var(--fg); }
   a[aria-current="page"], .toggle.active { background: var(--raised); color: #fff; }
   .group { position: relative; }

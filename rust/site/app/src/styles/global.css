@@ -128,9 +128,9 @@ a.fn:hover { text-decoration: underline; }
 /* A boxed set of tabs: the bot commands and the New Player guide. */
 .boxtabs { overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
 .boxtabs [data-slot="tabs-list"] { display: flex; overflow-x: auto; background: var(--panel-2); }
-.boxtabs [data-slot="tabs-tab"] { flex: none; min-height: 46px; padding: 0 20px; background: transparent; border: 0; color: var(--muted); font: inherit; cursor: pointer; }
+.boxtabs [data-slot="tabs-tab"] { flex: none; min-height: 46px; padding: 0 20px; background: transparent; border: 0; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
 .boxtabs [data-slot="tabs-tab"]:hover { color: var(--fg); }
-.boxtabs [data-slot="tabs-tab"][aria-selected="true"] { background: var(--panel); color: #fff; font-weight: 600; }
+.boxtabs [data-slot="tabs-tab"][aria-selected="true"] { background: var(--panel); color: #fff; }
 .boxtabs [data-slot="tabs-tab"]:focus-visible { outline-offset: -2px; }
 @media (max-width: 767px) {
   .boxtabs [data-slot="tabs-tab"] { flex: 1 0 auto; padding: 0 12px; }

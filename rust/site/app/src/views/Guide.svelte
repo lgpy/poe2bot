@@ -128,7 +128,7 @@
   .about { margin: 0; padding: 14px 20px; border-bottom: 1px solid var(--line); color: var(--muted); }
   /* The three parts spread across the box; the open one stands up as its heading. */
   .guide > :global(.boxtabs > [data-slot="tabs-list"]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; padding: 14px 18px 0; border-bottom: 1px solid var(--line); }
-  .guide > :global(.boxtabs > [data-slot="tabs-list"] > [data-slot="tabs-tab"]) { justify-self: center; min-height: 44px; padding: 0 18px; font-size: 15px; }
+  .guide > :global(.boxtabs > [data-slot="tabs-list"] > [data-slot="tabs-tab"]) { justify-self: center; min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 700; }
   .guide > :global(.boxtabs > [data-slot="tabs-list"] > [data-slot="tabs-tab"][aria-selected="true"]) { min-width: min(162px, 100%); min-height: 52px; border: 1px solid var(--line); border-bottom: 2px solid var(--unique); border-radius: 10px 10px 0 0; font: 700 22px/1.4 var(--font-title); }
   ul { list-style: none; margin: 0; padding: 0; }
   /* The tips are tiles, coloured by topic as the key shows; a bigger tile is a more important

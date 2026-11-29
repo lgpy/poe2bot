@@ -83,9 +83,9 @@
   .campaign { margin: 12px 12px 0; padding: 10px 14px; text-align: center; font-size: 14px; color: var(--muted); border: 1px solid var(--unique); border-radius: 8px; }
   .campaign b { color: var(--fg); }
   .styles { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 12px; border-bottom: 1px solid var(--line); }
-  .styles button { min-width: 200px; min-height: 40px; padding: 0 18px; font-size: 15px; color: var(--muted); background: transparent; border: 1px solid var(--line-2); border-radius: 8px; }
+  .styles button { min-width: 200px; min-height: 40px; padding: 0 18px; font-size: 15px; font-weight: 700; color: var(--muted); background: transparent; border: 1px solid var(--line-2); border-radius: 8px; }
   .styles button:hover { color: var(--fg); }
-  .styles button[aria-pressed="true"] { color: #fff; font-weight: 600; background: var(--raised); border-color: var(--unique); }
+  .styles button[aria-pressed="true"] { color: #fff; background: var(--raised); border-color: var(--unique); }
   /* The column's own width decides when the panel drops under the inventory. */
   .gear { flex: 1; display: flex; flex-direction: column; container-type: inline-size; }
   .split { flex: 1; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
