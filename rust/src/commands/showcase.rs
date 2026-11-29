@@ -107,8 +107,8 @@ pub async fn add(
     Ok(())
 }
 
-/// File name of the card picture attached to a showcase post.
-const CARD_FILE: &str = "showcase.png";
+/// File name of the card picture attached to a showcase or found post.
+const CARD_FILE: &str = "card.png";
 
 /// A post holding `text` and the card picture in one bordered box, with `colour` down its side.
 /// serenity can't build these ("components V2"), so the request is written out by hand.
@@ -383,24 +383,46 @@ async fn on_found_message(
         &item,
         &poster,
         &note,
-        (!picture.is_empty()).then_some(picture),
+        (!picture.is_empty()).then(|| picture.clone()),
         site_url.as_deref(),
     );
     card.footer = "Found uniques \u{b7} shown in Recently found on the website".into();
     card.url = site_url
         .map(|u| format!("{}/#wanted", u.trim_end_matches('/')))
         .unwrap_or_default();
-    // Plain names only and no allowed mentions: the bot never pings anyone.
     let name_of = |id: i64| data.name_of(ctx, id);
-    msg.channel_id
-        .send_message(
-            &ctx.http,
-            serenity::CreateMessage::new()
-                .content(found_lead(&poster.name, &found, &name_of))
-                .embed(card_embed(&card))
-                .allowed_mentions(CreateAllowedMentions::new()),
-        )
-        .await?;
+    let lead = found_lead(&poster.name, &found, &name_of);
+    // Drawn from the paste alone: a found unique isn't added to the showcase.
+    let entry = Showcase {
+        id: 0,
+        owner_id: uid,
+        item_text: text,
+        source: String::new(),
+        note,
+        image_url: picture,
+        channel_id: 0,
+        message_id: 0,
+        posted_at: chrono::Utc::now().to_rfc3339(),
+    };
+    match card_image::render_found(data, entry, &poster.name).await {
+        Some(png) => {
+            ctx.http
+                .send_message(
+                    msg.channel_id,
+                    vec![CreateAttachment::bytes(png, CARD_FILE)],
+                    &boxed_post(&with_site_link(lead, &card.url), card.colour),
+                )
+                .await?;
+        }
+        None => {
+            // Plain names only and no allowed mentions: the bot never pings anyone.
+            let reply = serenity::CreateMessage::new()
+                .allowed_mentions(CreateAllowedMentions::new())
+                .content(lead)
+                .embed(card_embed(&card));
+            msg.channel_id.send_message(&ctx.http, reply).await?;
+        }
+    }
     if let Err(e) = msg.delete(&ctx.http).await {
         tracing::warn!("Found uniques: couldn't delete the pasted item (needs Manage Messages): {e}");
     }
@@ -642,7 +664,7 @@ mod tests {
         assert_eq!(container["accent_color"], 0x00e2_c060);
         assert_eq!(container["components"][0]["content"], "**Zed** crafted a **Wrath Call**");
         let picture = &container["components"][1]["items"][0]["media"]["url"];
-        assert_eq!(picture, "attachment://showcase.png");
+        assert_eq!(picture, "attachment://card.png");
     }
 
     #[test]

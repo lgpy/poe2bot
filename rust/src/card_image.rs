@@ -1,4 +1,4 @@
-//! A picture of a showcase's website card, for posting in Discord.
+//! A picture of an item's website card, for posting showcases and found uniques in Discord.
 //!
 //! The website's own page is served from memory on this machine, holding just the one
 //! showcase, and a headless Chrome or Edge takes a picture of its card. Nothing waits for the
@@ -18,6 +18,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::db::Showcase;
 use crate::icons::{class_assets_dir, class_icon_files};
 use crate::site::{self, Images, Rows};
 use crate::sources::fetch_image;
@@ -37,26 +38,53 @@ type Files = HashMap<String, (&'static str, Vec<u8>)>;
 /// A PNG of showcase `id`'s card. None, with a warning in the log, if it can't be made.
 pub async fn render(data: &Data, id: i64, poster_name: &str) -> Option<Vec<u8>> {
     let made = async {
-        let files = page_files(data, id, poster_name).await?;
-        let browser = find_browser().ok_or("Chrome or Edge isn't installed")?;
-        screenshot(&browser, files).await
+        let mut rows = Rows::load(&lock_db(&data.db))?;
+        rows.showcases.retain(|s| s.id == id);
+        let entry = rows.showcases.pop().ok_or("the showcase isn't saved")?;
+        draw(data, rows, entry, poster_name, None).await
     };
-    match made.await {
-        Ok(png) => Some(png),
-        Err(e) => {
-            tracing::warn!("Showcase {id}: couldn't draw the card picture: {e}");
-            None
-        }
-    }
+    warn_on_failure(&format!("Showcase {id}"), made.await)
 }
 
-/// The website, with a `data.json` that holds only this showcase.
-async fn page_files(data: &Data, id: i64, poster_name: &str) -> Result<Files, Error> {
-    let mut rows = Rows::load(&lock_db(&data.db))?;
-    rows.showcases.retain(|s| s.id == id);
-    let entry = rows.showcases.first().ok_or("the showcase isn't saved")?;
+/// A PNG of the card for a found unique, which isn't saved as a showcase: `entry` is only
+/// used to draw it. The card says "found" where a showcase says "crafted" or "dropped".
+pub async fn render_found(data: &Data, entry: Showcase, poster_name: &str) -> Option<Vec<u8>> {
+    let made = async {
+        let rows = Rows::load(&lock_db(&data.db))?;
+        draw(data, rows, entry, poster_name, Some("found")).await
+    };
+    warn_on_failure("Found unique", made.await)
+}
+
+fn warn_on_failure(what: &str, made: Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
+    made.map_err(|e| tracing::warn!("{what}: couldn't draw the card picture: {e}"))
+        .ok()
+}
+
+async fn draw(
+    data: &Data,
+    rows: Rows,
+    entry: Showcase,
+    poster_name: &str,
+    label: Option<&str>,
+) -> Result<Vec<u8>, Error> {
+    let files = page_files(data, rows, entry, poster_name, label).await?;
+    let browser = find_browser().ok_or("Chrome or Edge isn't installed")?;
+    screenshot(&browser, files).await
+}
+
+/// The website, with a `data.json` whose only showcase is `entry`. `label` replaces the
+/// card's "crafted" or "dropped".
+async fn page_files(
+    data: &Data,
+    mut rows: Rows,
+    entry: Showcase,
+    poster_name: &str,
+    label: Option<&str>,
+) -> Result<Files, Error> {
     let owner = entry.owner_id;
     let picture_url = entry.image_url.clone();
+    rows.showcases = vec![entry];
     // The card needs the poster's builds (for the class icon) and nobody else's anything.
     rows.roster.retain(|r| r.owner_id == owner);
     rows.needs.clear();
@@ -78,7 +106,10 @@ async fn page_files(data: &Data, id: i64, poster_name: &str) -> Result<Files, Er
         images.classes.insert(class);
     }
     let now = chrono::Utc::now().to_rfc3339();
-    let snapshot = site::build_snapshot(&rows, &images, &|_| poster_name.to_string(), &|_| None, &now);
+    let mut snapshot = site::build_snapshot(&rows, &images, &|_| poster_name.to_string(), &|_| None, &now);
+    if let (Some(label), Some(shown)) = (label, snapshot.showcase.first_mut()) {
+        shown.source = label.into();
+    }
     files.insert(
         "data.json".into(),
         ("application/json", serde_json::to_vec(&snapshot)?),
@@ -365,6 +396,12 @@ Can only be equipped if you are wielding a Bow."#;
         assert!(png.starts_with(b"\x89PNG"));
         let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
         assert_eq!(width, CARD_WIDTH * SCALE);
+        if let Ok(out) = std::env::var("CARD_OUT") {
+            std::fs::write(out, &png).unwrap();
+        }
+        let entry = lock_db(&data.db).showcases(1).unwrap().remove(0);
+        let png = render_found(&data, entry, "Test Player").await.expect("no found picture");
+        assert!(png.starts_with(b"\x89PNG"));
         if let Ok(out) = std::env::var("CARD_OUT") {
             std::fs::write(out, &png).unwrap();
         }

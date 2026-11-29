@@ -108,7 +108,8 @@ export interface Mod {
 }
 export interface Showcased {
   id: string;
-  source: 'crafted' | 'dropped';
+  /** 'found' only appears in the bot's picture of a found unique's card. */
+  source: 'crafted' | 'dropped' | 'found';
   note: string;
   at: number | null;
   slot: string;
@@ -300,13 +301,15 @@ export function load(raw: unknown): LeagueData {
     }))
     .filter((f) => f.name);
 
+  const SOURCES = ['crafted', 'dropped', 'found'] as const;
+
   const showcase: Showcased[] = list(d.showcase)
     .map(obj)
     .map((s) => {
       const it = obj(s.item);
       return {
         id: str(s.player),
-        source: str(s.source) === 'dropped' ? ('dropped' as const) : ('crafted' as const),
+        source: SOURCES.find((v) => v === str(s.source)) ?? ('crafted' as const),
         note: str(s.note),
         at: time(s.at),
         slot: str(s.slot) || 'Other',
