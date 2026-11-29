@@ -15,15 +15,14 @@ export const SLOT_NAMES: Record<SlotId, string> = {
   weapon: 'Weapon', helmet: 'Helmet', offhand: 'Off hand', amulet: 'Amulet', body: 'Body armour', ring: 'Ring',
   gloves: 'Gloves', belt: 'Belt', boots: 'Boots', flask: 'Flasks', charm: 'Charms',
 };
-export const slotName = (slot: SlotId, style: Style) => (slot === 'weapon' && style === 'spell' ? 'Wand or staff' : SLOT_NAMES[slot]);
 
 /** A box in the inventory: its picture (img/guide/gear-<art>.png) and its place on a 572 by 478 grid. */
 export type Box = { key: string; slot: SlotId; art: string; x: number; y: number; w: number; h: number };
 export const GRID = { w: 572, h: 478 };
 const box = (key: string, slot: SlotId, art: string, x: number, y: number, w: number, h: number): Box => ({ key, slot, art, x, y, w, h });
 export const boxes = (style: Style): Box[] => [
-  box('weapon', 'weapon', style === 'spell' ? 'staff' : 'bow', 19, 18, 111, 214),
-  box('offhand', 'offhand', 'offhand', 435, 22, 118, 210),
+  box('weapon', 'weapon', style === 'spell' ? 'wand' : 'bow', 19, 18, 111, 214),
+  box('offhand', 'offhand', style === 'spell' ? 'focus' : 'offhand', 435, 22, 118, 210),
   box('helmet', 'helmet', 'helmet', 228, 8, 108, 107),
   box('body', 'body', 'body', 228, 127, 108, 158),
   box('belt', 'belt', 'belt', 228, 295, 108, 55),
@@ -66,7 +65,8 @@ export const SLOT_MODS: Record<Style, Partial<Record<SlotId, GearMod[]>>> = {
   },
   spell: {
     weapon: [spellLevel, spellDamage, mod('Gain as extra elemental damage', 3, 'Adds damage on top of your spells.'), castSpeed],
-    offhand: [spellLevel, spellDamage],
+    offhand: [spellLevel, spellDamage, mod('Elemental resistances', 2, 'Cuts elemental damage you take.')],
+    amulet: [spellLevel],
     ring: [castSpeed],
     boots: [moveSpeed],
   },

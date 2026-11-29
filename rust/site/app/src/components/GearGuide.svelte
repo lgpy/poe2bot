@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { boxes, GRID, PRIORITY_NAMES, sections, slotName, STYLES, type GearMod, type SlotId, type Style } from '../lib/gear';
+  import { boxes, GRID, PRIORITY_NAMES, sections, SLOT_NAMES, STYLES, type GearMod, type SlotId, type Style } from '../lib/gear';
 
   let style = $state<Style>('attack');
   let picked = $state<SlotId>('weapon');
@@ -44,8 +44,8 @@
             style:width={percent(b.w, GRID.w)}
             style:height={percent(b.h, GRID.h)}
             aria-pressed={picked === b.slot}
-            aria-label={slotName(b.slot, style) + (hasTop(b.slot) ? ', has a top priority mod' : '')}
-            title={slotName(b.slot, style)}
+            aria-label={SLOT_NAMES[b.slot] + (hasTop(b.slot) ? ', has a top priority mod' : '')}
+            title={SLOT_NAMES[b.slot]}
             onclick={() => (picked = b.slot)}
           >
             <img src="img/guide/gear-{b.art}.png" alt="">
@@ -57,7 +57,7 @@
     </div>
     <div class="right">
       <div class="panel" aria-live="polite">
-        <h2>{slotName(picked, style)}</h2>
+        <h2>{SLOT_NAMES[picked]}</h2>
         <div class="body">
           {#each shown as section (section.title)}
             <h3>{section.title}</h3>
@@ -67,7 +67,6 @@
           {/each}
         </div>
       </div>
-      <p class="arrows">More arrows means higher priority.</p>
     </div>
   </div>
 </div>
@@ -101,7 +100,6 @@
   .gmod span { display: block; color: var(--muted); font-size: 13px; }
   .chev { width: 14px; height: 16px; flex: none; margin-top: 3px; color: var(--ok); }
   .none { margin: 0; padding: 14px 0 6px; color: var(--faint); }
-  .arrows { margin: 10px 0 0; color: var(--faint); font-size: 13px; }
   @container (max-width: 719px) {
     .split { grid-template-columns: minmax(0, 1fr); align-content: start; }
     .right { padding: 12px; border-left: 0; border-top: 1px solid var(--line); }

@@ -36,8 +36,8 @@ test('picking a slot or a play style changes the advice', async () => {
   expect(mods()).toEqual(['+ Level of Skills', 'Additional life', 'Resistances']);
   expect([...main().querySelectorAll('.panel h3')].map(text)).toEqual(['Look for on this slot', 'Always worth having']);
   await user.click(screen.getByRole('button', { name: 'Spellcasting builds' }));
-  await user.click(screen.getByRole('button', { name: 'Wand or staff, has a top priority mod' }));
-  expect(heading()).toBe('Wand or staff');
+  await user.click(screen.getByRole('button', { name: 'Weapon, has a top priority mod' }));
+  expect(heading()).toBe('Weapon');
   expect(mods()[0]).toBe('+ Level of Spell Skills');
 });
 
