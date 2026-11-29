@@ -81,6 +81,6 @@
 </section>
 
 <style>
-  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 12px; align-items: start; }
   .empty { grid-column: 1 / -1; }
 </style>
