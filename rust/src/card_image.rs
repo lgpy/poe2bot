@@ -83,6 +83,7 @@ async fn page_files(data: &Data, id: i64, poster_name: &str) -> Result<Files, Er
         "data.json".into(),
         ("application/json", serde_json::to_vec(&snapshot)?),
     );
+    files.insert(site::FONT_FILE.into(), ("font/ttf", site::FONT_TTF.to_vec()));
     for (name, kind, text) in [
         ("index.html", "text/html; charset=utf-8", include_str!("../site/dist/index.html")),
         ("app.js", "text/javascript", include_str!("../site/dist/app.js")),

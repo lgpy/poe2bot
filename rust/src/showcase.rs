@@ -76,6 +76,9 @@ pub struct ItemMod {
     /// From the advanced copy: "(Tier: 1)".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tier: Option<u32>,
+    /// The text with the game's underlined words in [brackets]. Filled in for the website.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub marked: Option<String>,
 }
 
 /// A property line such as "Quality: +25%".
@@ -483,6 +486,7 @@ pub fn parse(text: &str) -> Result<Item, ParseError> {
                 text: line,
                 kind,
                 tier: header.tier,
+                marked: None,
             };
             // Only the first line of a multi-line mod carries the tier.
             header.tier = None;
@@ -806,28 +810,48 @@ pub async fn find_picture<H: HttpGet>(http: &H, item: &Item) -> Option<String> {
         .iter()
         .map(|n| format!("File:{n} inventory icon.png"))
         .collect();
-    let (status, data) = http
-        .get_json(
-            API,
-            &[
-                ("action", "query".into()),
-                ("format", "json".into()),
-                ("prop", "imageinfo".into()),
-                ("iiprop", "url".into()),
-                ("titles", titles.join("|")),
-            ],
-        )
-        .await
-        .ok()?;
+    let found = file_urls(http, &[("titles", titles.join("|"))]).await?;
+    if let Some(url) = titles.iter().find_map(|t| found.get(t)) {
+        return wiki_only(url);
+    }
+    // Some bases reuse another's picture under its name (Slipstrike Vest shows "Studded Vest"),
+    // so see which one the base's own wiki page uses.
+    if item.base.is_empty() {
+        return None;
+    }
+    let used = file_urls(
+        http,
+        &[("titles", item.base.clone()), ("generator", "images".into())],
+    )
+    .await?;
+    let mut icons = used.iter().filter(|(t, _)| t.ends_with(" inventory icon.png"));
+    match (icons.next(), icons.next()) {
+        (Some((_, url)), None) => wiki_only(url),
+        _ => None, // none, or no telling which is the base's
+    }
+}
+
+/// File title -> address, for the wiki files that `query` picks out.
+async fn file_urls<H: HttpGet>(
+    http: &H,
+    query: &[(&str, String)],
+) -> Option<std::collections::HashMap<String, String>> {
+    let mut params = vec![
+        ("action", "query".to_string()),
+        ("format", "json".into()),
+        ("prop", "imageinfo".into()),
+        ("iiprop", "url".into()),
+    ];
+    params.extend_from_slice(query);
+    let (status, data) = http.get_json(API, &params).await.ok()?;
     if status != 200 {
         return None;
     }
-    let found = parse_imageinfo(&data).ok()?;
-    titles
-        .iter()
-        .find_map(|t| found.get(t))
-        .filter(|u| u.starts_with("https://www.poe2wiki.net/"))
-        .cloned()
+    parse_imageinfo(&data).ok()
+}
+
+fn wiki_only(url: &str) -> Option<String> {
+    url.starts_with("https://www.poe2wiki.net/").then(|| url.to_string())
 }
 
 #[cfg(test)]
@@ -933,6 +957,23 @@ Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to r
 --------
 Note: ~price 1 exalted
 ";
+
+    #[tokio::test]
+    async fn a_base_can_borrow_the_picture_on_its_wiki_page() {
+        use crate::sources::fake::{Canned, FakeHttp};
+        let url = "https://www.poe2wiki.net/images/1/1a/Studded_Vest_inventory_icon.png";
+        let file = |title: &str, url: &str| {
+            serde_json::json!({ "title": title, "imageinfo": [{ "url": url }] })
+        };
+        let missing = serde_json::json!({ "query": { "pages": {
+            "-1": { "title": "File:Slipstrike Vest inventory icon.png", "missing": "" } } } });
+        let on_page = serde_json::json!({ "query": { "pages": {
+            "1": file("File:Studded Vest inventory icon.png", url),
+            "2": file("File:Questionmark.png", "https://www.poe2wiki.net/images/q.png") } } });
+        let http = FakeHttp::new(vec![Canned::Json(200, missing), Canned::Json(200, on_page)]);
+        let item = parse(WOE_SUIT).unwrap();
+        assert_eq!(find_picture(&http, &item).await.as_deref(), Some(url));
+    }
 
     #[test]
     fn advanced_copy() {

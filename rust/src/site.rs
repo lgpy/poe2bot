@@ -7,6 +7,7 @@
 //! index.html            the page (embedded in the binary from rust/site/dist, built from
 //! app.js                its script  rust/site/app by `npm run build`)
 //! app.css               its styles
+//! fontin-smallcaps.ttf  the item cards' font (embedded, rust/site/fontin-smallcaps.ttf)
 //! _headers              security headers for Cloudflare Pages (embedded, rust/site/_headers)
 //! data.json             the snapshot below
 //! img/items/<slug>.png  unique pictures, downloaded from the wiki a few per pass
@@ -62,6 +63,7 @@ use crate::catalog::CatalogEntry;
 use crate::classes::CLASSES;
 use crate::db::{Database, Need, RosterRow, Showcase, key};
 use crate::showcase;
+use crate::underlines;
 use crate::icons::{ICON_FILES, class_icon_files};
 use crate::mechanics::MECHANICS;
 use crate::pob::SLOT_ORDER;
@@ -79,6 +81,9 @@ pub const APP_CSS: &str = include_str!("../site/dist/app.css");
 pub const HEADERS: &str = include_str!("../site/_headers");
 /// Site logo (Discord link preview picture), published as img/site/logo.png.
 pub const LOGO_PNG: &[u8] = include_bytes!("../site/logo.png");
+/// The item cards' font, Fontin SmallCaps by exljbris (credited in global.css).
+pub const FONT_FILE: &str = "fontin-smallcaps.ttf";
+pub const FONT_TTF: &[u8] = include_bytes!("../site/fontin-smallcaps.ttf");
 /// Only wiki links starting with this are published.
 pub const WIKI_PREFIX: &str = "https://www.poe2wiki.net/";
 /// A picture that failed to download is retried after this long.
@@ -624,7 +629,10 @@ pub fn build_snapshot(
         .showcases
         .iter()
         .filter_map(|s| {
-            let item = showcase::parse(&s.item_text).ok()?;
+            let mut item = showcase::parse(&s.item_text).ok()?;
+            for m in item.implicits.iter_mut().chain(&mut item.mods) {
+                m.marked = underlines::mark(&m.text);
+            }
             let image = non_empty(&s.image_url)
                 .filter(|u| u.starts_with(WIKI_PREFIX))
                 .and_then(showcase_image_slug)
@@ -749,6 +757,11 @@ where
     let logo = logo_dir.join("logo.png");
     if let Err(e) = write_if_changed(&logo, LOGO_PNG) {
         tracing::warn!("Website: couldn't write {}: {e}", logo.display());
+    }
+
+    let font = site_dir.join(FONT_FILE);
+    if let Err(e) = write_if_changed(&font, FONT_TTF) {
+        tracing::warn!("Website: couldn't write {}: {e}", font.display());
     }
 
     for (mechanic, bytes) in ICON_FILES {
@@ -1590,6 +1603,7 @@ Item Level: 82
         assert!(headers.starts_with("/*\n"));
         for h in [
             "Content-Security-Policy: default-src 'self'; script-src 'self';",
+            "font-src 'self'",
             "frame-ancestors 'none'",
             "X-Content-Type-Options: nosniff",
             "Referrer-Policy: no-referrer",

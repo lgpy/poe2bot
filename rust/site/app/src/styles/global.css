@@ -1,5 +1,8 @@
 @layer ui-sdk;
 
+/* The build puts the font's credit above this rule in app.css (vite.config.ts). */
+@font-face { font-family: "Fontin SmallCaps"; src: url("fontin-smallcaps.ttf") format("truetype"); font-display: swap; }
+
 /* "Ledger" layout: a slim top bar, a sidebar nav, the view in the middle and Recently found on
    the right. Under 768px the nav becomes a strip that scrolls sideways and everything stacks.
    Neutral, data-first dark look by choice; orange means unique items. */

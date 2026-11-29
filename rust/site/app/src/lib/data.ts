@@ -98,6 +98,8 @@ export interface Mod {
   text: string;
   kind: ModKind;
   tier: number | null;
+  /** The text with the game's underlined words in [brackets], when its wording is known. */
+  marked: string;
 }
 export interface Showcased {
   id: string;
@@ -213,6 +215,7 @@ const mods = (v: unknown): Mod[] =>
       text: str(m.text),
       kind: (KINDS.has(str(m.kind)) ? str(m.kind) : 'explicit') as ModKind,
       tier: m.tier != null ? int(m.tier) : null,
+      marked: str(m.marked),
     }))
     .filter((m) => m.text);
 

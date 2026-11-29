@@ -6,7 +6,7 @@
 //!
 //! Safety:
 //! - wrangler never sees `SITE_DIR` itself: each deploy copies an allowlist of files (the page,
-//!   its script, `data.json`, `_headers` and `img/{items,mech,classes,site,avatars}/<slug>.png`) into a
+//!   its script, `data.json`, `_headers`, the card font and `img/{items,mech,classes,site,avatars}/<slug>.png`) into a
 //!   freshly wiped staging folder and deploys that.
 //! - wrangler runs with a cleared environment plus a short allowlist (so it never sees
 //!   `DISCORD_TOKEN`); the Cloudflare token and account id are passed as variables, never on
@@ -51,12 +51,13 @@ pub const CHILD_ENV: [&str; 10] = [
 ];
 
 /// Top-level files copied to the staging folder.
-pub const STAGED_FILES: [&str; 5] = [
+pub const STAGED_FILES: [&str; 6] = [
     "index.html",
     "app.js",
     "app.css",
     "data.json",
     "_headers",
+    crate::site::FONT_FILE,
 ];
 /// Picture folders (under `img/`) copied to the staging folder.
 pub const STAGED_IMAGE_DIRS: [&str; 5] = ["items", "mech", "classes", "site", "avatars"];
@@ -743,6 +744,8 @@ mod tests {
             ("app.css", "css"),
             ("data.json", "{}"),
             ("_headers", "/*"),
+            ("fontin-smallcaps.ttf", "font"),
+            ("other.ttf", "x"),
             (".env", "DISCORD_TOKEN=x"),
             ("poe2bot.db", "db"),
             ("notes.txt", "x"),
@@ -771,6 +774,7 @@ mod tests {
             "app.css",
             "app.js",
             "data.json",
+            "fontin-smallcaps.ttf",
             "img/classes/monk.png",
             "img/items/headhunter.png",
             "img/mech/breach.png",

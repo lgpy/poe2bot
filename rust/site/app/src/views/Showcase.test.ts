@@ -74,7 +74,7 @@ test('a card shows the item the way the game does', async () => {
     'Bow',
     'Quality: +24%',
     'Attacks per Second: 1.10',
-    'Requires Level 78',
+    'Requires: Level 78',
     'Item Level: 80 \u{b7} Sockets: S S',
   ]);
   expect([...card.querySelectorAll('b.aug')].map(text)).toEqual(['+24%']);
@@ -87,7 +87,18 @@ test('a card shows the item the way the game does', async () => {
   expect(card.querySelector('.fl')!.textContent).toBe('Line one\nLine two');
   expect(card.querySelector('.cr')!.textContent).toBe('Corrupted');
   expect(card.querySelector('.note')!.textContent).toBe('wow');
-  expect(card.querySelectorAll('.sep')).toHaveLength(5);
+  expect(card.querySelectorAll('.sep')).toHaveLength(3);
+});
+
+test('a granted skill sits on its own, above the other modifiers', async () => {
+  const staff = { ...bow, mods: [...bow.mods, { text: 'Grants Skill: Level 17 Enervating Nova', kind: 'explicit' }] };
+  await start('#showcase', { ...league, showcase: [{ ...league.showcase[0]!, item: staff }] });
+  const card = cards()[0]!;
+  const grant = card.querySelector('.grant')!;
+  expect(text(grant)).toBe('Grants Skill: Level 17 Enervating Nova');
+  expect(card.querySelectorAll('.m')).toHaveLength(4);
+  const firstExplicit = card.querySelector('.m.fractured')!;
+  expect(grant.compareDocumentPosition(firstExplicit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 test('an item with little to show has no empty blocks', async () => {

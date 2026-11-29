@@ -74,26 +74,66 @@ pub async fn add(
     );
     let lead = showcase::lead(&poster.name, how, &item);
     let picture = card_image::render(ctx.data(), id, &poster.name).await;
-    // Plain names only and no allowed mentions: the bot never pings anyone.
-    let msg = CreateReply::default().allowed_mentions(CreateAllowedMentions::new());
-    let msg = match picture {
-        Some(png) => msg
-            .content(with_site_link(lead, &card.url))
-            .attachment(CreateAttachment::bytes(png, CARD_FILE)),
-        None => msg.content(lead).embed(card_embed(&card)),
-    };
-    let handle = ctx.send(msg).await?;
-    match handle.message().await {
-        Ok(m) => {
-            lock_db(&ctx.data().db).set_showcase_message(id, m.channel_id.get(), m.id.get())?;
+    let posted = match picture {
+        // The form has been answered already, so the card goes out as a follow-up.
+        Some(png) => Some(
+            ctx.http()
+                .create_followup_message(
+                    &actx.interaction.token,
+                    &boxed_post(&with_site_link(lead, &card.url), card.colour),
+                    vec![CreateAttachment::bytes(png, CARD_FILE)],
+                )
+                .await?,
+        ),
+        None => {
+            // Plain names only and no allowed mentions: the bot never pings anyone.
+            let msg = CreateReply::default()
+                .allowed_mentions(CreateAllowedMentions::new())
+                .content(lead)
+                .embed(card_embed(&card));
+            let handle = ctx.send(msg).await?;
+            match handle.message().await {
+                Ok(m) => Some(m.into_owned()),
+                Err(e) => {
+                    tracing::debug!("Showcase {id}: couldn't read the posted message: {e}");
+                    None
+                }
+            }
         }
-        Err(e) => tracing::debug!("Showcase {id}: couldn't read the posted message: {e}"),
+    };
+    if let Some(m) = posted {
+        lock_db(&ctx.data().db).set_showcase_message(id, m.channel_id.get(), m.id.get())?;
     }
     Ok(())
 }
 
 /// File name of the card picture attached to a showcase post.
 const CARD_FILE: &str = "showcase.png";
+
+/// A post holding `text` and the card picture in one bordered box, with `colour` down its side.
+/// serenity can't build these ("components V2"), so the request is written out by hand.
+fn boxed_post(text: &str, (r, g, b): (u8, u8, u8)) -> serde_json::Value {
+    const IS_COMPONENTS_V2: u32 = 1 << 15;
+    const TEXT: u8 = 10;
+    const MEDIA_GALLERY: u8 = 12;
+    const CONTAINER: u8 = 17;
+    serde_json::json!({
+        "flags": IS_COMPONENTS_V2,
+        // Plain names only and no allowed mentions: the bot never pings anyone.
+        "allowed_mentions": CreateAllowedMentions::new(),
+        "components": [{
+            "type": CONTAINER,
+            "accent_color": u32::from_be_bytes([0, r, g, b]),
+            "components": [
+                { "type": TEXT, "content": text },
+                {
+                    "type": MEDIA_GALLERY,
+                    "items": [{ "media": { "url": format!("attachment://{CARD_FILE}") } }],
+                },
+            ],
+        }],
+    })
+}
 
 /// A picture can't be clicked through to the website the way a text card's title can, so the
 /// link goes under the line above it. The angle brackets stop Discord adding a preview.
@@ -431,14 +471,24 @@ pub async fn on_message(
             lead.push_str(&suffix);
         }
     }
-    let reply = serenity::CreateMessage::new().allowed_mentions(CreateAllowedMentions::new());
-    let reply = match card_image::render(data, id, &poster.name).await {
-        Some(png) => reply
-            .content(with_site_link(lead, &card.url))
-            .add_file(CreateAttachment::bytes(png, CARD_FILE)),
-        None => reply.content(lead).embed(card_embed(&card)),
+    let posted = match card_image::render(data, id, &poster.name).await {
+        Some(png) => {
+            ctx.http
+                .send_message(
+                    msg.channel_id,
+                    vec![CreateAttachment::bytes(png, CARD_FILE)],
+                    &boxed_post(&with_site_link(lead, &card.url), card.colour),
+                )
+                .await?
+        }
+        None => {
+            let reply = serenity::CreateMessage::new()
+                .allowed_mentions(CreateAllowedMentions::new())
+                .content(lead)
+                .embed(card_embed(&card));
+            msg.channel_id.send_message(&ctx.http, reply).await?
+        }
     };
-    let posted = msg.channel_id.send_message(&ctx.http, reply).await?;
     lock_db(&data.db).set_showcase_message(id, posted.channel_id.get(), posted.id.get())?;
     if let Err(e) = msg.delete(&ctx.http).await {
         tracing::warn!("Showcase: couldn't delete the pasted item (needs Manage Messages): {e}");
@@ -580,6 +630,20 @@ mod tests {
     use crate::commands::testutil::{db, name_of};
 
     const ITEM: &str = "Item Class: Belts\nRarity: Unique\nHeadhunter\nHeavy Belt\n--------\nItem Level: 79\n--------\n+56 to maximum Life\n";
+
+    #[test]
+    fn the_card_post_is_one_box_that_pings_nobody() {
+        let post = boxed_post("**Zed** crafted a **Wrath Call**", (0xe2, 0xc0, 0x60));
+        assert_eq!(post["flags"], 32768);
+        assert_eq!(post["allowed_mentions"]["parse"], serde_json::json!([]));
+        assert!(post.get("content").is_none()); // Discord rejects it beside these components
+        let container = &post["components"][0];
+        assert_eq!(container["type"], 17);
+        assert_eq!(container["accent_color"], 0x00e2_c060);
+        assert_eq!(container["components"][0]["content"], "**Zed** crafted a **Wrath Call**");
+        let picture = &container["components"][1]["items"][0]["media"]["url"];
+        assert_eq!(picture, "attachment://showcase.png");
+    }
 
     #[test]
     fn found_paste_marks_own_list_and_names_wanters() {
