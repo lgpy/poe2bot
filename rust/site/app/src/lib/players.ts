@@ -10,15 +10,16 @@ export interface PlayerInfo {
   farms: IconEntry[];
   /** "Class" or "Class . Ascendancy", once each. */
   classes: string[];
-  /** The class they have most builds in, or '' with none. */
+  /** The class of their newest build, or '' with none. */
   mainClass: string;
 }
 
-export function mainClass(builds: readonly Build[]): string {
-  const counts = new Map<string, number>();
-  for (const b of builds) if (b.cls) counts.set(b.cls, (counts.get(b.cls) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? '';
+/** The newest build that has a class. Undated ones count as oldest. */
+export function latestBuild(builds: readonly Build[]): Build | undefined {
+  return builds.filter((b) => b.cls).sort((a, b) => (b.added ?? 0) - (a.added ?? 0))[0];
 }
+
+export const mainClass = (builds: readonly Build[]): string => latestBuild(builds)?.cls ?? '';
 
 /** What one player plays, still needs and farms. */
 export function playerInfo(data: LeagueData, id: string): PlayerInfo {

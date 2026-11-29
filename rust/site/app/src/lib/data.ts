@@ -17,7 +17,7 @@ export interface DataJson {
     core: boolean;
     wanters: { player: string; remaining: number; core: boolean }[];
   }[];
-  builds: { player: string; name: string; class: string; ascendancy: string; link: string | null }[];
+  builds: { player: string; name: string; class: string; ascendancy: string; link: string | null; added?: string }[];
   classes: { name: string; icon: string | null }[];
   mechanics: { name: string; icon: string | null }[];
   farms: Record<string, string[]>;
@@ -80,6 +80,7 @@ export interface Build {
   cls: string;
   asc: string;
   link: string | null;
+  added: number | null;
 }
 export interface IconEntry {
   name: string;
@@ -256,7 +257,7 @@ export function load(raw: unknown): LeagueData {
     .map(obj)
     .map((b) => {
       const id = str(b.player);
-      return { id, p: name(id), name: str(b.name), cls: str(b.class), asc: str(b.ascendancy), link: safeBuildUrl(b.link) };
+      return { id, p: name(id), name: str(b.name), cls: str(b.class), asc: str(b.ascendancy), link: safeBuildUrl(b.link), added: time(b.added) };
     });
 
   const icons = (v: unknown): IconEntry[] =>

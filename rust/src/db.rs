@@ -124,6 +124,7 @@ pub struct RosterRow {
     pub class_name: String,
     pub ascendancy: String,
     pub link: Option<String>,
+    pub added_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -437,7 +438,7 @@ impl Database {
     /// `roster()` plus each build's link (None when it has none).
     pub fn roster_with_links(&self) -> Result<Vec<RosterRow>> {
         let mut stmt = self.conn.prepare(
-            "SELECT owner_id, name, class_name, ascendancy, link FROM builds WHERE source != ? ORDER BY lower(name)",
+            "SELECT owner_id, name, class_name, ascendancy, link, added_at FROM builds WHERE source != ? ORDER BY lower(name)",
         )?;
         let rows = stmt.query_map([WISHLIST_SOURCE], |r| {
             Ok(RosterRow {
@@ -446,6 +447,7 @@ impl Database {
                 class_name: r.get(2)?,
                 ascendancy: r.get(3)?,
                 link: r.get(4)?,
+                added_at: r.get(5)?,
             })
         })?;
         rows.collect()

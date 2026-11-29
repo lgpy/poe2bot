@@ -10,8 +10,8 @@ const league = {
   ...fixture,
   players: { [A]: 'Zed', [B]: 'Amy', [FARMER]: 'Fay', nokey: 'No Key' },
   builds: [
-    { player: A, name: 'Bonk', class: 'Warrior', ascendancy: 'Titan', link: null },
-    { player: A, name: 'Hex', class: 'Witch', ascendancy: 'Lich', link: null },
+    { player: A, name: 'Bonk', class: 'Warrior', ascendancy: 'Titan', link: null, added: '2026-01-01T00:00:00+00:00' },
+    { player: A, name: 'Hex', class: 'Witch', ascendancy: 'Lich', link: null, added: '2026-01-02T00:00:00+00:00' },
     { player: A, name: 'Hex too', class: 'Witch', ascendancy: 'Lich', link: null },
   ],
   items: [
@@ -45,11 +45,12 @@ test('a card links to the player page, except without a proper key', async () =>
   expect(cards()[2]!.tagName).toBe('DIV');
 });
 
-test('a card shows each class once, the counts, and a badge for the main class', async () => {
+test('a card shows each class once, the counts, and a badge and colour for the newest class', async () => {
   await start('#players', league);
   const zed = cards()[3]!;
   expect(zed.querySelector('.pcls')!.textContent).toBe('Warrior \u{b7} Titan, Witch \u{b7} Lich');
   expect(text(zed.querySelector('.counts')!)).toBe('3 builds 1 build-enabling 1 nice to have 0 farms');
+  expect(zed.classList.contains('cc-witch')).toBe(true);
   const badge = within(zed).getByRole('img', { name: 'Witch' });
   expect(badge.querySelector('img')!.getAttribute('src')).toBe('img/classes/witch.png');
   expect(within(cards()[0]!).queryByRole('img')).toBeNull();

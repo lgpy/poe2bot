@@ -32,7 +32,8 @@
 //!     "wanters": [{"player": "<key>", "remaining": n, "core": bool}]
 //!   }],
 //!   "builds": [{"player": "<key>", "name": str, "class": str, "ascendancy": str,
-//!               "link": "https://pobb.in/..." | null}],     // only allowlisted hosts
+//!               "link": "https://pobb.in/..." | null,       // only allowlisted hosts
+//!               "added": "<RFC 3339>"}],
 //!   "classes": [{"name": str, "icon": "img/classes/<slug>.png" | null}],
 //!   "mechanics": [{"name": str, "icon": "img/mech/<slug>.png"}],
 //!   "farms": {"<mechanic>": ["<key>", ...]},            // every mechanic, maybe empty
@@ -207,6 +208,8 @@ pub struct SiteBuild {
     pub ascendancy: String,
     /// The build's page, only if `safe_build_link` accepts it.
     pub link: Option<String>,
+    /// When it was added (or last re-added). The newest sets a player's colour.
+    pub added: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -597,6 +600,7 @@ pub fn build_snapshot(
             class: r.class_name.clone(),
             ascendancy: r.ascendancy.clone(),
             link: r.link.as_deref().and_then(safe_build_link),
+            added: r.added_at.clone(),
         })
         .collect();
 
@@ -1154,6 +1158,7 @@ mod tests {
             class_name: class.into(),
             ascendancy: asc.into(),
             link: link.map(str::to_string),
+            added_at: "2026-01-01T00:00:00+00:00".into(),
         }
     }
 
@@ -1490,8 +1495,9 @@ Item Level: 82
             v["builds"],
             json!([
                 {"player": k(BIG), "name": "Contagion Lich", "class": "Witch", "ascendancy": "Lich",
-                 "link": "https://pobb.in/AbC123"},
-                {"player": k(1), "name": "Old build", "class": "", "ascendancy": "", "link": null}
+                 "link": "https://pobb.in/AbC123", "added": "2026-01-01T00:00:00+00:00"},
+                {"player": k(1), "name": "Old build", "class": "", "ascendancy": "", "link": null,
+                 "added": "2026-01-01T00:00:00+00:00"}
             ])
         );
     }

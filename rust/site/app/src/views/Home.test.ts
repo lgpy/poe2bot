@@ -31,13 +31,13 @@ test('the links lead where they say', async () => {
   );
 });
 
-test('each player links to their page, tinted by the class they play most, with no farms', async () => {
+test('each player links to their page, tinted by their newest build, with no farms', async () => {
   const id = 'p0123456789';
-  const build = (name: string, cls: string, ascendancy: string) => ({ player: id, name, class: cls, ascendancy, link: null });
+  const build = (name: string, cls: string, ascendancy: string, day: number) => ({ player: id, name, class: cls, ascendancy, link: null, added: `2026-01-0${day}T00:00:00+00:00` });
   await start('#home', {
     ...fixture,
     players: { [id]: 'Zed', p9876543210: 'Newbie' },
-    builds: [build('a', 'Witch', 'Blood Mage'), build('b', 'Monk', ''), build('c', 'Witch', 'Blood Mage')],
+    builds: [build('a', 'Monk', '', 1), build('b', 'Witch', 'Blood Mage', 3), build('c', 'Monk', 'Invoker', 2)],
     farms: { Breach: [id] },
   });
   const rows = within(screen.getByRole('complementary', { name: 'Players' })).getAllByRole('listitem');
