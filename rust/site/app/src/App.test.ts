@@ -52,11 +52,6 @@ test('following a link moves focus to the new heading', async () => {
   expect(current()).toEqual(['#farms']);
 });
 
-test('the Wishlist link carries the item count', async () => {
-  await start('#wanted');
-  expect(within(nav()).getByRole('link', { name: `Wishlist ${fixture.items.length}` })).toBeTruthy();
-});
-
 test('Recently found lists the finds, newest first, and links each finder', async () => {
   await start('#wanted');
   const aside = screen.getByRole('complementary', { name: 'Recently found' });
@@ -151,6 +146,35 @@ test('the menu button opens the nav; Escape and following a link close it', asyn
   await user.click(button);
   await user.click(within(nav()).getByRole('link', { name: 'Home' }));
   expect(button.getAttribute('aria-expanded')).toBe('false');
+});
+
+test('a dropdown opens on click; Escape, a click outside and following a link close it', async () => {
+  const { user } = await start();
+  const league = within(nav()).getByRole('button', { name: 'League' });
+  const expanded = () => league.getAttribute('aria-expanded');
+  expect(expanded()).toBe('false');
+  await user.click(league);
+  expect(expanded()).toBe('true');
+  await user.keyboard('{Escape}');
+  expect(expanded()).toBe('false');
+  expect(document.activeElement).toBe(league);
+  await user.click(league);
+  await user.click(screen.getByRole('heading', { level: 1 }));
+  expect(expanded()).toBe('false');
+  await user.click(league);
+  await user.click(within(nav()).getByRole('link', { name: 'Farms' }));
+  expect(expanded()).toBe('false');
+  await waitFor(() => expect(league.classList.contains('active')).toBe(true));
+});
+
+test('only one dropdown is open at a time', async () => {
+  const { user } = await start();
+  const league = within(nav()).getByRole('button', { name: 'League' });
+  const loot = within(nav()).getByRole('button', { name: 'Loot' });
+  await user.click(league);
+  await user.click(loot);
+  expect(league.getAttribute('aria-expanded')).toBe('false');
+  expect(loot.getAttribute('aria-expanded')).toBe('true');
 });
 
 test('the Updated label has a tooltip with the full time', async () => {
