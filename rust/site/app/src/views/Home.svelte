@@ -26,7 +26,7 @@
 
     <div class="newbie">
       <div>
-        <h2>New here? Start with this</h2>
+        <h2>New to POE? Start with this</h2>
         <p>Beginner builds, what gear to keep and tips.</p>
       </div>
       <a href="#guide">New player guide</a>
