@@ -1,5 +1,6 @@
 <script lang="ts">
   import { useApp } from '../lib/app-state.svelte';
+  import NavIcon, { type IconName } from './NavIcon.svelte';
   import type { Page, Route, Tab } from '../lib/route.svelte';
 
   interface Props {
@@ -9,41 +10,44 @@
 
   const app = useApp();
 
-  type Link = { href: string; label: string } & ({ tab: Tab } | { page: Page });
+  type Link = { href: string; label: string; icon: IconName } & ({ tab: Tab } | { page: Page });
   /** A group with `menu` is a dropdown; the others' links sit in the bar. */
-  const groups: { name: string; menu: boolean; links: Link[] }[] = [
+  const groups: { name: string; icon?: IconName; menu: boolean; links: Link[] }[] = [
     {
       name: 'Main',
       menu: false,
       links: [
-        { href: '#home', label: 'Home', page: 'home' },
-        { href: '#wanted', label: 'Wishlist', tab: 'wanted' },
+        { href: '#home', label: 'Home', icon: 'home', page: 'home' },
+        { href: '#wanted', label: 'Wishlist', icon: 'heart', tab: 'wanted' },
       ],
     },
     {
       name: 'League',
+      icon: 'league',
       menu: true,
       links: [
-        { href: '#leaderboard', label: 'Leaderboard', tab: 'leaderboard' },
-        { href: '#players', label: 'Players', tab: 'players' },
-        { href: '#builds', label: 'Builds', tab: 'builds' },
-        { href: '#farms', label: 'Farms', tab: 'farms' },
+        { href: '#leaderboard', label: 'Leaderboard', icon: 'trophy', tab: 'leaderboard' },
+        { href: '#players', label: 'Players', icon: 'user', tab: 'players' },
+        { href: '#builds', label: 'Builds', icon: 'hammer', tab: 'builds' },
+        { href: '#farms', label: 'Farms', icon: 'map', tab: 'farms' },
       ],
     },
     {
       name: 'Loot',
+      icon: 'gem',
       menu: true,
       links: [
-        { href: '#found-all', label: 'Found uniques', tab: 'found-all' },
-        { href: '#showcase', label: 'Showcase', tab: 'showcase' },
+        { href: '#found-all', label: 'Found uniques', icon: 'sparkles', tab: 'found-all' },
+        { href: '#showcase', label: 'Showcase', icon: 'photo', tab: 'showcase' },
       ],
     },
     {
       name: 'Help',
+      icon: 'help',
       menu: true,
       links: [
-        { href: '#guide', label: 'New Player', page: 'guide' },
-        { href: '#resources', label: 'Resources', page: 'resources' },
+        { href: '#guide', label: 'New Player', icon: 'compass', page: 'guide' },
+        { href: '#resources', label: 'Resources', icon: 'link', page: 'resources' },
       ],
     },
   ];
@@ -86,6 +90,7 @@
 {#snippet item(link: Link)}
   <!-- The click closes the menus even when the hash doesn't change. -->
   <a href={link.href} aria-current={isCurrent(link) ? 'page' : undefined} onclick={follow}>
+    <NavIcon name={link.icon} />
     {link.label}
   </a>
 {/snippet}
@@ -110,6 +115,7 @@
           aria-controls={id}
           onclick={() => (open = open === group.name ? null : group.name)}
         >
+          {#if group.icon}<NavIcon name={group.icon} />{/if}
           {group.name}
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
@@ -126,7 +132,7 @@
 <style>
   nav.side { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
   .grp { display: none; }
-  a, .toggle { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+  a, .toggle { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; white-space: nowrap; }
   .toggle { background: transparent; border: 0; font: inherit; cursor: pointer; }
   a:hover, .toggle:hover, .toggle[aria-expanded="true"] { color: var(--fg); }
   a[aria-current="page"], .toggle.active { background: var(--raised); color: #fff; font-weight: 600; }
