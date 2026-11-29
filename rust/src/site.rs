@@ -92,10 +92,15 @@ macro_rules! guide_files {
         [$(($name, include_bytes!(concat!("../site/guide/", $name)).as_slice())),+]
     };
 }
-/// The home page's command animations and their still pictures, published under img/guide/.
-pub const GUIDE_FILES: [(&str, &[u8]); 8] = guide_files!(
+/// The home page's command animations and their still pictures, and the Gear guide's slot
+/// pictures, published under img/guide/.
+pub const GUIDE_FILES: [(&str, &[u8]); 24] = guide_files!(
     "builds.gif", "builds.png", "uniques.gif", "uniques.png",
-    "showcase.gif", "showcase.png", "farms.gif", "farms.png"
+    "showcase.gif", "showcase.png", "farms.gif", "farms.png",
+    "gear-bow.png", "gear-staff.png", "gear-offhand.png", "gear-helmet.png",
+    "gear-body.png", "gear-belt.png", "gear-ring.png", "gear-ringb.png",
+    "gear-amulet.png", "gear-gloves.png", "gear-boots.png", "gear-lifeflask.png",
+    "gear-manaflask.png", "gear-charma.png", "gear-charmb.png", "gear-charmc.png"
 );
 /// Only wiki links starting with this are published.
 pub const WIKI_PREFIX: &str = "https://www.poe2wiki.net/";

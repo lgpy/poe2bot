@@ -13,12 +13,32 @@ test('each part is a tab, starting on the beginner builds', async () => {
   expect(selected()).toBe('Beginner builds');
 });
 
-test('the gear table names each priority for screen readers', async () => {
+test('the gear layout names each priority for screen readers', async () => {
   await start('#guide-gear');
-  const rows = [...main().querySelectorAll('.gtable tbody tr')];
-  expect(rows.map((r) => text(r.querySelector('.slot')!))).toEqual(['Weapons', 'Gloves', 'Rings', 'Boots', 'Any gear']);
-  expect([...rows[0]!.querySelectorAll('.chev')].map((c) => c.getAttribute('aria-label'))).toEqual(['Top priority', 'Second priority', 'Third priority']);
-  expect(rows[0]!.querySelectorAll('use')[2]!.getAttribute('href')).toBe('#chevrons-3');
+  expect(text(main().querySelector('.panel h2')!)).toBe('Weapon');
+  const first = main().querySelector('.panel ul')!;
+  expect([...first.querySelectorAll('.chev')].map((c) => c.getAttribute('aria-label'))).toEqual(['Top priority', 'Second priority', 'Third priority']);
+  expect(first.querySelectorAll('use')[2]!.getAttribute('href')).toBe('#chevrons-3');
+});
+
+test('picking a slot or a play style changes the advice', async () => {
+  const { user } = await start('#guide-gear');
+  const heading = () => text(main().querySelector('.panel h2')!);
+  const mods = () => [...main().querySelectorAll('.panel b')].map(text);
+  await user.click(screen.getByRole('button', { name: 'Helmet, has a top priority mod' }));
+  expect(heading()).toBe('Helmet');
+  expect(mods()).toEqual(['Additional life', 'Resistances']);
+  await user.click(screen.getAllByRole('button', { name: 'Charms' })[0]!);
+  expect(mods()).toEqual([]);
+  await user.click(screen.getByRole('button', { name: 'Off hand, has a top priority mod' }));
+  expect([...main().querySelectorAll('.panel h3')].map(text)).toEqual(['Quiver', 'Shields']);
+  await user.click(screen.getByRole('button', { name: 'Amulet, has a top priority mod' }));
+  expect(mods()).toEqual(['+ Level of Skills', 'Additional life', 'Resistances']);
+  expect([...main().querySelectorAll('.panel h3')].map(text)).toEqual(['Look for on this slot', 'Always worth having']);
+  await user.click(screen.getByRole('button', { name: 'Spellcasting builds' }));
+  await user.click(screen.getByRole('button', { name: 'Wand or staff, has a top priority mod' }));
+  expect(heading()).toBe('Wand or staff');
+  expect(mods()[0]).toBe('+ Level of Spell Skills');
 });
 
 test('external links open safely', async () => {
