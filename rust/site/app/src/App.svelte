@@ -28,15 +28,13 @@
     app.closeDetails(false);
     if (route.tab !== 'wanted') app.searchOpen = false;
     await tick();
-    const part = route.guidePart ? document.getElementById(`g-${route.guidePart}`) : null;
-    if (part) part.scrollIntoView({ block: 'start' });
-    else if (moved || route.player !== null) window.scrollTo(0, 0);
-    if (moved) focusView(part);
+    if (moved || route.player !== null) window.scrollTo(0, 0);
+    if (moved) focusView();
   }
 
   // Focus the view's heading, so keyboard and screen reader users land on it.
-  function focusView(part: HTMLElement | null = null) {
-    const view = part ?? main.querySelector('section');
+  function focusView() {
+    const view = main.querySelector('section');
     const target = view?.querySelector<HTMLElement>('h1, h2') ?? view;
     if (!(target instanceof HTMLElement)) return;
     target.setAttribute('tabindex', '-1');
@@ -90,7 +88,7 @@
     {#if router.current.page === 'home'}
       <Home />
     {:else if router.current.page === 'guide'}
-      <Guide part={router.current.guidePart} />
+      <Guide part={router.current.guidePart} onpart={(p) => router.replaceView(`#guide-${p}`)} />
     {:else if router.current.tab === 'wanted'}
       <Wishlist />
     {:else if router.current.player !== null}
