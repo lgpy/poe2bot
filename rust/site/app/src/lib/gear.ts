@@ -78,7 +78,12 @@ export type Section = { title: string; mods: GearMod[] };
 /** These list life and resistances under their own advice too. */
 const ALSO_LIFE_AND_RES: SlotId[] = ['amulet', 'gloves', 'ring', 'boots'];
 
-/** Flasks and charms can't have life or resistances, so they have nothing to list yet. */
+/** Slots that show plain lines, with no priority arrows. */
+export const SLOT_LINES: Partial<Record<SlotId, string[]>> = {
+  charm: ['Grants immunity to freeze', 'Cannot be stunned', 'Your speed is unaffected by slows'],
+};
+
+/** Flasks and charms can't have life or resistances, so they get no ranked list. */
 export const sections = (style: Style, slot: SlotId): Section[] => {
   if (style === 'attack' && slot === 'offhand') return ATTACK_OFFHAND;
   const mods = SLOT_MODS[style][slot] ?? (slot === 'flask' || slot === 'charm' ? undefined : LIFE_AND_RES);

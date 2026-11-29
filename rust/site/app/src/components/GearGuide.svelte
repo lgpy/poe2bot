@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { boxes, GRID, PRIORITY_NAMES, sections, SLOT_NAMES, STYLES, type GearMod, type SlotId, type Style } from '../lib/gear';
+  import { boxes, GRID, PRIORITY_NAMES, sections, SLOT_LINES, SLOT_NAMES, STYLES, type GearMod, type SlotId, type Style } from '../lib/gear';
 
   let style = $state<Style>('attack');
   let picked = $state<SlotId>('weapon');
@@ -59,12 +59,20 @@
       <div class="panel" aria-live="polite">
         <h2>{SLOT_NAMES[picked]}</h2>
         <div class="body">
-          {#each shown as section (section.title)}
-            <h3>{section.title}</h3>
-            {@render modList(section.mods)}
+          {#if SLOT_LINES[picked]}
+            <ul>
+              {#each SLOT_LINES[picked] as line (line)}
+                <li class="gline">{line}</li>
+              {/each}
+            </ul>
           {:else}
-            <p class="none">Advice for this slot is coming soon.</p>
-          {/each}
+            {#each shown as section (section.title)}
+              <h3>{section.title}</h3>
+              {@render modList(section.mods)}
+            {:else}
+              <p class="none">Advice for this slot is coming soon.</p>
+            {/each}
+          {/if}
         </div>
       </div>
     </div>
@@ -96,6 +104,8 @@
   h3 { margin: 16px 0 4px; font: 600 13px/1.4 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   ul { margin: 0; padding: 0; list-style: none; }
   .gmod { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .gline { padding: 11px 0; font-size: 15px; font-weight: 600; }
+  .gline + .gline { border-top: 1px solid var(--line); }
   .gmod b { display: block; font-size: 15px; font-weight: 600; }
   .gmod span { display: block; color: var(--muted); font-size: 13px; }
   .chev { width: 14px; height: 16px; flex: none; margin-top: 3px; color: var(--ok); }
