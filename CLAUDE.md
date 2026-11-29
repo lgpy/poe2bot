@@ -8,6 +8,7 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 
 - `rust/` is the bot. Build and test from here.
 - `rust/site/` holds the website source: the Svelte app in `app/`, plus `_headers`,
+  `guide/` (the home page's command GIFs and stills; redo them when a command's replies change),
   `logo.png` and `fontin-smallcaps.ttf` (the item cards' font; keep it unmodified and keep the
   exljbris credit in `global.css`). `npm run build` writes `index.html`, `app.js` and `app.css` to `rust/site/dist/`
   (not committed), and those are embedded in the binary. **Edit the source, never `dist/` or the
@@ -48,7 +49,7 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 
 - About every 60 seconds the bot rewrites `site/` when its data has changed. It then runs
   `npx wrangler` (Node.js) to upload a staging copy holding only `index.html`, `app.js`,
-  `app.css`, `data.json`, `_headers`, `fontin-smallcaps.ttf` and `img/{items,mech,classes,site,avatars}/<slug>.png`. Any other file is
+  `app.css`, `data.json`, `_headers`, `fontin-smallcaps.ttf` and `img/{items,mech,classes,site,avatars,guide}/<slug>.png` (plus `img/guide/<slug>.gif`). Any other file is
   not published.
 - Publishing is enabled by `CLOUDFLARE_*` in `.env`. Without them the site is only written
   locally.

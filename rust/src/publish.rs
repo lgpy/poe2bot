@@ -6,7 +6,7 @@
 //!
 //! Safety:
 //! - wrangler never sees `SITE_DIR` itself: each deploy copies an allowlist of files (the page,
-//!   its script, `data.json`, `_headers`, the card font and `img/{items,mech,classes,site,avatars}/<slug>.png`) into a
+//!   its script, `data.json`, `_headers`, the card font and `img/{items,mech,classes,site,avatars,guide}/<slug>.png`, plus the GIFs in `img/guide/`) into a
 //!   freshly wiped staging folder and deploys that.
 //! - wrangler runs with a cleared environment plus a short allowlist (so it never sees
 //!   `DISCORD_TOKEN`); the Cloudflare token and account id are passed as variables, never on
@@ -60,7 +60,9 @@ pub const STAGED_FILES: [&str; 6] = [
     crate::site::FONT_FILE,
 ];
 /// Picture folders (under `img/`) copied to the staging folder.
-pub const STAGED_IMAGE_DIRS: [&str; 5] = ["items", "mech", "classes", "site", "avatars"];
+pub const STAGED_IMAGE_DIRS: [&str; 6] = ["items", "mech", "classes", "site", "avatars", "guide"];
+/// The one picture folder that may also hold GIFs: the home page's command animations.
+const GIF_DIR: &str = "guide";
 
 /// Cloudflare Pages settings. `Debug` never shows the token.
 #[derive(Clone, PartialEq, Eq)]
@@ -165,12 +167,15 @@ where
 
 /// `<slug>.png` with a slug of `[a-z0-9-]`.
 fn is_png_slug(name: &str) -> bool {
-    name.strip_suffix(".png").is_some_and(|stem| {
-        !stem.is_empty()
-            && stem
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
-    })
+    name.strip_suffix(".png").is_some_and(is_slug)
+}
+
+/// Not empty, and only `[a-z0-9-]`.
+fn is_slug(stem: &str) -> bool {
+    !stem.is_empty()
+        && stem
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
 }
 
 /// A regular file (not a symlink, not a folder).
@@ -214,7 +219,8 @@ pub fn stage_site(site_dir: &Path, out: &Path) -> std::io::Result<usize> {
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
             let src = entry.path();
-            if is_png_slug(name) && plain_file(&src) {
+            let gif = folder == GIF_DIR && name.strip_suffix(".gif").is_some_and(is_slug);
+            if (is_png_slug(name) || gif) && plain_file(&src) {
                 std::fs::copy(&src, dst_dir.join(name))?;
                 copied += 1;
             }
@@ -755,6 +761,10 @@ mod tests {
             ("img/items/evil.png.exe", "x"),
             ("img/items/.hidden.png", "x"),
             ("img/mech/breach.png", "png"),
+            ("img/guide/builds.gif", "gif"),
+            ("img/guide/builds.png", "png"),
+            ("img/guide/Bad Name.gif", "gif"),
+            ("img/items/sneaky.gif", "gif"),
             ("img/classes/monk.png", "png"),
             ("img/other/x.png", "png"),
             ("img/items/sub/deep.png", "png"),
@@ -776,6 +786,8 @@ mod tests {
             "data.json",
             "fontin-smallcaps.ttf",
             "img/classes/monk.png",
+            "img/guide/builds.gif",
+            "img/guide/builds.png",
             "img/items/headhunter.png",
             "img/mech/breach.png",
             "index.html",

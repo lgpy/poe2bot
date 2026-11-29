@@ -14,6 +14,7 @@
 //! img/mech/<slug>.png   mechanic icons (embedded in the binary)
 //! img/classes/<slug>.png class icons (copied from the class icon folder, when present)
 //! img/avatars/<key>-<version>.png players' Discord pictures (unused ones are deleted)
+//! img/guide/<slug>.gif|png the home page's command animations (embedded, rust/site/guide)
 //! ```
 //!
 //! `data.json` shape (stable; the page reads exactly this):
@@ -84,6 +85,17 @@ pub const LOGO_PNG: &[u8] = include_bytes!("../site/logo.png");
 /// The item cards' font, Fontin SmallCaps by exljbris (credited in global.css).
 pub const FONT_FILE: &str = "fontin-smallcaps.ttf";
 pub const FONT_TTF: &[u8] = include_bytes!("../site/fontin-smallcaps.ttf");
+
+macro_rules! guide_files {
+    ($($name:literal),+) => {
+        [$(($name, include_bytes!(concat!("../site/guide/", $name)).as_slice())),+]
+    };
+}
+/// The home page's command animations and their still pictures, published under img/guide/.
+pub const GUIDE_FILES: [(&str, &[u8]); 8] = guide_files!(
+    "builds.gif", "builds.png", "uniques.gif", "uniques.png",
+    "showcase.gif", "showcase.png", "farms.gif", "farms.png"
+);
 /// Only wiki links starting with this are published.
 pub const WIKI_PREFIX: &str = "https://www.poe2wiki.net/";
 /// A picture that failed to download is retried after this long.
@@ -750,7 +762,8 @@ where
     let classes_dir = site_dir.join("img").join("classes");
     let logo_dir = site_dir.join("img").join("site");
     let avatars_dir = site_dir.join("img").join("avatars");
-    for d in [&items_dir, &mech_dir, &classes_dir, &logo_dir, &avatars_dir] {
+    let guide_dir = site_dir.join("img").join("guide");
+    for d in [&items_dir, &mech_dir, &classes_dir, &logo_dir, &avatars_dir, &guide_dir] {
         std::fs::create_dir_all(d)?;
     }
 
@@ -762,6 +775,13 @@ where
     let font = site_dir.join(FONT_FILE);
     if let Err(e) = write_if_changed(&font, FONT_TTF) {
         tracing::warn!("Website: couldn't write {}: {e}", font.display());
+    }
+
+    for (name, bytes) in GUIDE_FILES {
+        let path = guide_dir.join(name);
+        if let Err(e) = write_if_changed(&path, bytes) {
+            tracing::warn!("Website: couldn't write {}: {e}", path.display());
+        }
     }
 
     for (mechanic, bytes) in ICON_FILES {

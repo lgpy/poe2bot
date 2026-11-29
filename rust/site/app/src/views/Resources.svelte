@@ -7,7 +7,7 @@
   <ViewHead title="Resources" />
 
   {#each RESOURCES as group (group.title)}
-    <div>
+    <div class="group {group.accent}">
       <h2 class="sec">{group.title}</h2>
       <ul class="rlinks">
         {#each group.links as link (link.url)}
@@ -28,13 +28,21 @@
 </section>
 
 <style>
+  .orange { --accent: #e8813a; }
+  .green { --accent: #5fbf7a; }
+  .blue { --accent: #5aa9e6; }
+  .purple { --accent: #a98be8; }
+  .gold { --accent: #d9b44a; }
+  .teal { --accent: #45c1b8; }
+  h2 { color: var(--accent); border-bottom-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .group + .group { margin-top: 22px; }
   .rlinks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
-  a { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--fg); font-weight: 600; text-decoration: none; }
-  a:hover { background: var(--panel-2); border-color: var(--line-2); }
+  a { display: flex; align-items: center; gap: 12px; height: 100%; padding: 12px 14px; background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 14%, var(--panel)), var(--panel) 70%); border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-left: 3px solid var(--accent); border-radius: 10px; color: var(--fg); font-weight: 600; text-decoration: none; }
+  a:hover { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); border-color: var(--accent); }
   img, .mono { width: 32px; height: 32px; flex: none; border-radius: 6px; }
   img { object-fit: contain; }
   img.light { background: #e6e8eb; padding: 2px; }
-  .mono { display: grid; place-items: center; background: var(--well); color: var(--muted); font: 700 12px var(--font-mono); }
+  .mono { display: grid; place-items: center; background: var(--well); color: var(--accent); font: 700 12px var(--font-mono); }
   .rt { display: flex; flex-direction: column; min-width: 0; }
   small { color: var(--muted); font-weight: 400; font-size: 12px; overflow-wrap: anywhere; }
 </style>

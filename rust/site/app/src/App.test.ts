@@ -15,7 +15,7 @@ test('fetches data.json without the cache', async () => {
 });
 
 test.each([
-  ['', '#home', 'Fat Ark', 'Fat Ark League Board'],
+  ['', '#home', 'Quick start', 'Fat Ark League Board'],
   ['#wanted', '#wanted', 'Wishlist', 'League Board \u{b7} Fat Ark'],
   ['#builds', '#builds', 'Builds', 'League Board \u{b7} Fat Ark'],
   ['#farms', '#farms', 'Farms', 'League Board \u{b7} Fat Ark'],

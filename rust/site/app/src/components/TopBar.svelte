@@ -1,18 +1,26 @@
 <script lang="ts">
   import { Field, FieldLabel } from '@ui-sdk/svelte/field';
   import { Input } from '@ui-sdk/svelte/input';
-  import { tick } from 'svelte';
+  import { tick, type Snippet } from 'svelte';
   import { useApp } from '../lib/app-state.svelte';
   import Updated from './Updated.svelte';
 
   interface Props {
     /** The player typed in the search box, or pressed Enter in it. */
     onsearch: () => void;
+    /** The site links. */
+    nav: Snippet;
   }
-  let { onsearch }: Props = $props();
+  let { onsearch, nav }: Props = $props();
 
   const app = useApp();
   let box: HTMLElement;
+  let height = $state(0);
+
+  // Sticky parts of a view sit below this bar, which is one or two rows tall.
+  $effect(() => {
+    if (height) document.documentElement.style.setProperty('--head', `${height}px`);
+  });
 
   async function openSearch(open: boolean) {
     app.searchOpen = open;
@@ -33,8 +41,9 @@
 
 <svelte:window onkeydown={slash} />
 
-<header class="top">
+<header class="top" bind:offsetHeight={height}>
   <a class="logo" href="#home"><img src="img/site/logo.png" alt="" width="48" height="48"><b>Fat Ark</b><small>League Board</small></a>
+  {@render nav()}
   <span class="spacer"></span>
   <button type="button" class="iconbtn" aria-label="Search" aria-expanded={app.searchOpen} onclick={() => openSearch(!app.searchOpen)}>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -77,7 +86,7 @@
   .logo b { font: 700 17px var(--font-title); letter-spacing: -.01em; }
   .logo small { color: var(--muted); font-size: 13px; }
   .spacer { flex: 1; }
-  .search { display: flex; align-items: center; gap: 8px; width: 300px; height: 40px; padding: 0 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; }
+  .search { display: flex; align-items: center; gap: 8px; width: 240px; height: 40px; padding: 0 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; }
   .search:focus-within { outline: 2px solid var(--unique); outline-offset: 1px; }
   .search svg { flex: none; color: var(--muted); }
   .search :global(.search-field) { display: contents; }
@@ -88,8 +97,9 @@
   .iconbtn { display: none; width: 44px; height: 44px; flex: none; align-items: center; justify-content: center; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--fg); cursor: pointer; }
   .iconbtn.menu { background: var(--panel-2); border-color: var(--line-2); }
 
-  @media (min-width: 768px) and (max-width: 899px) {
-    .search { width: 240px; }
+  @media (min-width: 1440px) and (max-width: 1679px) {
+    .logo small { display: none; }
+    .search { width: 180px; }
   }
   @media (max-width: 767px) {
     header.top { gap: 8px; min-height: 0; padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px max(16px, env(safe-area-inset-left, 0px)); }

@@ -60,20 +60,22 @@
 </nav>
 
 <style>
-  nav.side { grid-area: nav; display: flex; flex-direction: column; gap: 2px; padding: 20px 12px; border-right: 1px solid var(--line); }
-  .grp { padding: 8px 12px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
-  a + .grp { padding-top: 20px; }
-  a { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 9px 12px; border-radius: 6px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+  nav.side { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; }
+  .grp { display: none; }
+  a { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; white-space: nowrap; }
   a:hover { color: var(--fg); }
   a[aria-current="page"] { background: var(--raised); color: #fff; font-weight: 600; }
   .num { font-family: var(--font-display); font-weight: 600; font-variant-numeric: tabular-nums; }
   a[aria-current="page"] .num { color: var(--unique); }
 
+  /* Until it fits beside the logo and search, the nav has a row of its own. */
+  @media (max-width: 1439px) {
+    nav.side { order: 8; width: 100%; }
+  }
   @media (max-width: 767px) {
-    nav.side { flex-direction: row; gap: 6px; padding: 8px max(16px, env(safe-area-inset-right, 0px)) 8px max(16px, env(safe-area-inset-left, 0px)); overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); scrollbar-width: none; }
-    .grp { display: none; }
+    nav.side { flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
     a { flex: none; min-height: 44px; padding: 0 12px; }
-    :global(body.menu-open) nav.side { flex-direction: column; gap: 2px; overflow: visible; }
-    :global(body.menu-open) .grp { display: block; }
+    :global(body.menu-open) nav.side { flex-direction: column; align-items: stretch; gap: 2px; max-height: calc(100dvh - 140px); overflow-y: auto; }
+    :global(body.menu-open) .grp { display: block; padding: 8px 12px; font-size: 12px; font-weight: 600; color: var(--faint); }
   }
 </style>

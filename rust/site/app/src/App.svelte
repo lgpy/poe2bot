@@ -3,7 +3,7 @@
   import LaunchStrip from './components/LaunchStrip.svelte';
   import ItemDrawer from './components/ItemDrawer.svelte';
   import RecentlyFound from './components/RecentlyFound.svelte';
-  import SideNav from './components/SideNav.svelte';
+  import SiteNav from './components/SiteNav.svelte';
   import TopBar from './components/TopBar.svelte';
   import Updated from './components/Updated.svelte';
   import { AppState, provideApp } from './lib/app-state.svelte';
@@ -79,11 +79,12 @@
   }}
 />
 
-<TopBar onsearch={showWishlist} />
+<TopBar onsearch={showWishlist}>
+  {#snippet nav()}<SiteNav route={router.current} />{/snippet}
+</TopBar>
 <LaunchStrip />
 
 <div class="shell">
-  <SideNav route={router.current} />
   <main bind:this={main}>
     <Updated phone />
     {#if router.current.page === 'home'}

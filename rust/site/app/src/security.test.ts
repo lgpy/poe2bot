@@ -56,7 +56,7 @@ test('hostile data never becomes markup, a script link or an outside picture', a
       expect(a.getAttribute('href'), view).toMatch(/^(#[a-z0-9-]*|https:\/\/[^\s"<>]+)$/);
     }
     for (const img of document.querySelectorAll('img')) {
-      expect(img.getAttribute('src'), view).toMatch(/^(img\/[a-z]+\/[a-z0-9-]+\.png|data:image\/[a-z+.-]+;base64,.+)$/);
+      expect(img.getAttribute('src'), view).toMatch(/^(img\/[a-z]+\/[a-z0-9-]+\.png|img\/guide\/[a-z]+\.gif|data:image\/[a-z+.-]+;base64,.+)$/);
     }
   });
   // It did render the names, as text.

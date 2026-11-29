@@ -4,6 +4,7 @@ import LaunchStrip from '../components/LaunchStrip.svelte';
 import fixture from '../test/fixtures/data.json';
 import { serve, start } from '../test/start';
 import App from '../App.svelte';
+import { DEMOS, LEAGUE_INVITE } from '../lib/home';
 
 const main = () => screen.getByRole('main');
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
@@ -11,29 +12,75 @@ const finds = () => [...main().querySelectorAll('.latest li')];
 
 afterEach(() => void vi.useRealTimers());
 
-test('latest finds shows the newest four, each linking its finder', async () => {
-  const found = Array.from({ length: 6 }, (_, i) => ({ ...fixture.found[0]!, name: `Find ${i}` }));
+test('found uniques shows the newest eight, each linking its finder', async () => {
+  const found = Array.from({ length: 10 }, (_, i) => ({ ...fixture.found[0]!, name: `Find ${i}` }));
   await start('#home', { ...fixture, found });
-  expect(finds().map((li) => li.querySelector('.fn')!.textContent)).toEqual(['Find 0', 'Find 1', 'Find 2', 'Find 3']);
+  expect(finds().map((li) => li.querySelector('.fn')!.textContent)).toEqual(Array.from({ length: 8 }, (_, i) => `Find ${i}`));
   expect(finds()[0]!.querySelector('a.plink')!.getAttribute('href')).toBe(`#player-${found[0]!.player}`);
 });
 
-test('the steps and buttons lead where they say, with no Discord button yet', async () => {
+test('the links lead where they say', async () => {
   await start('#home');
   const links = within(main()).getAllByRole('link').map((a) => [text(a), a.getAttribute('href')]);
   expect(links).toEqual(
     expect.arrayContaining([
-      ['New Player', '#guide'],
-      ['Wishlist', '#wanted'],
-      ['Beginner', '#guide-builds'],
-      ['League', '#builds'],
-      ['Gear', '#guide-gear'],
-      ['Tips', '#guide-tips'],
-      ['Players', '#players'],
+      ['New player guide', '#guide'],
+      ['All players', '#players'],
+      ['All found uniques', '#found-all'],
     ]),
   );
-  expect(screen.queryByText('Discord')).toBeNull();
-  expect(screen.queryByText('Join us on Discord')).toBeNull();
+});
+
+test('each player links to their page, tinted by the class they play most, with no farms', async () => {
+  const id = 'p0123456789';
+  const build = (name: string, cls: string, ascendancy: string) => ({ player: id, name, class: cls, ascendancy, link: null });
+  await start('#home', {
+    ...fixture,
+    players: { [id]: 'Zed', p9876543210: 'Newbie' },
+    builds: [build('a', 'Witch', 'Blood Mage'), build('b', 'Monk', ''), build('c', 'Witch', 'Blood Mage')],
+    farms: { Breach: [id] },
+  });
+  const rows = within(screen.getByRole('complementary', { name: 'Players' })).getAllByRole('listitem');
+  expect(rows.map(text)).toEqual(['N NewbieNo build yet', 'Z ZedBlood Mage']);
+  const zed = rows[1]!.querySelector('a')!;
+  expect(zed.getAttribute('href')).toBe(`#player-${id}`);
+  expect(zed.classList.contains('cc-witch')).toBe(true);
+  expect(rows[1]!.textContent).not.toContain('Breach');
+});
+
+test('a player with a Discord picture shows it', async () => {
+  const id = Object.keys(fixture.players)[0]!;
+  await start('#home', { ...fixture, avatars: { [id]: `img/avatars/${id}-abc.png` } });
+  const players = screen.getByRole('complementary', { name: 'Players' });
+  expect(players.querySelector('img')!.getAttribute('src')).toBe(`img/avatars/${id}-abc.png`);
+});
+
+test('the league invite and a command can be copied', async () => {
+  const { user } = await start('#home');
+  await user.click(screen.getByRole('button', { name: 'Copy invite link' }));
+  expect(await navigator.clipboard.readText()).toBe(LEAGUE_INVITE);
+  await user.click(screen.getByRole('button', { name: 'Copy /build add' }));
+  expect(await navigator.clipboard.readText()).toBe('/build add');
+});
+
+test('each command tab shows its own animation, which can be paused', async () => {
+  const { user } = await start('#home');
+  const picture = () => within(screen.getByRole('tabpanel')).getByRole('img').getAttribute('src');
+  expect(picture()).toBe('img/guide/builds.gif');
+  for (const demo of DEMOS) {
+    await user.click(screen.getByRole('tab', { name: demo.tab }));
+    expect(picture()).toBe(`img/guide/${demo.id}.gif`);
+    expect(screen.getByRole('tabpanel').textContent).toContain(demo.command);
+  }
+  await user.click(screen.getByRole('button', { name: 'Pause' }));
+  expect(picture()).toBe('img/guide/farms.png');
+  expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+});
+
+test('with less motion asked for, the demos start as still pictures', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  await start('#home');
+  expect(within(screen.getByRole('tabpanel')).getByRole('img').getAttribute('src')).toBe('img/guide/builds.png');
 });
 
 test('with nothing found it says how to add one', async () => {
@@ -53,7 +100,7 @@ test('if the data fails, the page keeps its words and shows no finds', async () 
   serve('nope', 503);
   render(App);
   await vi.waitFor(() => expect(document.body.dataset.state).toBe('error'));
-  expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('Fat Ark');
+  expect(within(main()).getByRole('heading', { level: 1 }).textContent).toBe('Quick start');
   expect(finds()).toHaveLength(0);
   expect(within(main()).queryByRole('alert')).toBeNull();
 });

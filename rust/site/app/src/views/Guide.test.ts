@@ -24,9 +24,9 @@ test('all three parts are on the page, under the ids the addresses use', async (
 test('the gear table names each priority for screen readers', async () => {
   await start('#guide');
   const rows = [...main().querySelectorAll('.gtable tbody tr')];
-  expect(rows).toHaveLength(5);
-  expect([...rows[0]!.querySelectorAll('.chev')].map((c) => c.getAttribute('aria-label'))).toEqual(['Top priority', 'Second priority']);
-  expect(rows[0]!.querySelectorAll('use')[1]!.getAttribute('href')).toBe('#chevrons-2');
+  expect(rows.map((r) => text(r.querySelector('.slot')!))).toEqual(['Weapons', 'Gloves', 'Rings', 'Boots', 'Any gear']);
+  expect([...rows[0]!.querySelectorAll('.chev')].map((c) => c.getAttribute('aria-label'))).toEqual(['Top priority', 'Second priority', 'Third priority']);
+  expect(rows[0]!.querySelectorAll('use')[2]!.getAttribute('href')).toBe('#chevrons-3');
 });
 
 test('external links open safely', async () => {
