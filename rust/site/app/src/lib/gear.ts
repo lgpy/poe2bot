@@ -80,7 +80,7 @@ const ALSO_LIFE_AND_RES: SlotId[] = ['amulet', 'gloves', 'ring', 'boots'];
 
 /** Slots that show plain lines, with no priority arrows. */
 export const SLOT_LINES: Partial<Record<SlotId, string[]>> = {
-  charm: ['Grants immunity to freeze', 'Cannot be stunned', 'Your speed is unaffected by slows'],
+  charm: ['Thawing Charm: grants immunity to freeze', 'Stone Charm: cannot be stunned', 'Silver Charm: your speed is unaffected by slows'],
 };
 
 /** Flasks and charms can't have life or resistances, so they get no ranked list. */

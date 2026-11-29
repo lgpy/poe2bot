@@ -30,7 +30,7 @@ test('picking a slot or a play style changes the advice', async () => {
   expect(mods()).toEqual(['Additional life', 'Resistances']);
   await user.click(screen.getAllByRole('button', { name: 'Charms' })[0]!);
   expect(mods()).toEqual([]);
-  expect([...main().querySelectorAll('.panel li')].map(text)).toEqual(['Grants immunity to freeze', 'Cannot be stunned', 'Your speed is unaffected by slows']);
+  expect([...main().querySelectorAll('.panel li')].map(text)).toEqual(['Thawing Charm: grants immunity to freeze', 'Stone Charm: cannot be stunned', 'Silver Charm: your speed is unaffected by slows']);
   expect(main().querySelector('.panel .chev')).toBeNull();
   await user.click(screen.getAllByRole('button', { name: 'Off hand' })[0]!);
   expect([...main().querySelectorAll('.panel h3')].map(text)).toEqual(['Quiver', 'Shields']);
