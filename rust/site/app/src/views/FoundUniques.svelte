@@ -2,12 +2,14 @@
   import DataTable from '../components/DataTable.svelte';
   import FilterSelect from '../components/FilterSelect.svelte';
   import FoundName from '../components/FoundName.svelte';
+  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import PlayerLink from '../components/PlayerLink.svelte';
   import SearchField from '../components/SearchField.svelte';
   import Thumb from '../components/Thumb.svelte';
   import ViewHead from '../components/ViewHead.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
   import { useApp } from '../lib/app-state.svelte';
+  import { classAt, ccClass } from '../lib/classes';
   import { nameOf } from '../lib/data';
   import { keyed } from '../lib/keys';
 
@@ -39,7 +41,8 @@
     );
   });
 
-  const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const when = (ms: number) =>
+    new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 </script>
 
 <section>
@@ -60,12 +63,13 @@
   {:else}
     <DataTable kind="ftable" heads={['Unique', 'Found by', 'When']}>
       {#each rows as { key, row } (key)}
-        <tr>
+        {@const cls = classAt(data, row.id, row.at)}
+        <tr class={ccClass(cls)} title={cls || undefined}>
           <td><span class="cell"><Thumb src={row.img} /><FoundName found={row} /></span></td>
-          <td><PlayerLink id={row.id} name={nameOf(data, row.id)} /></td>
+          <td><span class="finder"><PlayerAvatar src={data.avatars.get(row.id)} /><PlayerLink id={row.id} name={nameOf(data, row.id)} /></span></td>
           <td>
             {#if row.at !== null}
-              <time datetime={new Date(row.at).toISOString()} title={new Date(row.at).toLocaleString()}>{day(row.at)}</time>
+              <time datetime={new Date(row.at).toISOString()} title={new Date(row.at).toLocaleString()}>{when(row.at)}</time>
             {/if}
           </td>
         </tr>
@@ -73,3 +77,16 @@
     </DataTable>
   {/if}
 </section>
+
+<style>
+  .finder { display: flex; align-items: center; gap: 10px; }
+  /* A row takes the colour of the class its finder was playing. */
+  /* It fades out across the first cell: some browsers repeat a gradient set on the whole row. */
+  section :global(tr[class*="cc-"] > td:first-child) {
+    background: linear-gradient(to right, color-mix(in srgb, var(--cc) 28%, transparent), transparent);
+    box-shadow: inset 3px 0 0 var(--cc);
+  }
+  @media (max-width: 767px) {
+    .finder { gap: 6px; }
+  }
+</style>

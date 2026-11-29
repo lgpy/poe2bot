@@ -30,11 +30,24 @@ test('lists every find in the bot order, with its finder and date', async () => 
   await start('#found-all', league);
   expect(column(0)).toEqual(['Headhunter', 'Mageblood', 'Temporalis', 'Voices']);
   expect(column(1)).toEqual(['Zed', 'Amy', 'Zed', '(left server)']);
-  const date = new Date(AT).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  const date = new Date(AT).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   expect(column(2)).toEqual([date, '', date, date]);
   const time = rows()[0]!.querySelector('time')!;
   expect(time.getAttribute('datetime')).toBe(new Date(AT).toISOString());
   expect(time.getAttribute('title')).toBe(new Date(AT).toLocaleString());
+});
+
+test('a row shows its finder’s picture and the class they were on at the time', async () => {
+  const build = (player: string, cls: string, added: string) => ({ player, name: cls, class: cls, ascendancy: '', link: null, added });
+  await start('#found-all', {
+    ...league,
+    avatars: { [A]: 'img/avatars/zed.png' },
+    builds: [build(A, 'Monk', '2026-11-25T00:00:00Z'), build(A, 'Witch', '2026-11-01T00:00:00Z'), build(B, 'Warrior', '2026-11-25T00:00:00Z')],
+  });
+  expect(rows()[0]!.querySelector('img.avatar')!.getAttribute('src')).toBe('img/avatars/zed.png');
+  expect(rows()[1]!.querySelector('img.avatar')).toBeNull();
+  // Zed's find predates the Monk; Amy's has no readable time; the last finder has no builds.
+  expect(rows().map((r) => r.className.match(/cc-[a-z]+/)?.[0] ?? '')).toEqual(['cc-witch', 'cc-warrior', 'cc-witch', '']);
 });
 
 test('finders link to their page and wiki names to the wiki, safely', async () => {

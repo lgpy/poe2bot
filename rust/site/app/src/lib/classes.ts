@@ -9,5 +9,13 @@ export const ccClass = (name: string): string => (/^[a-z]+$/i.test(name) ? `cc-$
 export const classIcon = (data: LeagueData, name: string): string | null =>
   data.classes.find((c) => c.name === name)?.icon ?? null;
 
+/** The class a player was on at a time: their newest build added by then, else their oldest.
+ * Without a time it's their newest build. Empty if they have no build with a class. */
+export function classAt(data: LeagueData, id: string, at: number | null): string {
+  const mine = data.builds.filter((b) => b.id === id && b.cls).sort((a, b) => (a.added ?? 0) - (b.added ?? 0));
+  const before = mine.filter((b) => at === null || (b.added ?? 0) <= at);
+  return (before.at(-1) ?? mine[0])?.cls ?? '';
+}
+
 /** A build's ascendancy, or its class while it has none. */
 export const ascLabel = (b: Build): string => b.asc || `${b.cls || UNKNOWN_CLASS} \u{b7} ${NO_ASC}`;
