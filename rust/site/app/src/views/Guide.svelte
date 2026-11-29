@@ -133,7 +133,7 @@
   ul { list-style: none; margin: 0; padding: 0; }
   /* The tips are tiles, coloured by topic as the key shows; a bigger tile is a more important
      tip. */
-  .gear { --c: var(--unique); } .loot { --c: #d9b56a; } .camp { --c: #6fc276; }
+  .gear { --c: var(--unique); } .loot { --c: #d9b56a; } .camp { --c: #8888ff; }
   .gkey { display: flex; justify-content: center; gap: 20px; margin: 0; padding: 14px 16px 0; }
   .gkey span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--c); }
   .gtips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 14px 16px 16px; border-bottom: 1px solid var(--line); }

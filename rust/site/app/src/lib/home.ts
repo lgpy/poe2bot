@@ -3,6 +3,9 @@ import { ascLabel } from './classes';
 import type { LeagueData } from './data';
 import { latestBuild } from './players';
 
+// The server's invite. While it's empty, the setup popup says the link is coming soon.
+export const DISCORD_INVITE: string = 'https://discord.gg/bGWhgATDTe';
+
 // A placeholder until the private league's invite exists. Put the real link here.
 export const LEAGUE_INVITE = 'https://example.com/fat-ark-private-league';
 

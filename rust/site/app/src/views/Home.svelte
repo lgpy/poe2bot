@@ -3,6 +3,7 @@
   import CopyButton from '../components/CopyButton.svelte';
   import FoundEntry from '../components/FoundEntry.svelte';
   import HomePlayers from '../components/HomePlayers.svelte';
+  import JoinDialog from '../components/JoinDialog.svelte';
   import { useApp } from '../lib/app-state.svelte';
   import { JOIN_STEPS, LEAGUE_INVITE } from '../lib/home';
   import { keyed } from '../lib/keys';
@@ -20,6 +21,8 @@
   <div class="centre">
     <h1>Quick start</h1>
     <p class="sub">Everything you need to play with Fat Ark.</p>
+
+    <JoinDialog />
 
     <div class="newbie">
       <div>
@@ -69,7 +72,7 @@
   .centre { grid-area: centre; width: 100%; max-width: 860px; justify-self: center; padding: 36px 32px 48px; min-width: 0; }
   h1 { font-size: 34px; }
   .sub { margin: 6px 0 0; color: var(--muted); font-size: 17px; }
-  .newbie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 26px; padding: 22px 24px; background: color-mix(in srgb, var(--blue) 13%, var(--bg)); border: 1px solid var(--blue); border-radius: 12px; }
+  .newbie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 16px; padding: 22px 24px; background: color-mix(in srgb, var(--blue) 13%, var(--bg)); border: 1px solid var(--blue); border-radius: 12px; }
   .newbie h2 { margin: 0; font: 700 21px var(--font-display); }
   .newbie p { margin: 4px 0 0; }
   .newbie a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 26px; background: var(--blue); border-radius: 8px; color: #04131f; font-weight: 700; text-decoration: none; }

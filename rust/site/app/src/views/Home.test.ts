@@ -80,6 +80,22 @@ test('the league invite and a command can be copied', async () => {
   expect(await navigator.clipboard.readText()).toBe('/build add');
 });
 
+test('the setup popup explains linking an account and adding a build', async () => {
+  const { user } = await start('#home');
+  expect(screen.queryByRole('dialog', { hidden: true })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Get set up' }));
+  const dialog = await screen.findByRole('dialog', { hidden: true });
+  expect(dialog.querySelector('[data-slot="dialog-title"]')!.textContent).toBe('Get set up');
+  const popup = within(dialog);
+  expect(popup.getByText('Join the Discord', { selector: 'a' }).getAttribute('href')).toBe('https://discord.gg/bGWhgATDTe');
+  await user.click(popup.getByLabelText('Copy /account link'));
+  expect(await navigator.clipboard.readText()).toBe('/account link');
+  await user.click(popup.getByLabelText('Copy /build add'));
+  expect(await navigator.clipboard.readText()).toBe('/build add');
+  await user.click(popup.getByText('Close'));
+  await vi.waitFor(() => expect(screen.queryByRole('dialog', { hidden: true })).toBeNull());
+});
+
 test('each command tab shows its own animation, which can be paused', async () => {
   const { user } = await start('#home');
   const picture = () => within(screen.getByRole('tabpanel')).getByRole('img').getAttribute('src');
