@@ -9,6 +9,7 @@ pub mod farming;
 pub mod game_build;
 pub mod housekeeping;
 pub mod icons;
+pub mod ladder;
 pub mod list_service;
 pub mod mechanics;
 pub mod pob;

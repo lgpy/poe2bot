@@ -6,6 +6,7 @@ use chrono::{DateTime, Duration, SecondsFormat, Utc};
 use rusqlite::{Connection, OptionalExtension, Result, params, params_from_iter};
 
 use crate::catalog::CatalogEntry;
+use crate::ladder;
 use crate::mechanics::{MECHANICS, RENAMED};
 use crate::pob::{SLOT_ORDER, UniqueNeed};
 use crate::sources::page_link;
@@ -67,6 +68,18 @@ CREATE TABLE IF NOT EXISTS showcases (
     channel_id INTEGER NOT NULL DEFAULT 0,
     message_id INTEGER NOT NULL DEFAULT 0,
     posted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS accounts (
+    key TEXT PRIMARY KEY,
+    account TEXT NOT NULL,
+    owner_id INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ladder (
+    rank INTEGER NOT NULL,
+    account TEXT NOT NULL,
+    character TEXT NOT NULL,
+    class_id TEXT NOT NULL,
+    level INTEGER NOT NULL
 );
 ";
 
@@ -981,6 +994,9 @@ impl Database {
         let finds = tx.execute("DELETE FROM found", [])? + tx.execute("DELETE FROM drops", [])?;
         let showcases = tx.execute("DELETE FROM showcases", [])?;
         let farms = tx.execute("DELETE FROM farms", [])?;
+        // Account links and the stored ladder; the league's address is a setting and stays.
+        tx.execute("DELETE FROM accounts", [])?;
+        tx.execute("DELETE FROM ladder", [])?;
         tx.commit()?;
         Ok(Wiped { builds, finds, showcases, farms })
     }
@@ -1074,6 +1090,90 @@ impl Database {
             self.conn.execute("DELETE FROM showcases WHERE id = ?", [id])?;
         }
         Ok(found)
+    }
+
+    // --- PoE accounts and the ladder ------------------------------------------
+
+    /// Who a PoE account is linked to (capitals don't matter).
+    pub fn account_owner(&self, account: &str) -> Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT owner_id FROM accounts WHERE key = ?",
+                [account.to_lowercase()],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    /// Link an account to a player, taking it from anyone else. Returns the name as stored:
+    /// spelt as on the ladder when it is there.
+    pub fn link_account(&self, owner_id: i64, account: &str) -> Result<String> {
+        let name = self
+            .ladder()?
+            .into_iter()
+            .map(|e| e.account)
+            .find(|a| a.to_lowercase() == account.to_lowercase())
+            .unwrap_or_else(|| account.to_string());
+        self.conn.execute(
+            "INSERT INTO accounts (key, account, owner_id) VALUES (?, ?, ?) \
+             ON CONFLICT(key) DO UPDATE SET account = excluded.account, owner_id = excluded.owner_id",
+            params![name.to_lowercase(), name, owner_id],
+        )?;
+        Ok(name)
+    }
+
+    /// Lowercased account name -> the Discord id it is linked to.
+    pub fn accounts(&self) -> Result<HashMap<String, i64>> {
+        let mut stmt = self.conn.prepare("SELECT key, owner_id FROM accounts")?;
+        let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect()
+    }
+
+    /// The stored ladder, in the page's order.
+    pub fn ladder(&self) -> Result<Vec<ladder::Entry>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT rank, account, character, class_id, level FROM ladder ORDER BY rank, rowid",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(ladder::Entry {
+                rank: r.get(0)?,
+                account: r.get(1)?,
+                character: r.get(2)?,
+                class_id: r.get(3)?,
+                level: r.get(4)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Replace the stored ladder, noting the time only when it differs.
+    pub fn save_ladder(&self, entries: &[ladder::Entry]) -> Result<()> {
+        let seen = self
+            .get_setting(ladder::CHANGED_KEY)?
+            .is_some_and(|v| !v.is_empty());
+        if seen && self.ladder()? == entries {
+            return Ok(());
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM ladder", [])?;
+        for e in entries {
+            tx.execute(
+                "INSERT INTO ladder (rank, account, character, class_id, level) VALUES (?, ?, ?, ?, ?)",
+                params![e.rank, e.account, e.character, e.class_id, e.level],
+            )?;
+        }
+        self.set_setting(ladder::CHANGED_KEY, &now())?;
+        tx.commit()
+    }
+
+    /// Switch leagues: a different address drops the old league's table.
+    pub fn set_ladder_url(&self, url: &str) -> Result<()> {
+        if self.get_setting(ladder::URL_KEY)?.as_deref() != Some(url) {
+            self.conn.execute("DELETE FROM ladder", [])?;
+            self.set_setting(ladder::CHANGED_KEY, "")?;
+            self.set_setting(ladder::URL_KEY, url)?;
+        }
+        Ok(())
     }
 
     pub fn get_setting(&self, k: &str) -> Result<Option<String>> {

@@ -503,6 +503,16 @@ pub fn display_name(cache: &Cache, guild_id: u64, user_id: i64) -> String {
         .unwrap_or_else(|| LEFT.to_string())
 }
 
+/// A member's Discord username (not their server nickname), or None if they aren't in the cache.
+pub fn username(cache: &Cache, guild_id: u64, user_id: i64) -> Option<String> {
+    if guild_id == 0 || user_id <= 0 {
+        return None;
+    }
+    let guild = cache.guild(GuildId::new(guild_id))?;
+    let member = guild.members.get(&UserId::new(user_id as u64))?;
+    Some(member.user.name.clone())
+}
+
 /// A member's server picture (else their account picture, else Discord's default one) as a
 /// small PNG, or None if they aren't in the cache. The URL holds their Discord id, so it must
 /// never be published.

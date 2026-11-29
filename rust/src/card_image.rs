@@ -78,7 +78,7 @@ async fn page_files(data: &Data, id: i64, poster_name: &str) -> Result<Files, Er
         images.classes.insert(class);
     }
     let now = chrono::Utc::now().to_rfc3339();
-    let snapshot = site::build_snapshot(&rows, &images, &|_| poster_name.to_string(), &now);
+    let snapshot = site::build_snapshot(&rows, &images, &|_| poster_name.to_string(), &|_| None, &now);
     files.insert(
         "data.json".into(),
         ("application/json", serde_json::to_vec(&snapshot)?),

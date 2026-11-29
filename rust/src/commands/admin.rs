@@ -1,4 +1,4 @@
-//! /setup channel | showcase | refresh-uniques | icons.
+//! /setup channel | showcase | found | refresh-uniques | icons | account | ladder.
 //!
 //! Non-ASCII characters are written as escapes: \u{2014} em dash.
 
@@ -38,7 +38,9 @@ pub fn icons_message(added: usize, problems: &[String]) -> String {
         "setup_showcase",
         "setup_found",
         "setup_refresh_uniques",
-        "setup_icons"
+        "setup_icons",
+        "crate::commands::account::setup_account",
+        "crate::commands::account::setup_ladder"
     ),
     subcommand_required,
     default_member_permissions = "MANAGE_GUILD"

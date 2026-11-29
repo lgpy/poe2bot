@@ -85,6 +85,9 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/unique <name>` | Looks up a unique: picture, base type, item class, who wants it, and a wiki link. |
 | `/guide [public]` | Shows how to use the bot (the text of `docs/player-guide.md`, built into the program, as a few embeds). Set `public` to True to post it in the channel for everyone, for example so an admin can pin it. Public guides are never deleted automatically; private ones stay for at least 5 minutes. |
 | `/setup channel <channel>` | Admins only. Sets where the list lives. |
+| `/account link <account>` | Links your PoE account (`Name#1234`), so the website's leaderboard shows your Discord username. |
+| `/setup account <player> <account>` | Admins only. Links a PoE account to someone, or moves it if it's linked to the wrong person. |
+| `/setup ladder <url>` | Admins only. Sets the private league (its pathofexile.com page) shown on the leaderboard. The bot reads it every 15 minutes. |
 | `/setup icons` | Admins only. Uploads the game icons for farming mechanics as server emojis. Needs the Manage Expressions permission. |
 | `/setup refresh-uniques` | Admins only. Reloads the unique list from the PoE2 wiki, for example after a patch. The bot also refreshes it every week by itself. |
 

@@ -14,9 +14,9 @@ use crate::catalog::CatalogError;
 use crate::commands::{ComponentAction, Reply, builds, farms, offered_options};
 use crate::housekeeping::{self, MemberSnapshot, SerenityDm};
 use crate::icons::class_assets_dir;
-use crate::list_service::{ListService, avatar_url, display_name};
+use crate::list_service::{ListService, avatar_url, display_name, username};
 use crate::state::{BotData, Command, Error};
-use crate::{reply_cleanup, site};
+use crate::{ladder, reply_cleanup, site};
 
 /// Reply sent when a command fails, so players never see a command hang.
 pub const SORRY: &str = "Something went wrong running that command \u{2014} please try again. (The error was logged for the admin.)";
@@ -282,6 +282,13 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
             async move { housekeeping_pass(&ctx, &data).await }
         }));
     }
+    {
+        let data = data.clone();
+        tokio::spawn(every(ladder::REFRESH_EVERY, move || {
+            let data = data.clone();
+            async move { ladder_pass(&data).await }
+        }));
+    }
     // Website export: first ~10 s after startup, then every minute (unless SITE_DIR was refused).
     if data.site_dir.is_none() {
         return;
@@ -302,6 +309,13 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
     });
 }
 
+/// Re-read the league ladder. A failure keeps the last good table.
+async fn ladder_pass(data: &Arc<crate::state::Data>) {
+    if let Err(e) = ladder::refresh(&data.db, &data.http).await {
+        tracing::warn!("Couldn't read the league ladder; keeping the last one: {e}");
+    }
+}
+
 /// Rewrite the website folder if anything changed. Errors are logged, never fatal.
 async fn site_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>) {
     let Some(site_dir) = data.site_dir.as_deref() else {
@@ -317,6 +331,7 @@ async fn site_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Data>)
         &data.site,
         |id| display_name(&cache, guild_id, id),
         |id| avatar_url(&cache, guild_id, id),
+        |id| username(&cache, guild_id, id),
     )
     .await;
     let publish = match result {

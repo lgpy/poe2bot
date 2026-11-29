@@ -35,7 +35,7 @@ const hostile = {
   ],
 };
 
-const VIEWS = ['#home', '#wanted', '#builds', '#farms', '#players', `#player-${KEY}`, '#showcase', '#found-all', '#guide', '#resources'];
+const VIEWS = ['#home', '#leaderboard', '#wanted', '#builds', '#farms', '#players', `#player-${KEY}`, '#showcase', '#found-all', '#guide', '#resources'];
 
 /** Opens every view in turn and runs `check` on each. */
 async function everyView(body: unknown, check: (view: string) => void) {

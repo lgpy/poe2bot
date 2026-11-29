@@ -12,6 +12,7 @@
   import FoundUniques from './views/FoundUniques.svelte';
   import Guide from './views/Guide.svelte';
   import Home from './views/Home.svelte';
+  import Leaderboard from './views/Leaderboard.svelte';
   import Farms from './views/Farms.svelte';
   import Player from './views/Player.svelte';
   import Players from './views/Players.svelte';
@@ -89,6 +90,8 @@
       <Home />
     {:else if router.current.page === 'guide'}
       <Guide part={router.current.guidePart} onpart={(p) => router.replaceView(`#guide-${p}`)} />
+    {:else if router.current.tab === 'leaderboard'}
+      <Leaderboard />
     {:else if router.current.tab === 'wanted'}
       <Wishlist />
     {:else if router.current.player !== null}

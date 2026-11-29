@@ -4,7 +4,7 @@
   interface Props {
     heads: string[];
     /** Each kind has its own minimum width and phone layout. */
-    kind: 'btable' | 'ptable' | 'ntable' | 'ftable';
+    kind: 'btable' | 'ptable' | 'ntable' | 'ftable' | 'ltable';
     /** The table has a heading row per slot instead of a Slot column. */
     grouped?: boolean;
     /** The body rows, as <tr> elements. */
@@ -32,6 +32,10 @@
   .tbox :global(.strong) { font-weight: 600; }
   .btable table { min-width: 620px; }
 
+  /* Leaderboard: rank and level stay narrow. */
+  .ltable :global(td.n), .ltable :global(td.l) { width: 1%; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ltable :global(td.l), .ltable thead th:last-child { text-align: right; }
+
   /* Found uniques: the full list. */
   .ftable :global(.cell) { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .ftable :global(.cell img), .ftable :global(.cell .ph) { width: 32px; height: 32px; flex: none; object-fit: contain; }
@@ -55,6 +59,12 @@
     .ftable th { padding-inline: 8px; }
     .ftable :global(time) { white-space: normal; font-size: 12px; }
     .btable :global(td) { padding-block: 4px; height: 52px; }
+
+    /* All five columns fit a phone: long names wrap. */
+    .ltable th, .ltable :global(td) { padding: 6px 5px; height: 52px; font-size: 12px; overflow-wrap: anywhere; }
+    .ltable thead th { height: auto; }
+    .ltable thead th:last-child { white-space: nowrap; }
+    .ltable :global(td a) { display: inline-flex; align-items: center; min-height: 44px; }
 
     /* Rows become tappable: picture, name, then "slot . wanted by", and a chevron. */
     .ntable table, .ntable tbody { display: block; min-width: 0; }

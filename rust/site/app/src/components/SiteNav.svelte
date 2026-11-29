@@ -15,6 +15,7 @@
       name: 'League',
       links: [
         { href: '#home', label: 'Home', page: 'home' },
+        { href: '#leaderboard', label: 'Leaderboard', tab: 'leaderboard' },
         { href: '#wanted', label: 'Wishlist', tab: 'wanted' },
         { href: '#builds', label: 'Builds', tab: 'builds' },
         { href: '#farms', label: 'Farms', tab: 'farms' },

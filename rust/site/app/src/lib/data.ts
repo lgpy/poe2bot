@@ -32,6 +32,10 @@ export interface DataJson {
     image: string | null;
     item: ShowcaseItemJson;
   }[];
+  ladder?: {
+    changed_at: string | null;
+    entries: { player: string; discord: string | null; character: string; class: string; ascendancy: string; level: number }[];
+  };
 }
 
 export interface ShowcaseItemJson {
@@ -123,6 +127,17 @@ export interface Showcased {
   flavour: string;
   corrupted: boolean;
 }
+/** One character on the league ladder. */
+export interface Ranked {
+  /** The linked player's key, or empty. */
+  id: string;
+  /** Their Discord username; empty while the account isn't linked. */
+  discord: string;
+  character: string;
+  cls: string;
+  asc: string;
+  level: number;
+}
 export interface PlayerRef {
   id: string;
   name: string;
@@ -139,6 +154,9 @@ export interface LeagueData {
   farms: Map<string, string[]>;
   found: Found[];
   showcase: Showcased[];
+  /** Highest level first, as the bot sends it. */
+  ladder: Ranked[];
+  ladderChangedAt: number | null;
   generatedAt: number | null;
   /** Players with a wishlist item or a build. */
   players: PlayerRef[];
@@ -313,6 +331,19 @@ export function load(raw: unknown): LeagueData {
     })
     .filter((s) => s.name);
 
+  const rawLadder = obj(d.ladder);
+  const ladder: Ranked[] = list(rawLadder.entries)
+    .map(obj)
+    .map((r) => ({
+      id: str(r.player),
+      discord: str(r.discord),
+      character: str(r.character),
+      cls: str(r.class),
+      asc: str(r.ascendancy),
+      level: int(r.level),
+    }))
+    .filter((r) => r.character);
+
   const ids = new Set([...items.flatMap((i) => i.wanters.map((w) => w.id)), ...builds.map((b) => b.id)]);
   const roster = (set: Iterable<string>): PlayerRef[] =>
     [...set]
@@ -331,6 +362,8 @@ export function load(raw: unknown): LeagueData {
     farms,
     found,
     showcase,
+    ladder,
+    ladderChangedAt: time(rawLadder.changed_at),
     generatedAt: time(d.generated_at),
     players: roster(ids),
     everyone: roster([...everyone].filter(Boolean)),

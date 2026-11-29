@@ -2,7 +2,7 @@ import { isPlayerKey, nameOf, type LeagueData } from './data';
 
 // An empty hash is Home; #guide-<part> opens the guide at that part; #player-<key> is a player page.
 const PAGES = ['home', 'guide', 'resources'] as const;
-const TABS = ['wanted', 'builds', 'farms', 'players', 'showcase', 'found-all'] as const;
+const TABS = ['leaderboard', 'wanted', 'builds', 'farms', 'players', 'showcase', 'found-all'] as const;
 export const GUIDE_PARTS = ['builds', 'gear', 'tips'] as const;
 
 export type Page = (typeof PAGES)[number] | 'board';

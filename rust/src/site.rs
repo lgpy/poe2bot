@@ -41,7 +41,12 @@
 //!              "image": "img/items/<slug>.png" | null, "wiki_url": str | null, "at": "<RFC3339>"}],
 //!   "showcase": [{"id": n, "player": "<key>", "source": "crafted" | "dropped",  // newest first
 //!                 "note": str, "at": "<RFC3339>", "slot": str,
-//!                 "image": "img/items/<slug>.png" | null, "item": <showcase::Item>}]
+//!                 "image": "img/items/<slug>.png" | null, "item": <showcase::Item>}],
+//!   "ladder": {"changed_at": "<RFC3339>" | null,         // when the table last changed
+//!              "entries": [{"player": "<key>" | "",      // highest level first
+//!                           "discord": str | null,       // username; null while not linked
+//!                           "character": str, "class": str, "ascendancy": str, "level": n}]}
+//!                                                        // PoE account names aren't published
 //! }
 //! ```
 //! Player keys are opaque and stable: "p" + the first 10 hex characters of
@@ -62,11 +67,12 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::catalog::CatalogEntry;
-use crate::classes::CLASSES;
+use crate::classes::{CLASSES, from_game_id};
 use crate::db::{Database, Need, RosterRow, Showcase, key};
 use crate::showcase;
 use crate::underlines;
 use crate::icons::{ICON_FILES, class_icon_files};
+use crate::ladder;
 use crate::mechanics::MECHANICS;
 use crate::pob::SLOT_ORDER;
 use crate::sources::{HttpGet, fetch_image};
@@ -163,6 +169,23 @@ pub struct SiteData {
     pub farms: BTreeMap<String, Vec<String>>,
     pub found: Vec<SiteFound>,
     pub showcase: Vec<SiteShowcase>,
+    pub ladder: SiteLadder,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SiteLadder {
+    pub changed_at: Option<String>,
+    pub entries: Vec<SiteRank>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SiteRank {
+    pub player: String,
+    pub discord: Option<String>,
+    pub character: String,
+    pub class: String,
+    pub ascendancy: String,
+    pub level: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -244,6 +267,11 @@ pub struct Rows {
     pub found: Vec<(i64, String, String)>,
     /// Item showcases, newest first (at most SHOWCASE_LIMIT).
     pub showcases: Vec<Showcase>,
+    /// The league ladder, in the page's order.
+    pub ladder: Vec<ladder::Entry>,
+    pub ladder_changed_at: Option<String>,
+    /// Lowercased PoE account -> linked Discord id.
+    pub accounts: HashMap<String, i64>,
     /// Secret salt for the player keys (the `site_key_salt` setting).
     pub salt: String,
 }
@@ -258,6 +286,7 @@ impl std::fmt::Debug for Rows {
             .field("farms", &self.farms)
             .field("found", &self.found)
             .field("showcases", &self.showcases)
+            .field("ladder", &self.ladder)
             .field("salt", &"<redacted>")
             .finish()
     }
@@ -330,6 +359,9 @@ impl Rows {
             farms: db.all_farms()?,
             found,
             showcases: db.showcases(SHOWCASE_LIMIT)?,
+            ladder: db.ladder()?,
+            ladder_changed_at: db.get_setting(ladder::CHANGED_KEY)?.filter(|v| !v.is_empty()),
+            accounts: db.accounts()?,
             salt: key_salt(db)?,
         })
     }
@@ -530,7 +562,48 @@ fn owner_ids(rows: &Rows) -> BTreeSet<i64> {
         )
         .chain(rows.found.iter().map(|f| f.0))
         .chain(rows.showcases.iter().map(|s| s.owner_id))
+        // Linked players who are on the ladder.
+        .chain(rows.ladder.iter().filter_map(|e| linked_owner(rows, e)))
         .collect()
+}
+
+fn linked_owner(rows: &Rows, entry: &ladder::Entry) -> Option<i64> {
+    rows.accounts.get(&entry.account.to_lowercase()).copied()
+}
+
+/// Highest level first; equal levels keep the league page's order. A linked player who has left
+/// the server shows as not linked.
+fn site_ladder(
+    rows: &Rows,
+    keys: &HashMap<i64, String>,
+    username_of: &dyn Fn(i64) -> Option<String>,
+) -> SiteLadder {
+    let mut sorted: Vec<&ladder::Entry> = rows.ladder.iter().collect();
+    sorted.sort_by_key(|e| (std::cmp::Reverse(e.level), e.rank));
+    let entries = sorted
+        .into_iter()
+        .map(|e| {
+            let linked = linked_owner(rows, e)
+                .and_then(|owner| Some((keys.get(&owner)?.clone(), username_of(owner)?)));
+            let (player, discord) = linked.map_or((String::new(), None), |(k, n)| (k, Some(n)));
+            let (mut class, ascendancy) = from_game_id(&e.class_id);
+            if class.is_empty() {
+                class = e.class_id.clone(); // a class the bot doesn't know yet
+            }
+            SiteRank {
+                player,
+                discord,
+                character: e.character.clone(),
+                class,
+                ascendancy,
+                level: e.level,
+            }
+        })
+        .collect();
+    SiteLadder {
+        changed_at: rows.ladder_changed_at.clone(),
+        entries,
+    }
 }
 
 /// Build the snapshot. Pure: everything comes from the arguments.
@@ -538,6 +611,7 @@ pub fn build_snapshot(
     rows: &Rows,
     images: &Images,
     name_of: &dyn Fn(i64) -> String,
+    username_of: &dyn Fn(i64) -> Option<String>,
     generated_at: &str,
 ) -> SiteData {
     // Opaque player keys for every Discord id in the snapshot.
@@ -704,6 +778,7 @@ pub fn build_snapshot(
         farms,
         found,
         showcase,
+        ladder: site_ladder(rows, &keys, username_of),
     }
 }
 
@@ -747,7 +822,7 @@ fn lock_state(state: &Mutex<SiteState>) -> std::sync::MutexGuard<'_, SiteState> 
 
 /// One export pass: refresh pictures, rebuild the snapshot, and write `index.html` +
 /// `data.json` if the content changed (or they're missing). Returns whether they were written.
-pub async fn export_site<H, F, A>(
+pub async fn export_site<H, F, A, U>(
     site_dir: &Path,
     db: &Mutex<Database>,
     http: Option<&H>,
@@ -755,11 +830,13 @@ pub async fn export_site<H, F, A>(
     state: &Mutex<SiteState>,
     name_of: F,
     avatar_of: A,
+    username_of: U,
 ) -> Result<bool, Error>
 where
     H: HttpGet,
     F: Fn(i64) -> String,
     A: Fn(i64) -> Option<String>,
+    U: Fn(i64) -> Option<String>,
 {
     // Sync: read everything from the database, then release the lock before any await.
     let rows = {
@@ -842,7 +919,7 @@ where
     images.avatars = sync_avatars(&avatars_dir, &rows, http, state, &avatar_of).await;
 
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-    let snapshot = build_snapshot(&rows, &images, &name_of, &now);
+    let snapshot = build_snapshot(&rows, &images, &name_of, &username_of, &now);
     let hash = content_hash(&snapshot);
     let data_path = site_dir.join("data.json");
     let pages = [
@@ -1027,6 +1104,10 @@ mod tests {
     use crate::sources::fake::{Canned, FakeHttp};
     use serde_json::{Value, json};
 
+    fn no_username(_: i64) -> Option<String> {
+        None
+    }
+
     fn no_avatar(_: i64) -> Option<String> {
         None
     }
@@ -1121,6 +1202,9 @@ mod tests {
             entry("Sacred Flame", "Shrine Sceptre", "Sceptre", "Offhand", ""),
         );
         Rows {
+            ladder: Vec::new(),
+            ladder_changed_at: None,
+            accounts: HashMap::new(),
             needs: vec![
                 need(1, "Headhunter", "", "Belt", 1, false),
                 need(1, "Homemade Thing", "Gold Ring", "Ring", 2, false),
@@ -1177,7 +1261,7 @@ mod tests {
     }
 
     fn snapshot(images: &Images) -> Value {
-        let d = build_snapshot(&rows(), images, &names, "2026-11-21T12:00:00Z");
+        let d = build_snapshot(&rows(), images, &names, &no_username, "2026-11-21T12:00:00Z");
         serde_json::to_value(&d).unwrap()
     }
 
@@ -1211,7 +1295,7 @@ mod tests {
             items: HashSet::from(["headhunter".to_string()]),
             ..Images::default()
         };
-        let v = serde_json::to_value(build_snapshot(&r, &images, &|_| "Someone".into(), "x")).unwrap();
+        let v = serde_json::to_value(build_snapshot(&r, &images, &|_| "Someone".into(), &no_username, "x")).unwrap();
         let f = v["found"].as_array().unwrap();
         assert_eq!(f.len(), 2);
         assert_eq!(f[0]["name"], "Headhunter");
@@ -1269,7 +1353,7 @@ Item Level: 82
             )]
         );
         let mut images = Images::default();
-        let v = serde_json::to_value(build_snapshot(&r, &images, &names, "t")).unwrap();
+        let v = serde_json::to_value(build_snapshot(&r, &images, &names, &no_username, "t")).unwrap();
         let sc = v["showcase"].as_array().unwrap();
         assert_eq!(sc.len(), 1, "unreadable items are skipped");
         assert_eq!(sc[0]["player"], k(1));
@@ -1280,8 +1364,44 @@ Item Level: 82
         assert_eq!(sc[0]["item"]["mods"][0]["text"], "+295 to Evasion Rating");
         assert_eq!(sc[0]["item"]["mods"][0]["tier"], Value::Null);
         images.items.insert("slipstrike-vest-inventory-icon".into());
-        let v = serde_json::to_value(build_snapshot(&r, &images, &names, "t")).unwrap();
+        let v = serde_json::to_value(build_snapshot(&r, &images, &names, &no_username, "t")).unwrap();
         assert_eq!(v["showcase"][0]["image"], "img/items/slipstrike-vest-inventory-icon.png");
+    }
+
+    #[test]
+    fn ladder_is_by_level_with_usernames_and_no_account_names() {
+        let at = |rank: u32, account: &str, class: &str, level| ladder::Entry {
+            rank,
+            account: account.into(),
+            character: format!("char{rank}"),
+            class_id: class.into(),
+            level,
+        };
+        let mut r = rows();
+        r.ladder = vec![
+            at(1, "Low#1", "Huntress", 80),
+            at(2, "Top#2", "Monk1", 96),
+            at(3, "Left#3", "NewClass9", 80),
+        ];
+        r.accounts = HashMap::from([("top#2".to_string(), 50), ("left#3".to_string(), 51)]);
+        let usernames = |id| (id == 50).then(|| "topdog".to_string());
+        let d = build_snapshot(&r, &Images::default(), &names, &usernames, "t");
+        let text = serde_json::to_string(&d).unwrap();
+        assert!(!text.contains("Top#2") && !text.contains("Low#1"));
+        let v = serde_json::to_value(d).unwrap();
+        assert_eq!(
+            v["ladder"]["entries"],
+            json!([
+                {"player": k(50), "discord": "topdog", "character": "char2", "class": "Monk",
+                 "ascendancy": "Martial Artist", "level": 96},
+                {"player": "", "discord": null, "character": "char1", "class": "Huntress",
+                 "ascendancy": "", "level": 80},
+                {"player": "", "discord": null, "character": "char3", "class": "NewClass9",
+                 "ascendancy": "", "level": 80}
+            ])
+        );
+        // A linked player on the ladder gets a key, so their picture is fetched.
+        assert!(v["players"].get(k(50)).is_some());
     }
 
     #[test]
@@ -1299,6 +1419,7 @@ Item Level: 82
                 "found",
                 "generated_at",
                 "items",
+                "ladder",
                 "mechanics",
                 "players",
                 "showcase",
@@ -1391,7 +1512,7 @@ Item Level: 82
         ] {
             r.catalog.get_mut("headhunter").unwrap().wiki_url = url.into();
             let v =
-                serde_json::to_value(build_snapshot(&r, &Images::default(), &names, "t")).unwrap();
+                serde_json::to_value(build_snapshot(&r, &Images::default(), &names, &no_username, "t")).unwrap();
             let got = &item(&v, "Headhunter")["wiki_url"];
             if kept {
                 assert_eq!(got, url);
@@ -1547,7 +1668,7 @@ Item Level: 82
             let mut r = rows();
             r.roster[0].link = Some(link.to_string());
             let v =
-                serde_json::to_value(build_snapshot(&r, &Images::default(), &names, "t")).unwrap();
+                serde_json::to_value(build_snapshot(&r, &Images::default(), &names, &no_username, "t")).unwrap();
             assert_eq!(v["builds"][0]["link"], json!(want), "{link}");
         }
     }
@@ -1566,7 +1687,7 @@ Item Level: 82
 
     #[test]
     fn data_json_has_no_discord_ids() {
-        let d = build_snapshot(&rows(), &Images::default(), &names, "2026-11-21T12:00:00Z");
+        let d = build_snapshot(&rows(), &Images::default(), &names, &no_username, "2026-11-21T12:00:00Z");
         let text = serde_json::to_string_pretty(&d).unwrap();
         assert!(!has_snowflake(&text), "{text}");
         assert!(!text.contains(&BIG.to_string()));
@@ -1574,7 +1695,7 @@ Item Level: 82
         // a farmer of a retired mechanic gets no key
         let mut r = rows();
         r.farms.push((999, "Pinnacle Bosses".into()));
-        let v = serde_json::to_value(build_snapshot(&r, &Images::default(), &names, "t")).unwrap();
+        let v = serde_json::to_value(build_snapshot(&r, &Images::default(), &names, &no_username, "t")).unwrap();
         assert_eq!(v["players"].as_object().unwrap().len(), 2);
     }
 
@@ -1593,15 +1714,15 @@ Item Level: 82
     fn hash_ignores_generated_at() {
         let r = rows();
         let i = Images::default();
-        let a = build_snapshot(&r, &i, &names, "2026-01-01T00:00:00Z");
-        let b = build_snapshot(&r, &i, &names, "2026-12-31T23:59:59Z");
+        let a = build_snapshot(&r, &i, &names, &no_username, "2026-01-01T00:00:00Z");
+        let b = build_snapshot(&r, &i, &names, &no_username, "2026-12-31T23:59:59Z");
         assert_ne!(a, b);
         assert_eq!(content_hash(&a), content_hash(&b));
         let mut r2 = rows();
         r2.needs[0].remaining = 3;
-        let c = build_snapshot(&r2, &i, &names, "2026-01-01T00:00:00Z");
+        let c = build_snapshot(&r2, &i, &names, &no_username, "2026-01-01T00:00:00Z");
         assert_ne!(content_hash(&a), content_hash(&c));
-        let d = build_snapshot(&r, &i, &|_| "Someone".to_string(), "x");
+        let d = build_snapshot(&r, &i, &|_| "Someone".to_string(), &no_username, "x");
         assert_ne!(content_hash(&a), content_hash(&d));
     }
 
@@ -1724,7 +1845,7 @@ Item Level: 82
 
         // first pass: only MAX_NEW_IMAGES downloads (a 13th canned call would panic)
         let http = FakeHttp::new((0..MAX_NEW_IMAGES).map(|_| png()).collect());
-        let wrote = export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
+        let wrote = export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
             .await
             .unwrap();
         assert!(wrote);
@@ -1798,28 +1919,28 @@ Item Level: 82
         // second pass fetches the last two; the snapshot changed (two more images)
         let http = FakeHttp::new(vec![png(), png()]);
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
                 .await
                 .unwrap()
         );
         // third pass: nothing new -> nothing written, no downloads
         let http = FakeHttp::new(vec![]);
         assert!(
-            !export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
+            !export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
                 .await
                 .unwrap()
         );
         // a missing file forces a rewrite even if the data is the same
         std::fs::remove_file(site.0.join("data.json")).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
                 .await
                 .unwrap()
         );
         // a data change is written
         lock_db(&db).set_farms(7, &["Breach".to_string()]).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
                 .await
                 .unwrap()
         );
@@ -1829,7 +1950,7 @@ Item Level: 82
         // a missing app.js forces a rewrite too
         std::fs::remove_file(site.0.join("app.js")).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar)
+            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
                 .await
                 .unwrap()
         );
@@ -1892,7 +2013,7 @@ Item Level: 82
         let no_classes = PathBuf::from("definitely/not/a/real/dir");
         let name = |_: i64| "Jess".to_string();
         assert!(
-            export_site(&site.0, &db, Some(&http), &no_classes, &state, name, no_avatar)
+            export_site(&site.0, &db, Some(&http), &no_classes, &state, name, no_avatar, no_username)
                 .await
                 .unwrap()
         );
@@ -1902,7 +2023,7 @@ Item Level: 82
         // the empty FakeHttp would panic if the bot tried again
         let http = FakeHttp::new(vec![]);
         assert!(
-            !export_site(&site.0, &db, Some(&http), &no_classes, &state, name, no_avatar)
+            !export_site(&site.0, &db, Some(&http), &no_classes, &state, name, no_avatar, no_username)
                 .await
                 .unwrap()
         );

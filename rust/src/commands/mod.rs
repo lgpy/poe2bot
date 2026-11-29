@@ -7,6 +7,7 @@
 //!
 //! Non-ASCII characters are written as escapes: \u{2014} em dash, \u{2026} ellipsis.
 
+pub mod account;
 pub mod admin;
 pub mod builds;
 pub mod farms;
@@ -46,6 +47,7 @@ pub fn all() -> Vec<Command> {
         farms::farms(),
         guide::guide(),
         showcase::showcase(),
+        account::account(),
         admin::setup(),
     ]
 }
@@ -467,6 +469,9 @@ mod tests {
             "farming",
             "farms",
             "setup icons",
+            "setup account",
+            "setup ladder",
+            "account link",
             "showcase add",
             "showcase remove",
         ] {
@@ -477,7 +482,7 @@ mod tests {
             top,
             [
                 "build", "builds", "found", "unfound", "want", "unwant", "priority", "unique",
-                "farming", "farms", "guide", "showcase", "setup"
+                "farming", "farms", "guide", "showcase", "account", "setup"
             ]
         );
         // every command and option has a description (Discord requires one)

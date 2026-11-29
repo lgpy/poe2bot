@@ -17,6 +17,7 @@ test.each([
   ['#players', 'board', 'players', null, null],
   ['#showcase', 'board', 'showcase', null, null],
   ['#found-all', 'board', 'found-all', null, null],
+  ['#leaderboard', 'board', 'leaderboard', null, null],
   ['#player-p3fa9c1d2e4', 'board', 'players', 'p3fa9c1d2e4', null],
   ['#player-', 'board', 'players', '', null],
 ])('%o', (hash, page, tab, player, guidePart) => {
