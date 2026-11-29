@@ -48,7 +48,7 @@
   </aside>
 
   <aside class="rail finds" aria-labelledby="home-finds">
-    <h2 id="home-finds">Recently found uniques</h2>
+    <h2 class="sec" id="home-finds">Recently found</h2>
     <ol class="latest">
       {#if app.status === 'loading'}
         <li class="fempty">Loading&hellip;</li>
@@ -65,7 +65,7 @@
 </section>
 
 <style>
-  .home { --blue: #5cc3ff; display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; grid-template-areas: "players centre finds"; align-items: stretch; min-height: calc(100vh - var(--head, 67px) - 100px); }
+  .home { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; grid-template-areas: "players centre finds"; align-items: stretch; min-height: calc(100vh - var(--head, 67px) - 100px); }
   .centre { grid-area: centre; width: 100%; max-width: 860px; justify-self: center; padding: 36px 32px 48px; min-width: 0; }
   h1 { font-size: 34px; }
   .sub { margin: 6px 0 0; color: var(--muted); font-size: 17px; }
@@ -80,12 +80,12 @@
   .steps { margin: 14px 0 0; padding-left: 22px; color: var(--muted); }
 
   .rail { min-width: 0; padding: 28px 16px; }
-  .rail h2 { margin: 0 0 14px; font: 700 17px var(--font-display); }
+  .players h2 { margin: 0 0 14px; font: 700 17px var(--font-display); }
+  .finds h2.sec { margin: 0 0 14px; }
   .players { grid-area: players; border-right: 1px solid var(--line); }
-  .finds { grid-area: finds; border-left: 1px solid var(--line); }
+  .finds { grid-area: finds; padding: 28px 24px; border-left: 1px solid var(--line); }
+  .finds .all { margin-top: 14px; }
   .latest { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-  .latest :global(li) { grid-template-columns: 52px minmax(0, 1fr); }
-  .latest :global(li > img), .latest :global(li > .ph) { width: 52px; height: 52px; padding: 5px; background: var(--well); border-radius: 8px; }
   .latest .fempty { color: var(--muted); font-size: 13px; }
   .all { display: inline-flex; align-items: center; min-height: 32px; margin-top: 12px; color: var(--blue); font-size: 13px; text-decoration: none; }
   .all:hover { text-decoration: underline; }

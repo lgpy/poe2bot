@@ -30,7 +30,7 @@
         <li class="fempty">None yet. Paste in #found-uniques.</li>
       {/each}
       {#if recent.length}
-        <li class="fempty"><a href="#found-all">See all</a></li>
+        <li><a class="all" href="#found-all">All found uniques</a></li>
       {/if}
     {/if}
   </ol>
@@ -42,13 +42,13 @@
   h2.sec { margin: 0 0 14px; }
   ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
   .fempty { color: var(--muted); font-size: 13px; }
-  .fempty a { color: var(--muted); text-decoration: none; }
-  .fempty a:hover { color: var(--fg); text-decoration: underline; }
+  .all { display: inline-flex; align-items: center; min-height: 32px; color: var(--blue); font-size: 13px; text-decoration: none; }
+  .all:hover { text-decoration: underline; }
   @media (min-width: 1100px) {
     aside.found { padding: 28px 24px; border-top: 0; border-left: 1px solid var(--line); }
   }
   @media (max-width: 767px) {
     aside.found { padding: 20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
-    .fempty a { display: flex; align-items: center; min-height: 44px; }
+    .all { min-height: 44px; }
   }
 </style>

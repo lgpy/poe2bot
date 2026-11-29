@@ -58,7 +58,7 @@ test('the Wishlist link carries the item count', async () => {
 });
 
 test('Recently found lists the finds, newest first, and links each finder', async () => {
-  await start();
+  await start('#wanted');
   const aside = screen.getByRole('complementary', { name: 'Recently found' });
   const rows = within(aside).getAllByRole('listitem');
   expect(rows).toHaveLength(fixture.found.length + 1);
@@ -66,7 +66,7 @@ test('Recently found lists the finds, newest first, and links each finder', asyn
     expect(rows[i]!.textContent).toContain(f.name);
     expect(rows[i]!.querySelector('a.plink')!.getAttribute('href')).toBe(`#player-${f.player}`);
   });
-  expect(within(aside).getByRole('link', { name: 'See all' }).getAttribute('href')).toBe('#found-all');
+  expect(within(aside).getByRole('link', { name: 'All found uniques' }).getAttribute('href')).toBe('#found-all');
 });
 
 test('names are text, never markup, and external links are safe', async () => {
