@@ -19,7 +19,7 @@
   <div class="body">
     <button type="button" class="open" onclick={() => app.openDetails(item.idx)}><span class="iname">{item.item}</span></button>
     <div class="ibase">{item.base ? `${item.base} \u{b7} ` : ''}{slotLabel(item.slot)}</div>
-    <div class="who">Wanted by <WanterNames wanters={item.wanters} /></div>
+    <div class="who"><span class="sr">{'Wanted by '}</span><WanterNames wanters={item.wanters} /></div>
   </div>
 </article>
 

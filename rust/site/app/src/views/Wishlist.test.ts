@@ -55,7 +55,7 @@ test('build-enabling cards sit above nice-to-have rows, with a section per slot 
 test('wanters link to their pages', async () => {
   await start('#wanted', league);
   const card = within(main()).getByRole('button', { name: 'Mageblood' }).closest('article')!;
-  expect(text(card.querySelector('.who')!)).toBe('Wanted by Amy, Zed \u{d7}2');
+  expect(text(card.querySelector('.who')!)).toBe('Wanted by Amy Zed \u{d7}2');
   expect(within(card).getByRole('link', { name: 'Amy' }).getAttribute('href')).toBe(`#player-${B}`);
   expect(card.getAttribute('role')).toBeNull();
 });

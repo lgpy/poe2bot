@@ -61,7 +61,7 @@ test('build-enabling items are cards in slot order, with every wanter linked', a
   expect(itemCards().map((c) => c.querySelector('.iname')!.textContent)).toEqual(['Headhunter', 'Mageblood']);
   const card = itemCards()[1]!;
   expect(card.querySelector('.ibase')!.textContent).toBe('Utility Belt \u{b7} Belt');
-  expect(text(card.querySelector('.who')!)).toBe('Wanted by Amy, Zed \u{d7}2');
+  expect(text(card.querySelector('.who')!)).toBe('Wanted by Amy Zed \u{d7}2');
   expect(within(card).getByRole('link', { name: 'Amy' }).getAttribute('href')).toBe(`#player-${B}`);
   expect(within(card).getByRole('button', { name: 'Mageblood' }).closest('a')).toBeNull();
   expect(card.getAttribute('role')).toBeNull();
