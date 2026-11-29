@@ -48,7 +48,7 @@
   </aside>
 
   <aside class="rail finds" aria-labelledby="home-finds">
-    <h2 id="home-finds">Found uniques</h2>
+    <h2 id="home-finds">Recently found uniques</h2>
     <ol class="latest">
       {#if app.status === 'loading'}
         <li class="fempty">Loading&hellip;</li>
