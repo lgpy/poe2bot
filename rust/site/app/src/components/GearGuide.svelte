@@ -4,7 +4,6 @@
   let style = $state<Style>('attack');
   let picked = $state<SlotId>('weapon');
   const shown = $derived(sections(style, picked));
-  const hasTop = (slot: SlotId) => sections(style, slot).some((s) => s.mods.some((m) => m.priority === 1));
   const percent = (n: number, of: number) => `${(n / of) * 100}%`;
 </script>
 
@@ -25,6 +24,8 @@
   </ul>
 {/snippet}
 
+<p class="campaign"><b>Campaign gearing only.</b> This advice is to get you through the story. Once you reach maps, follow your build guide's gear instead.</p>
+
 <div class="styles" role="group" aria-label="Gear by play style">
   {#each STYLES as s (s.id)}
     <button type="button" aria-pressed={style === s.id} onclick={() => (style = s.id)}>{s.name}</button>
@@ -44,16 +45,14 @@
             style:width={percent(b.w, GRID.w)}
             style:height={percent(b.h, GRID.h)}
             aria-pressed={picked === b.slot}
-            aria-label={SLOT_NAMES[b.slot] + (hasTop(b.slot) ? ', has a top priority mod' : '')}
+            aria-label={SLOT_NAMES[b.slot]}
             title={SLOT_NAMES[b.slot]}
             onclick={() => (picked = b.slot)}
           >
             <img src="img/guide/gear-{b.art}.png" alt="">
-            {#if hasTop(b.slot)}<i class="dot"></i>{/if}
           </button>
         {/each}
       </div>
-      <p class="key"><i class="dot"></i>Has a top priority mod. Click a slot to see what to look for.</p>
     </div>
     <div class="right">
       <div class="panel" aria-live="polite">
@@ -81,6 +80,8 @@
 
 <style>
   button { font: inherit; cursor: pointer; }
+  .campaign { margin: 12px 12px 0; padding: 10px 14px; text-align: center; font-size: 14px; color: var(--muted); border: 1px solid var(--unique); border-radius: 8px; }
+  .campaign b { color: var(--fg); }
   .styles { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 12px; border-bottom: 1px solid var(--line); }
   .styles button { min-width: 200px; min-height: 40px; padding: 0 18px; font-size: 15px; color: var(--muted); background: transparent; border: 1px solid var(--line-2); border-radius: 8px; }
   .styles button:hover { color: var(--fg); }
@@ -94,9 +95,6 @@
   .slot:hover { background: var(--panel-2); border-color: var(--faint); }
   .slot[aria-pressed="true"] { background: var(--raised); border: 2px solid var(--unique); }
   .slot img { width: 100%; height: 100%; object-fit: contain; }
-  .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ok); }
-  .slot .dot { position: absolute; top: 6px; right: 6px; }
-  .key { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 16px 0 0; color: var(--faint); font-size: 13px; }
   .right { padding: 20px; border-left: 1px solid var(--line); }
   .panel { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
   h2 { margin: 0; padding: 11px 18px; background: var(--panel-2); border-bottom: 1px solid var(--line); font: 700 22px/1.3 var(--font-title); }
@@ -118,6 +116,5 @@
   @media (max-width: 767px) {
     .styles button { flex: 1; min-width: 0; min-height: 44px; padding: 0 6px; font-size: 13px; }
     .slot { padding: 2px; border-radius: 5px; }
-    .slot .dot { top: 3px; right: 3px; }
   }
 </style>
