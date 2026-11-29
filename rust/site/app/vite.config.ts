@@ -27,8 +27,9 @@ export default defineConfig(({ command }) => ({
     host: '127.0.0.1',
     port: 5183,
     strictPort: true,
-    // security.test.ts reads site.rs, which is outside this folder.
-    fs: { allow: ['.', '../../src/site.rs'] },
+    // security.test.ts reads site.rs, which is outside this folder. Vite checks a ?raw import both
+    // with and without the query, so a single-file entry needs both spellings.
+    fs: { allow: ['.', '../../src/site.rs', '../../src/site.rs?raw'] },
   },
   build: {
     outDir: '../dist',
