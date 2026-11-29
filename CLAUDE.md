@@ -35,7 +35,7 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
   changes reach the live site only after rebuilding both and restarting the bot.
 - Build: `cargo build --release`. Windows locks `rust\target\release\poe2bot.exe` while the bot
   runs, so **stop the bot before building**.
-- The bot runs in its own window, started from `C:\Users\ericm\poe2bot` with
+- The bot runs in its own window, started from the repo folder with
   `powershell -NoExit -Command .\rust\target\release\poe2bot.exe`. To restart:
   1. Stop `poe2bot.exe` and close its PowerShell window. Don't leave old `-NoExit` windows
      lying around.

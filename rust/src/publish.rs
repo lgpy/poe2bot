@@ -626,7 +626,7 @@ mod tests {
             assert!(!valid_project(bad), "{bad}");
         }
         assert!(cmd_safe_path(Path::new(
-            r"C:\Users\ericm\poe2bot\.wrangler-work\out"
+            r"C:\Users\player\poe2bot\.wrangler-work\out"
         )));
         assert!(cmd_safe_path(Path::new("/srv/my bot/out")));
         for bad in ["C:\\a&b", "x|y", "x^y", "%PATH%", "a\"b", "a<b", "a>b"] {

@@ -13,3 +13,7 @@ __pycache__/
 node_modules/
 dist/
 .svelte-check/
+
+# Local tool settings and scratch downloads
+.claude/
+assets/*-download/

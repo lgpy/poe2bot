@@ -55,7 +55,7 @@ the website, run `npm run build` again before `cargo build --release`.
 
 ## Running it
 
-From this folder (`C:\Users\ericm\poe2bot`):
+From the repo folder:
 
 ```powershell
 .\rust\target\release\poe2bot.exe
@@ -230,7 +230,7 @@ To clear everything players have entered (builds, wishlists, found uniques, show
 picks) while keeping the channels and settings:
 
 1. Close the bot's window to stop it.
-2. In PowerShell, from `C:\Users\ericm\poe2bot`, run
+2. In PowerShell, from the repo folder, run
    `rust\target\release\poe2bot.exe --wipe-player-data`, type `WIPE` and press Enter. A dated
    backup (`poe2bot-backup-YYYYMMDD-HHMMSS.db`) is saved next to the database first.
 3. Start the bot as usual. It posts an empty wishlist and the website empties within a minute.
@@ -251,3 +251,15 @@ For the website, from the `rust\site\app` folder:
 ```powershell
 npm test
 ```
+
+## Credits and licence
+
+This is a fan project. It isn't affiliated with or endorsed by Grinding Gear Games.
+Path of Exile names, game art and item text belong to Grinding Gear Games.
+
+- Item pictures are fetched from the [community wiki](https://www.poe2wiki.net).
+- The item cards use the Fontin SmallCaps font by [exljbris](https://www.exljbris.com).
+- Other sites' icons and logos belong to their owners.
+
+The code is under the [MIT licence](LICENSE). The licence doesn't cover the font, game art,
+other sites' icons and logos, or the third-party files in `.agents/`.

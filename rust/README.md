@@ -54,7 +54,7 @@ copy anything for them.
 
 ## Windows example
 
-In PowerShell, from `C:\Users\ericm\poe2bot`:
+In PowerShell, from the repo folder:
 
 ```powershell
 rust\target\release\poe2bot.exe
@@ -62,7 +62,7 @@ rust\target\release\poe2bot.exe
 
 Because you started it from that folder, it picks up the `.env` and `poe2bot.db` there.
 
-For class icons, put the PNGs in `C:\Users\ericm\poe2bot\assets\classes\`, then restart the bot.
+For class icons, put the PNGs in the repo's `assets/classes/` folder, then restart the bot.
 
 Leave the window open. Closing it, or pressing Ctrl+C, stops the bot.
 
