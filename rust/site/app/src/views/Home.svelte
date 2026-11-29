@@ -42,9 +42,9 @@
   </div>
 
   <aside class="rail players" aria-labelledby="home-players">
-    <h2 id="home-players">Players</h2>
+    <h2 id="home-players">Leaderboard</h2>
     <HomePlayers />
-    <a class="all" href="#players">All players</a>
+    <a class="all" href="#leaderboard">Full leaderboard</a>
   </aside>
 
   <aside class="rail finds" aria-labelledby="home-finds">

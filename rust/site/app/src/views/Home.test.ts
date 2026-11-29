@@ -25,7 +25,7 @@ test('the links lead where they say', async () => {
   expect(links).toEqual(
     expect.arrayContaining([
       ['New player guide', '#guide'],
-      ['All players', '#players'],
+      ['Full leaderboard', '#leaderboard'],
       ['All found uniques', '#found-all'],
     ]),
   );
@@ -40,8 +40,8 @@ test('each player links to their page, tinted by their newest build, with no far
     builds: [build('a', 'Monk', '', 1), build('b', 'Witch', 'Blood Mage', 3), build('c', 'Monk', 'Invoker', 2)],
     farms: { Breach: [id] },
   });
-  const rows = within(screen.getByRole('complementary', { name: 'Players' })).getAllByRole('listitem');
-  expect(rows.map(text)).toEqual(['N NewbieNo build yet', 'Z ZedBlood Mage']);
+  const rows = within(screen.getByRole('complementary', { name: 'Leaderboard' })).getAllByRole('listitem');
+  expect(rows.map(text)).toEqual(['\u{2013} N NewbieNo build yet', '\u{2013} Z ZedBlood Mage']);
   const zed = rows[1]!.querySelector('a')!;
   expect(zed.getAttribute('href')).toBe(`#player-${id}`);
   expect(zed.classList.contains('cc-witch')).toBe(true);
@@ -51,8 +51,25 @@ test('each player links to their page, tinted by their newest build, with no far
 test('a player with a Discord picture shows it', async () => {
   const id = Object.keys(fixture.players)[0]!;
   await start('#home', { ...fixture, avatars: { [id]: `img/avatars/${id}-abc.png` } });
-  const players = screen.getByRole('complementary', { name: 'Players' });
+  const players = screen.getByRole('complementary', { name: 'Leaderboard' });
   expect(players.querySelector('img')!.getAttribute('src')).toBe(`img/avatars/${id}-abc.png`);
+});
+
+test('ranked players come first, by their best character, and unlinked ones are left out', async () => {
+  const [a, b, c] = ['p000000000a', 'p000000000b', 'p000000000c'];
+  const entry = (player: string, character: string, ascendancy: string, level: number) => ({ player, discord: null, character, class: 'Monk', ascendancy, level });
+  await start('#home', {
+    ...fixture,
+    players: { [a!]: 'Ann', [b!]: 'Bo', [c!]: 'Cy' },
+    builds: [],
+    farms: {},
+    ladder: {
+      changed_at: null,
+      entries: [entry('', 'Stranger', '', 99), entry(c!, 'Main', 'Invoker', 90), entry(b!, 'Bee', '', 80), entry(c!, 'Alt', '', 12)],
+    },
+  });
+  const rows = within(screen.getByRole('complementary', { name: 'Leaderboard' })).getAllByRole('listitem');
+  expect(rows.map(text)).toEqual(['1 C CyInvoker Lv 90', '2 B BoMonk Lv 80', '\u{2013} A AnnNo build yet']);
 });
 
 test('the league invite and a command can be copied', async () => {

@@ -23,20 +23,32 @@ export const DEMOS = [
 export interface HomePlayer {
   id: string;
   name: string;
-  /** The class of their newest build, or '' with none. */
+  /** The class of their ranked character, else of their newest build, or '' with neither. */
   cls: string;
-  /** That build's ascendancy (else its class), or "No build yet". */
+  /** That one's ascendancy (else its class), or "No build yet". */
   label: string;
+  /** Place among the players here, from 1; null while they're not on the ladder. */
+  rank: number | null;
+  /** Their highest ladder character's level, or null. */
+  level: number | null;
 }
 
-/** Everyone still on the server, with what they last added. */
+/** Everyone still on the server: those on the ladder first, highest level first, then the rest
+ * with what they last added. */
 export function homePlayers(data: LeagueData): HomePlayer[] {
-  return data.everyone
+  const players = data.everyone
     .filter((p) => data.names.has(p.id))
     .map((p) => {
+      // The ladder comes highest level first, so the first match is their best character.
+      const place = data.ladder.findIndex((r) => r.id === p.id);
+      const best = data.ladder[place];
+      if (best) return { place, id: p.id, name: p.name, cls: best.cls, label: best.asc || best.cls, level: best.level };
       const builds = data.builds.filter((b) => b.id === p.id).sort((a, b) => a.name.localeCompare(b.name));
       const latest = latestBuild(builds);
       const main = latest ?? builds[0];
-      return { id: p.id, name: p.name, cls: latest?.cls ?? '', label: main ? ascLabel(main) : 'No build yet' };
+      return { place: Infinity, id: p.id, name: p.name, cls: latest?.cls ?? '', label: main ? ascLabel(main) : 'No build yet', level: null };
     });
+  // The sort is stable, so players off the ladder stay in name order.
+  players.sort((a, b) => (a.place === b.place ? 0 : a.place - b.place));
+  return players.map(({ place, ...p }, i) => ({ ...p, rank: place === Infinity ? null : i + 1 }));
 }
