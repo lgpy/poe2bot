@@ -7,7 +7,9 @@
 //! Safety:
 //! - wrangler never sees `SITE_DIR` itself: each deploy copies an allowlist of files (the page,
 //!   its script, `data.json`, `_headers`, the card font and `img/{items,mech,classes,site,avatars,guide}/<slug>.png`, plus the GIFs in `img/guide/`) into a
-//!   freshly wiped staging folder and deploys that.
+//!   freshly wiped staging folder and deploys that. With `BACKEND_URL` set it also writes the
+//!   Pages Function (`_worker.js` and `_routes.json`) there, never copying either from
+//!   `SITE_DIR`.
 //! - wrangler runs with a cleared environment plus a short allowlist (so it never sees
 //!   `DISCORD_TOKEN`); the Cloudflare token and account id are passed as variables, never on
 //!   the command line.
@@ -35,6 +37,13 @@ const MAX_OUTPUT: usize = 64 * 1024;
 pub const PROJECT_KEY: &str = "CLOUDFLARE_PAGES_PROJECT";
 pub const TOKEN_KEY: &str = "CLOUDFLARE_API_TOKEN";
 pub const ACCOUNT_KEY: &str = "CLOUDFLARE_ACCOUNT_ID";
+/// The bot's own server, which the published site's sign-in and My page requests go to.
+pub const BACKEND_KEY: &str = "BACKEND_URL";
+
+const WORKER: &str = include_str!("../site/worker.js");
+const BACKEND_PLACEHOLDER: &str = "__BACKEND_URL__";
+/// The only requests that run the Function.
+const ROUTES: &str = r#"{"version":1,"include":["/auth/*","/api/*"],"exclude":[]}"#;
 
 /// Environment variables wrangler (and npx / node / cmd) may see, besides the Cloudflare ones.
 pub const CHILD_ENV: [&str; 10] = [
@@ -106,6 +115,50 @@ where
         account_id,
         token,
     })
+}
+
+/// `BACKEND_URL` as an origin, None when unset. Only a plain https address is accepted: it is
+/// written into the Function, and sign-in cookies travel to it.
+pub fn backend_url<F>(get: F) -> Result<Option<String>, String>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let value = get(BACKEND_KEY).unwrap_or_default().trim().to_string();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    url::Url::parse(&value)
+        .ok()
+        .filter(|u| {
+            u.scheme() == "https"
+                && u.host_str().is_some()
+                && u.path() == "/"
+                && u.query().is_none()
+                && u.fragment().is_none()
+                && u.username().is_empty()
+                && u.password().is_none()
+        })
+        .map(|u| u.origin().ascii_serialization())
+        // The URL parser lets a few characters into host names that could end a JS string.
+        .filter(|o| {
+            o.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b":/.-[]".contains(&c))
+        })
+        .map(Some)
+        .ok_or_else(|| {
+            format!(
+                "{BACKEND_KEY} must be an address like https://name.example.org, with nothing                  after it"
+            )
+        })
+}
+
+/// Add the Pages Function to a staged site. `backend` must come from `backend_url`.
+fn write_function(out: &Path, backend: &str) -> std::io::Result<()> {
+    std::fs::write(
+        out.join("_worker.js"),
+        WORKER.replace(BACKEND_PLACEHOLDER, backend),
+    )?;
+    std::fs::write(out.join("_routes.json"), ROUTES)
 }
 
 /// `^[a-z0-9][a-z0-9-]{0,57}$`: a Cloudflare Pages project name, and safe on a command line.
@@ -341,6 +394,8 @@ pub struct Publisher {
     cfg: PagesConfig,
     site_dir: PathBuf,
     work_dir: PathBuf,
+    /// Where the Pages Function sends sign-in and My page requests, if there is one.
+    backend: Option<String>,
     state: Mutex<RunState>,
 }
 
@@ -358,6 +413,7 @@ impl Publisher {
             cfg,
             site_dir,
             work_dir,
+            backend: None,
             state: Mutex::new(RunState::default()),
         };
         if !cmd_safe_path(&p.out_dir()) {
@@ -368,6 +424,12 @@ impl Publisher {
             ));
         }
         Ok(p)
+    }
+
+    /// Include the Pages Function in every deploy. `backend` must come from `backend_url`.
+    pub fn with_backend(mut self, backend: Option<String>) -> Self {
+        self.backend = backend;
+        self
     }
 
     pub fn url(&self) -> String {
@@ -460,8 +522,13 @@ impl Publisher {
 
     async fn run(&self) -> Result<(), String> {
         let out = self.out_dir();
-        let n = stage_site(&self.site_dir, &out)
-            .map_err(|e| format!("couldn't prepare {}: {e}", out.display()))?;
+        let staged = stage_site(&self.site_dir, &out).and_then(|n| {
+            if let Some(backend) = &self.backend {
+                write_function(&out, backend)?;
+            }
+            Ok(n)
+        });
+        let n = staged.map_err(|e| format!("couldn't prepare {}: {e}", out.display()))?;
         tracing::debug!("Staged {n} site files in {}", out.display());
         let (program, args) = deploy_command(&out, &self.cfg.project, cfg!(windows));
         let mut cmd = tokio::process::Command::new(&program);
@@ -625,6 +692,42 @@ mod tests {
     }
 
     #[test]
+    fn backend_url_is_off_a_plain_https_origin_or_refused() {
+        let read = |value: &str| backend_url(get(&[(BACKEND_KEY, value)]));
+        assert_eq!(backend_url(get(&[])), Ok(None));
+        assert_eq!(read("  "), Ok(None));
+        assert_eq!(
+            read(" https://Poe2.Example.org/ "),
+            Ok(Some("https://poe2.example.org".to_string()))
+        );
+        for bad in [
+            "poe2.example.org",
+            "http://poe2.example.org",
+            "http://localhost:8080",
+            "https://poe2.example.org/path",
+            "https://poe2.example.org?q",
+            "https://user@poe2.example.org",
+            "https://a\"b.example.org",
+        ] {
+            assert!(read(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_function_gets_the_address_and_only_two_routes() {
+        let dir = TmpDir::new("function");
+        write_function(&dir.0, "https://poe2.example.org").unwrap();
+        assert_eq!(files_under(&dir.0), ["_routes.json", "_worker.js"]);
+        let worker = std::fs::read_to_string(dir.0.join("_worker.js")).unwrap();
+        assert!(worker.contains("const BACKEND = \"https://poe2.example.org\";"));
+        assert!(!worker.contains(BACKEND_PLACEHOLDER));
+        let routes: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.0.join("_routes.json")).unwrap())
+                .unwrap();
+        assert_eq!(routes["include"], serde_json::json!(["/auth/*", "/api/*"]));
+    }
+
+    #[test]
     fn debug_hides_the_token() {
         let s = format!("{:?}", cfg("p"));
         assert!(!s.contains("tok-123") && !s.contains("acc-456"), "{s}");
@@ -779,6 +882,9 @@ mod tests {
             (".env", "DISCORD_TOKEN=x"),
             ("poe2bot.db", "db"),
             ("notes.txt", "x"),
+            // only the bot's own copy of the Function is ever uploaded
+            ("_worker.js", "x"),
+            ("_routes.json", "x"),
             (".git/config", "x"),
             ("img/items/headhunter.png", "png"),
             ("img/items/Bad Name.png", "png"),

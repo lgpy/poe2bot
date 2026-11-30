@@ -231,7 +231,8 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 The bot can serve the website itself, so server members can sign in and see **My page**: their
 own wishlist and showcase. There they can add uniques, change priority, mark them found and
 remove them, with the Discord list updating to match. They can also paste an item to showcase
-it, edit its note and remove it. The Cloudflare copy of the site stays as it is, with no sign-in.
+it, edit its note and remove it. The Cloudflare copy of the site has no sign-in unless
+`BACKEND_URL` is set (see below). The steps here try it on your own computer.
 
 **Showcase on My page:** it works like `/showcase add`, so showcasing a unique this way doesn't
 mark it found. "Also post it in #showcase" posts the usual card, without pinging anyone.
@@ -257,7 +258,9 @@ a build doesn't bring it back. Add it again (on My page or with `/want`) to rest
 
 Sign-in only asks Discord who you are (the `identify` permission), and only members of your
 server get in. A sign-in lasts 7 days, and restarting the bot signs everyone out. Putting this
-on a server needs HTTPS in front of the bot, which the Docker setup doesn't include yet.
+on a server needs HTTPS in front of the bot. To keep your Cloudflare Pages address, set
+`BACKEND_URL` to the bot's own HTTPS address: [docs/dokploy.md](docs/dokploy.md#my-page-sign-in)
+has the steps for Dokploy.
 
 ## Starting fresh for a new league
 

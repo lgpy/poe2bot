@@ -104,6 +104,15 @@ async fn main() {
         (None, _) => tracing::info!("Publishing to Cloudflare Pages is off (no website folder)"),
         (Some(site_dir), Ok(pages)) => match publish::Publisher::new(pages, site_dir, work_dir) {
             Ok(publisher) => {
+                let backend = publish::backend_url(|name| std::env::var(name).ok())
+                    .unwrap_or_else(|e| {
+                        tracing::error!("The website's sign-in Function is off: {e}");
+                        None
+                    });
+                if let Some(backend) = &backend {
+                    tracing::info!("The website passes sign-in on to {backend}");
+                }
+                let publisher = publisher.with_backend(backend);
                 tracing::info!("Publishing the site to {} after updates", publisher.url());
                 poe2bot::list_service::set_site_url(publisher.url());
                 data = data.with_publisher(publisher);

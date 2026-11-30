@@ -28,7 +28,7 @@ empty bot on your real server.
 
 4. Press **Stop**.
 
-The bot needs no domain and no open ports.
+The bot needs no domain and no open ports (until you set up [My page](#my-page-sign-in)).
 
 ## 2. Move your data
 
@@ -59,8 +59,8 @@ The bot needs no domain and no open ports.
 ## 3. Start the bot
 
 1. In the **Environment** tab, add the values from your PC's `.env`: `DISCORD_TOKEN`,
-   `GUILD_ID` and the three `CLOUDFLARE_*` lines. Leave out `DB_PATH`, `SITE_DIR` and the
-   sign-in settings. Save.
+   `GUILD_ID` and the three `CLOUDFLARE_*` lines. Leave out `DB_PATH`, `SITE_DIR`,
+   `WEB_ADDR` and the sign-in settings. Save.
 2. Deploy.
 3. In the **Logs** tab, check that it connects. Then try a command, paste an item in the
    showcase channel, and check that the website updates.
@@ -92,7 +92,41 @@ The service is limited to 768 MB. Publishing the website and making card picture
 programs for a moment. If the bot restarts when it does either, check with
 `docker inspect -f '{{.State.OOMKilled}}' CONTAINER_NAME` and raise `mem_limit`.
 
-## My page (later)
+## My page sign-in
 
-Sign-in needs a web address for the bot, set in the **Domains** tab of this service, and more
-settings. Dokploy handles HTTPS, so you don't need Caddy. These steps aren't written yet.
+Players keep using the Cloudflare Pages address. A small Pages Function, which the bot uploads
+with the site, passes only `/auth/*` and `/api/*` on to the bot at a second address of its own,
+such as `poe2.example.org`. Dokploy handles HTTPS for it, so you don't need Caddy.
+
+1. **DNS:** add an **A record** for the bot's address, pointing to the server's IP. If the DNS
+   is on Cloudflare, set it to **DNS only**.
+2. **Compose file:** replace the one in the **General** tab with the latest
+   [compose.dokploy.yaml](../compose.dokploy.yaml) and save. Dokploy doesn't update a pasted
+   file by itself.
+3. **Domains** tab: add a domain with service `bot`, your address as the host, path `/`,
+   container port `8080`, HTTPS on and the **Let's Encrypt** certificate. This is the service's
+   own tab, not the panel's "Server Domain" setting.
+4. **Discord:** in the [Developer Portal](https://discord.com/developers/applications), under
+   **OAuth2**, add the redirect `https://YOUR-PROJECT.pages.dev/auth/callback` and save. Copy
+   the **Client Secret** (resetting it shows a new one).
+5. **Environment** tab, add:
+
+   ```
+   PUBLIC_URL=https://YOUR-PROJECT.pages.dev
+   DISCORD_CLIENT_SECRET=
+   BACKEND_URL=https://poe2.example.org
+   ```
+
+   `PUBLIC_URL` is the Pages address, not the bot's.
+6. **Deploy.** The logs should say `The website passes sign-in on to ...`, then
+   `Website with sign-in at ...`, then `Site published to Cloudflare`.
+7. Open `https://poe2.example.org/api/me`. It should show `{"signedIn":false}` with no
+   certificate warning. Then open the Pages address and sign in.
+
+Restarting or updating the bot signs everyone out.
+
+Signed-in requests count towards Cloudflare's free limit of 100,000 Function requests a day,
+shared with any Workers on the same account. Other pages and pictures don't.
+
+**To turn it off,** remove those three settings and deploy. The next upload leaves the Function
+out.
