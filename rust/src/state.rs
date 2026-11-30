@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use serenity::all::{GuildId, Http};
 
-use crate::catalog::{CatalogEntry, CatalogError, fetch_catalog};
+use crate::catalog::{Catalog, CatalogError, fetch_catalog};
 use crate::db::Database;
 use crate::icons::{SerenityEmojis, class_assets_dir, remove_server_icons, sync_icons};
 use crate::list_service::{ListService, SerenityList};
@@ -25,7 +25,7 @@ pub type Context<'a> = poise::Context<'a, BotData, Error>;
 pub type Command = poise::Command<BotData, Error>;
 
 pub const CATALOG_MAX_AGE_DAYS: f64 = 7.0;
-/// PoE2 has ~480 uniques; far fewer means the wiki answered with partial data.
+/// PoE2 has ~460 uniques; far fewer means the sources answered with partial data.
 pub const MIN_CATALOG_SIZE: usize = 200;
 
 /// Lock the database, recovering from a poisoned lock. Never hold the guard across `.await`.
@@ -102,8 +102,8 @@ impl Data {
         crate::list_service::display_name(&ctx.cache, self.guild_id, user_id)
     }
 
-    /// Reload the catalog from the wiki when stale (or forced), then redraw the list.
-    /// Returns the count, or None if skipped. A `CatalogError` inside the error means the wiki
+    /// Reload the catalog (GGG trade data + RePoE) when stale (or forced), then redraw the list.
+    /// Returns the count, or None if skipped. A `CatalogError` inside the error means a source
     /// answered badly; the existing catalog is kept.
     pub async fn refresh_catalog(
         &self,
@@ -150,8 +150,10 @@ impl Data {
     }
 }
 
-/// Port of Python `refresh_catalog`: skip if fresh (< 7 days) unless forced; refuse a result that
-/// looks incomplete; otherwise replace the catalog and redraw the list.
+/// Skip if fresh (< 7 days) unless forced or the picture map is empty (a database from before
+/// the map existed); refuse a result that looks incomplete; otherwise replace the catalog and
+/// picture map and redraw the list. Showcases still pointing at wiki pictures are moved to the
+/// new ones (idempotent, so a skipped run does it too).
 pub async fn refresh_catalog<F, FFut, R, RFut>(
     db: &Mutex<Database>,
     fetch: F,
@@ -160,25 +162,39 @@ pub async fn refresh_catalog<F, FFut, R, RFut>(
 ) -> Result<Option<usize>, Error>
 where
     F: FnOnce() -> FFut,
-    FFut: Future<Output = Result<Vec<CatalogEntry>, CatalogError>>,
+    FFut: Future<Output = Result<Catalog, CatalogError>>,
     R: FnOnce() -> RFut,
     RFut: Future<Output = ()>,
 {
-    let age = lock_db(db).catalog_age_days()?;
-    if !force && age.is_some_and(|a| a < CATALOG_MAX_AGE_DAYS) {
+    let (age, art_rows) = {
+        let db = lock_db(db);
+        (db.catalog_age_days()?, db.art_count()?)
+    };
+    if !force && art_rows > 0 && age.is_some_and(|a| a < CATALOG_MAX_AGE_DAYS) {
+        crate::showcase::migrate_wiki_pictures(&lock_db(db))?;
         return Ok(None);
     }
-    let entries = fetch().await?;
+    let Catalog { entries, art } = fetch().await?;
     let existing = lock_db(db).catalog_count()?;
     let n = entries.len();
     // Python: len < existing // 2 (floor division; existing is never negative)
     if n < MIN_CATALOG_SIZE || (n as i64) < existing / 2 {
         return Err(Box::new(CatalogError(format!(
-            "wiki returned only {n} uniques (had {existing}); looks incomplete"
+            "the sources returned only {n} uniques (had {existing}); looks incomplete"
         ))));
     }
-    lock_db(db).replace_catalog(&entries)?;
-    tracing::info!("Loaded {n} uniques from the PoE2 wiki");
+    {
+        let db = lock_db(db);
+        // Catalog first: if the bot stops in between, the picture map is still empty (on an
+        // upgrade) and the next start refreshes again.
+        db.replace_catalog(&entries)?;
+        db.replace_art(&art)?;
+        let moved = crate::showcase::migrate_wiki_pictures(&db)?;
+        if moved > 0 {
+            tracing::info!("Moved {moved} showcase pictures off the wiki");
+        }
+    }
+    tracing::info!("Loaded {n} uniques (GGG trade data and RePoE)");
     refresh_list().await; // show bases that were just filled in
     Ok(Some(n))
 }
@@ -186,6 +202,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::catalog::CatalogEntry;
     use std::cell::Cell;
 
     fn entry(name: &str, base: &str, class: &str) -> CatalogEntry {
@@ -216,6 +233,21 @@ mod tests {
             .collect()
     }
 
+    fn catalog(entries: Vec<CatalogEntry>) -> Catalog {
+        Catalog {
+            entries,
+            art: vec![("headhunter".into(), "https://img/hh.png".into())],
+        }
+    }
+
+    /// A database whose catalog and picture map are both in place.
+    fn seeded(n: usize) -> Mutex<Database> {
+        let db = Mutex::new(Database::open(":memory:").unwrap());
+        lock_db(&db).replace_catalog(&rings(n)).unwrap();
+        lock_db(&db).replace_art(&catalog(vec![]).art).unwrap();
+        db
+    }
+
     fn run<F: Future>(f: F) -> F::Output {
         tokio::runtime::Builder::new_current_thread()
             .build()
@@ -231,7 +263,7 @@ mod tests {
         all.extend(rings(300));
         let got = run(refresh_catalog(
             &db,
-            || async { Ok(all) },
+            || async { Ok(catalog(all)) },
             || async { refreshes.set(refreshes.get() + 1) },
             false,
         ))
@@ -247,7 +279,7 @@ mod tests {
         lock_db(&db).replace_catalog(&rings(400)).unwrap();
         let err = run(refresh_catalog(
             &db,
-            || async { Ok(vec![hh()]) },
+            || async { Ok(catalog(vec![hh()])) },
             || async {},
             true,
         ))
@@ -262,27 +294,26 @@ mod tests {
         lock_db(&db).replace_catalog(&rings(700)).unwrap();
         let err = run(refresh_catalog(
             &db,
-            || async { Ok(rings(349)) },
+            || async { Ok(catalog(rings(349))) },
             || async {},
             true,
         ))
         .unwrap_err();
         assert_eq!(
             err.to_string(),
-            "wiki returned only 349 uniques (had 700); looks incomplete"
+            "the sources returned only 349 uniques (had 700); looks incomplete"
         );
     }
 
     #[test]
     fn fresh_catalog_is_not_refetched_unless_forced() {
-        let db = Mutex::new(Database::open(":memory:").unwrap());
-        lock_db(&db).replace_catalog(&rings(300)).unwrap();
+        let db = seeded(300);
         let fetched = Cell::new(false);
         let got = run(refresh_catalog(
             &db,
             || async {
                 fetched.set(true);
-                Ok(rings(300))
+                Ok(catalog(rings(300)))
             },
             || async {},
             false,
@@ -292,7 +323,7 @@ mod tests {
         assert!(!fetched.get());
         let got = run(refresh_catalog(
             &db,
-            || async { Ok(rings(250)) },
+            || async { Ok(catalog(rings(250))) },
             || async {},
             true,
         ))
@@ -301,9 +332,62 @@ mod tests {
     }
 
     #[test]
-    fn fetch_error_keeps_catalog() {
+    fn empty_picture_map_makes_the_catalog_stale() {
         let db = Mutex::new(Database::open(":memory:").unwrap());
         lock_db(&db).replace_catalog(&rings(300)).unwrap();
+        assert!(
+            lock_db(&db)
+                .catalog_age_days()
+                .unwrap()
+                .is_some_and(|a| a < 1.0)
+        );
+        let got = run(refresh_catalog(
+            &db,
+            || async { Ok(catalog(rings(300))) },
+            || async {},
+            false,
+        ))
+        .unwrap();
+        assert_eq!(got, Some(300));
+        assert_eq!(lock_db(&db).art_count().unwrap(), 1);
+        // now both are in place, so a second unforced run skips
+        let got = run(refresh_catalog(
+            &db,
+            || async { Ok(catalog(rings(300))) },
+            || async {},
+            false,
+        ))
+        .unwrap();
+        assert_eq!(got, None);
+    }
+
+    #[test]
+    fn refresh_moves_showcases_off_the_wiki() {
+        let db = Mutex::new(Database::open(":memory:").unwrap());
+        let id = lock_db(&db)
+            .add_showcase(
+                1,
+                "Item Class: Belts\nRarity: Unique\nHeadhunter\nHeavy Belt\n--------\nItem Level: 79\n",
+                "paste",
+                "",
+                "https://www.poe2wiki.net/images/h.png",
+            )
+            .unwrap();
+        run(refresh_catalog(
+            &db,
+            || async { Ok(catalog(rings(300))) },
+            || async {},
+            false,
+        ))
+        .unwrap();
+        let shown = lock_db(&db).showcases(10).unwrap();
+        assert_eq!(shown[0].id, id);
+        assert_eq!(shown[0].image_url, "https://img/hh.png");
+    }
+
+    #[test]
+    fn fetch_error_keeps_catalog() {
+        let db = seeded(300);
         let err = run(refresh_catalog(
             &db,
             || async { Err(CatalogError("boom".into())) },

@@ -8,9 +8,8 @@
 
 use serde::Serialize;
 
-use crate::catalog::{API, parse_imageinfo};
 use crate::commands::Card;
-use crate::sources::HttpGet;
+use crate::db::Database;
 
 /// Longest item text accepted (Discord's own limit for a long text box).
 pub const MAX_TEXT: usize = 4000;
@@ -223,7 +222,11 @@ fn strip_ranges(line: &str) -> String {
 
 fn is_range(s: &str) -> bool {
     let s = s.trim();
-    if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+')) {
+    if s.is_empty()
+        || !s
+            .chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+'))
+    {
         return false;
     }
     // A '-' that separates two numbers (not a leading minus sign).
@@ -462,7 +465,12 @@ pub fn parse(text: &str) -> Result<Item, ParseError> {
                 continue;
             }
             let line = strip_ranges(l);
-            let line = line.split(" \u{2014} ").next().unwrap_or(&line).trim().to_string();
+            let line = line
+                .split(" \u{2014} ")
+                .next()
+                .unwrap_or(&line)
+                .trim()
+                .to_string();
             let (line, implicit) = take_suffix(&line, "(implicit)");
             let (line, rune) = take_suffix(&line, "(rune)");
             let (line, enchant) = take_suffix(&line, "(enchant)");
@@ -540,7 +548,11 @@ fn unwrap_lines(text: &str) -> String {
     let mut out = String::new();
     for line in text.lines() {
         if !out.is_empty() {
-            out.push(if line.starts_with(char::is_lowercase) { ' ' } else { '\n' });
+            out.push(if line.starts_with(char::is_lowercase) {
+                ' '
+            } else {
+                '\n'
+            });
         }
         out.push_str(line);
     }
@@ -664,8 +676,13 @@ pub fn mods_block(item: &Item) -> String {
     for p in &item.props {
         if matches!(
             p.name.as_str(),
-            "Quality" | "Armour" | "Evasion Rating" | "Energy Shield" | "Physical Damage"
-                | "Spirit" | "Charm Slots"
+            "Quality"
+                | "Armour"
+                | "Evasion Rating"
+                | "Energy Shield"
+                | "Physical Damage"
+                | "Spirit"
+                | "Charm Slots"
         ) {
             summary.push(format!("{} {}", short_prop(&p.name), p.value));
         }
@@ -801,58 +818,31 @@ pub fn card(
 
 // --- pictures ----------------------------------------------------------------
 
-/// The wiki's inventory picture for the item's base (or the unique itself), if it has one.
-pub async fn find_picture<H: HttpGet>(http: &H, item: &Item) -> Option<String> {
-    let names = item.picture_names();
-    if names.is_empty() {
-        return None;
-    }
-    let titles: Vec<String> = names
+/// The picture for the item (or its base), from the name -> picture map the last catalog
+/// refresh saved. The first of `picture_names` that has one wins; None when none does.
+pub fn find_picture(db: &Database, item: &Item) -> Option<String> {
+    item.picture_names()
         .iter()
-        .map(|n| format!("File:{n} inventory icon.png"))
-        .collect();
-    let found = file_urls(http, &[("titles", titles.join("|"))]).await?;
-    if let Some(url) = titles.iter().find_map(|t| found.get(t)) {
-        return wiki_only(url);
-    }
-    // Some bases reuse another's picture under its name (Slipstrike Vest shows "Studded Vest"),
-    // so see which one the base's own wiki page uses.
-    if item.base.is_empty() {
-        return None;
-    }
-    let used = file_urls(
-        http,
-        &[("titles", item.base.clone()), ("generator", "images".into())],
-    )
-    .await?;
-    let mut icons = used.iter().filter(|(t, _)| t.ends_with(" inventory icon.png"));
-    match (icons.next(), icons.next()) {
-        (Some((_, url)), None) => wiki_only(url),
-        _ => None, // none, or no telling which is the base's
-    }
+        .find_map(|n| db.art_get(n).ok().flatten())
 }
 
-/// File title -> address, for the wiki files that `query` picks out.
-async fn file_urls<H: HttpGet>(
-    http: &H,
-    query: &[(&str, String)],
-) -> Option<std::collections::HashMap<String, String>> {
-    let mut params = vec![
-        ("action", "query".to_string()),
-        ("format", "json".into()),
-        ("prop", "imageinfo".into()),
-        ("iiprop", "url".into()),
-    ];
-    params.extend_from_slice(query);
-    let (status, data) = http.get_json(API, &params).await.ok()?;
-    if status != 200 {
-        return None;
+/// Showcases saved before pictures came from RePoE still point at the wiki. Look each one's
+/// picture up again from its item text ("" when there is none). Returns how many it changed;
+/// a second run changes nothing.
+pub fn migrate_wiki_pictures(db: &Database) -> rusqlite::Result<usize> {
+    let mut changed = 0;
+    for s in db.showcases(usize::MAX >> 1)? {
+        if !s.image_url.starts_with(crate::site::WIKI_PREFIX) {
+            continue;
+        }
+        let url = parse(&s.item_text)
+            .ok()
+            .and_then(|item| find_picture(db, &item))
+            .unwrap_or_default();
+        db.set_showcase_image(s.id, &url)?;
+        changed += 1;
     }
-    parse_imageinfo(&data).ok()
-}
-
-fn wiki_only(url: &str) -> Option<String> {
-    url.starts_with("https://www.poe2wiki.net/").then(|| url.to_string())
+    Ok(changed)
 }
 
 #[cfg(test)]
@@ -959,28 +949,88 @@ Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to r
 Note: ~price 1 exalted
 ";
 
-    #[tokio::test]
-    async fn a_base_can_borrow_the_picture_on_its_wiki_page() {
-        use crate::sources::fake::{Canned, FakeHttp};
-        let url = "https://www.poe2wiki.net/images/1/1a/Studded_Vest_inventory_icon.png";
-        let file = |title: &str, url: &str| {
-            serde_json::json!({ "title": title, "imageinfo": [{ "url": url }] })
-        };
-        let missing = serde_json::json!({ "query": { "pages": {
-            "-1": { "title": "File:Slipstrike Vest inventory icon.png", "missing": "" } } } });
-        let on_page = serde_json::json!({ "query": { "pages": {
-            "1": file("File:Studded Vest inventory icon.png", url),
-            "2": file("File:Questionmark.png", "https://www.poe2wiki.net/images/q.png") } } });
-        let http = FakeHttp::new(vec![Canned::Json(200, missing), Canned::Json(200, on_page)]);
-        let item = parse(WOE_SUIT).unwrap();
-        assert_eq!(find_picture(&http, &item).await.as_deref(), Some(url));
+    fn db_with_art(rows: &[(&str, &str)]) -> Database {
+        let db = Database::open(":memory:").unwrap();
+        let rows: Vec<(String, String)> = rows
+            .iter()
+            .map(|(k, u)| (k.to_string(), u.to_string()))
+            .collect();
+        db.replace_art(&rows).unwrap();
+        db
+    }
+
+    #[test]
+    fn pictures_come_from_the_saved_map() {
+        // Slipstrike Vest and Studded Vest share art, which the map just records twice.
+        let db = db_with_art(&[
+            ("slipstrike vest", "https://art/BodyDex06.png"),
+            ("studded vest", "https://art/BodyDex06.png"),
+            ("headhunter", "https://art/Headhunter.png"),
+            ("heavy belt", "https://art/HeavyBelt.png"),
+            ("sapphire", "https://art/Sapphire.png"),
+        ]);
+        let rare = parse(WOE_SUIT).unwrap();
+        assert_eq!(
+            find_picture(&db, &rare).as_deref(),
+            Some("https://art/BodyDex06.png")
+        );
+        // a unique's own art beats its base's
+        let unique = parse(HEADHUNTER).unwrap();
+        assert_eq!(
+            find_picture(&db, &unique).as_deref(),
+            Some("https://art/Headhunter.png")
+        );
+        // without its own art the base's is used
+        let db2 = db_with_art(&[("heavy belt", "https://art/HeavyBelt.png")]);
+        assert_eq!(
+            find_picture(&db2, &unique).as_deref(),
+            Some("https://art/HeavyBelt.png")
+        );
+        // a magic jewel falls back to the shortest name
+        let jewel = parse(JEWEL).unwrap();
+        assert_eq!(
+            find_picture(&db, &jewel).as_deref(),
+            Some("https://art/Sapphire.png")
+        );
+        // nothing known: None
+        assert_eq!(
+            find_picture(&Database::open(":memory:").unwrap(), &rare),
+            None
+        );
+    }
+
+    #[test]
+    fn wiki_pictures_are_replaced_once() {
+        let db = db_with_art(&[("headhunter", "https://art/Headhunter.png")]);
+        let wiki = "https://www.poe2wiki.net/images/h.png";
+        let a = db.add_showcase(1, HEADHUNTER, "paste", "", wiki).unwrap();
+        let b = db.add_showcase(1, WOE_SUIT, "paste", "", wiki).unwrap(); // no art known
+        let c = db
+            .add_showcase(1, HEADHUNTER, "paste", "", "https://elsewhere/x.png")
+            .unwrap();
+        let d = db.add_showcase(1, HEADHUNTER, "paste", "", "").unwrap();
+        assert_eq!(migrate_wiki_pictures(&db).unwrap(), 2);
+        let urls: std::collections::HashMap<i64, String> = db
+            .showcases(10)
+            .unwrap()
+            .into_iter()
+            .map(|s| (s.id, s.image_url))
+            .collect();
+        assert_eq!(urls[&a], "https://art/Headhunter.png");
+        assert_eq!(urls[&b], "");
+        assert_eq!(urls[&c], "https://elsewhere/x.png");
+        assert_eq!(urls[&d], "");
+        assert_eq!(migrate_wiki_pictures(&db).unwrap(), 0);
     }
 
     #[test]
     fn advanced_copy() {
         let i = parse(WOE_SUIT).unwrap();
         assert_eq!(i.rarity, Rarity::Rare);
-        assert_eq!((i.name.as_str(), i.base.as_str()), ("Woe Suit", "Slipstrike Vest"));
+        assert_eq!(
+            (i.name.as_str(), i.base.as_str()),
+            ("Woe Suit", "Slipstrike Vest")
+        );
         assert_eq!(i.class_singular(), "Body Armour");
         assert_eq!(i.slot(), "Body Armour");
         assert_eq!(singular("Boots"), "Boots");
@@ -992,22 +1042,41 @@ Note: ~price 1 exalted
         assert!(i.requires_augmented);
         assert_eq!(
             i.props[0],
-            Prop { name: "Quality".into(), value: "+25%".into(), augmented: true }
+            Prop {
+                name: "Quality".into(),
+                value: "+25%".into(),
+                augmented: true
+            }
         );
         assert_eq!(i.implicits.len(), 1);
         assert_eq!(i.implicits[0].kind, ModKind::Rune);
-        assert_eq!(i.implicits[0].text, "60% increased Armour, Evasion and Energy Shield");
-        let texts: Vec<_> = i.mods.iter().map(|m| (m.text.as_str(), m.kind, m.tier)).collect();
+        assert_eq!(
+            i.implicits[0].text,
+            "60% increased Armour, Evasion and Energy Shield"
+        );
+        let texts: Vec<_> = i
+            .mods
+            .iter()
+            .map(|m| (m.text.as_str(), m.kind, m.tier))
+            .collect();
         assert_eq!(
             texts,
             [
                 ("+84 to Evasion Rating", ModKind::Fractured, Some(1)),
                 ("39% increased Evasion Rating", ModKind::Fractured, None),
-                ("107% increased Evasion Rating", ModKind::Desecrated, Some(1)),
+                (
+                    "107% increased Evasion Rating",
+                    ModKind::Desecrated,
+                    Some(1)
+                ),
                 ("+295 to Evasion Rating", ModKind::Explicit, Some(1)),
                 ("+43% to Cold Resistance", ModKind::Explicit, Some(1)),
                 ("+39% to Lightning Resistance", ModKind::Explicit, Some(2)),
-                ("25% reduced Attribute Requirements", ModKind::Explicit, Some(3)),
+                (
+                    "25% reduced Attribute Requirements",
+                    ModKind::Explicit,
+                    Some(3)
+                ),
             ]
         );
         assert!(i.corrupted && i.fractured);
@@ -1019,7 +1088,12 @@ Note: ~price 1 exalted
     fn plain_copy_matches_advanced() {
         let a = parse(WOE_SUIT).unwrap();
         let p = parse(WOE_SUIT_PLAIN).unwrap();
-        let strip = |i: &Item| i.mods.iter().map(|m| (m.text.clone(), m.kind)).collect::<Vec<_>>();
+        let strip = |i: &Item| {
+            i.mods
+                .iter()
+                .map(|m| (m.text.clone(), m.kind))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(strip(&a), strip(&p));
         assert!(p.mods.iter().all(|m| m.tier.is_none()));
         assert_eq!(a.implicits, p.implicits);
@@ -1100,20 +1174,38 @@ Can only be equipped if you are wielding a Bow."#,
             build: "Gemling Legionnaire".into(),
             avatar: Some("https://cdn.discordapp.com/a.png".into()),
         };
-        let c = card(&i, &poster, "6 Exalts in", None, Some("https://x.pages.dev"));
+        let c = card(
+            &i,
+            &poster,
+            "6 Exalts in",
+            None,
+            Some("https://x.pages.dev"),
+        );
         assert_eq!(c.title, "Woe Suit");
         assert_eq!(c.author, "Lar Ping \u{b7} Gemling Legionnaire");
-        assert_eq!(c.author_icon.as_deref(), Some("https://cdn.discordapp.com/a.png"));
+        assert_eq!(
+            c.author_icon.as_deref(),
+            Some("https://cdn.discordapp.com/a.png")
+        );
         assert_eq!(c.url, "https://x.pages.dev/#showcase");
         assert_eq!(c.colour, (226, 192, 96));
-        assert!(c.description.starts_with("Rare Slipstrike Vest\nBody Armour"));
+        assert!(
+            c.description
+                .starts_with("Rare Slipstrike Vest\nBody Armour")
+        );
         assert!(c.description.contains("+84 to Evasion Rating"));
         assert!(c.description.contains("T1 fractured"));
         assert!(c.description.len() < 4096);
         assert_eq!(c.fields, [("Note".into(), "6 Exalts in".into(), false)]);
         let all = format!("{}{}{}{}", c.title, c.description, c.footer, c.author);
-        assert!(all.chars().all(|ch| (ch as u32) < 0x2000 || ch == '\u{2014}' || ch == '\u{2026}'));
-        let bare = Poster { name: "Kesh".into(), ..Default::default() };
+        assert!(
+            all.chars()
+                .all(|ch| (ch as u32) < 0x2000 || ch == '\u{2014}' || ch == '\u{2026}')
+        );
+        let bare = Poster {
+            name: "Kesh".into(),
+            ..Default::default()
+        };
         let c = card(&i, &bare, "", None, None);
         assert_eq!(c.author, "Kesh");
         assert!(c.fields.is_empty() && c.url.is_empty() && c.author_icon.is_none());
@@ -1139,16 +1231,25 @@ Can only be equipped if you are wielding a Bow."#,
         assert_eq!(guess_source(&rare, ""), Source::Crafted);
         assert_eq!(guess_source(&unique, ""), Source::Dropped);
         assert_eq!(guess_source(&rare, "Dropped in T15"), Source::Dropped);
-        assert_eq!(guess_source(&unique, "crafted the corruption"), Source::Crafted);
+        assert_eq!(
+            guess_source(&unique, "crafted the corruption"),
+            Source::Crafted
+        );
         assert_eq!(guess_source(&rare, "dropped then crafted"), Source::Crafted);
     }
 
     #[test]
     fn lead_line() {
         let i = parse(WOE_SUIT).unwrap();
-        assert_eq!(lead("Lar Ping", Source::Crafted, &i), "**Lar Ping** crafted a **Woe Suit**");
+        assert_eq!(
+            lead("Lar Ping", Source::Crafted, &i),
+            "**Lar Ping** crafted a **Woe Suit**"
+        );
         let mut u = i.clone();
         u.name = "Astramentis".into();
-        assert_eq!(lead("<@1> *x*", Source::Dropped, &u), "**1 x** dropped an **Astramentis**");
+        assert_eq!(
+            lead("<@1> *x*", Source::Dropped, &u),
+            "**1 x** dropped an **Astramentis**"
+        );
     }
 }

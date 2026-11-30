@@ -89,10 +89,11 @@ live. A dedicated channel like `#wanted-uniques` works best.
 | `/setup account <player> <account>` | Admins only. Links a PoE account to someone, or moves it if it's linked to the wrong person. |
 | `/setup ladder <url>` | Admins only. Sets the private league (its pathofexile.com page) shown on the leaderboard. The bot reads it every 15 minutes. |
 | `/setup icons` | Admins only. Uploads the game icons for farming mechanics to the bot. |
-| `/setup refresh-uniques` | Admins only. Reloads the unique list from the PoE2 wiki, for example after a patch. The bot also refreshes it every week by itself. |
+| `/setup refresh-uniques` | Admins only. Reloads the unique list from GGG's trade data and the RePoE game-file export, for example after a patch. The bot also refreshes it every week by itself. |
 
-The bot gets unique names, base types and pictures from the
-[PoE2 wiki](https://www.poe2wiki.net).
+The bot gets unique names and base types from GGG's public trade data, and item classes and
+pictures from the [RePoE](https://repoe-fork.github.io/poe2/) game-file export. Links to the
+[PoE2 wiki](https://www.poe2wiki.net) are only for people to click.
 
 ### Replies clean themselves up
 The bot deletes its command replies after a while, so channels don't fill up with them. Set
@@ -183,7 +184,7 @@ the same between updates but can't be turned back into Discord ids.
   shown.
 - **How often it updates:** the bot checks once a minute and rewrites the files only when
   something changed. The first update happens about 10 seconds after startup.
-- **Item pictures:** they're downloaded from the PoE2 wiki, at most 10 per minute, so on a
+- **Item pictures:** they're downloaded from RePoE, at most 10 per minute, so on a
   fresh install they appear gradually. Until a picture arrives, the site shows a blank slot.
   A failed download is tried again after an hour.
 - **Different folder:** set `SITE_DIR` in `.env`. A relative path is taken from the `.env`
@@ -295,7 +296,8 @@ npm test
 This is a fan project. It isn't affiliated with or endorsed by Grinding Gear Games.
 Path of Exile names, game art and item text belong to Grinding Gear Games.
 
-- Item pictures are fetched from the [community wiki](https://www.poe2wiki.net).
+- Item pictures come from the [RePoE](https://repoe-fork.github.io/poe2/) game-file export;
+  links go to the [community wiki](https://www.poe2wiki.net).
 - The item cards use the Fontin SmallCaps font by [exljbris](https://www.exljbris.com).
 - Other sites' icons and logos belong to their owners.
 

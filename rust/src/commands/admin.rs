@@ -10,12 +10,12 @@ use crate::state::{Context, Error};
 
 pub const ONLY_ADMINS: &str = "Only admins (Manage Server) can do that.";
 
-/// What /setup refresh-uniques says. A wiki problem is a message; other errors are raised.
+/// What /setup refresh-uniques says. A data source problem is a message; other errors are raised.
 pub fn refresh_message(result: Result<Option<usize>, Error>) -> Result<String, Error> {
     match result {
         Ok(count) => Ok(format!("Loaded {} uniques.", count.unwrap_or(0))),
         Err(e) if e.downcast_ref::<CatalogError>().is_some() => {
-            Ok("Couldn't reach the PoE2 wiki \u{2014} kept the existing list.".to_string())
+            Ok("Couldn't load the unique list \u{2014} kept the existing one.".to_string())
         }
         Err(e) => Err(e),
     }
@@ -123,7 +123,7 @@ pub async fn setup_channel(
     .await
 }
 
-/// Reload the list of PoE2 uniques from the wiki
+/// Reload the list of PoE2 uniques
 #[poise::command(slash_command, rename = "refresh-uniques")]
 pub async fn setup_refresh_uniques(ctx: Context<'_>) -> Result<(), Error> {
     if !is_admin(ctx) {
@@ -166,10 +166,10 @@ mod tests {
             refresh_message(Ok(Some(480))).unwrap(),
             "Loaded 480 uniques."
         );
-        let wiki: Error = Box::new(CatalogError("down".into()));
+        let down: Error = Box::new(CatalogError("down".into()));
         assert_eq!(
-            refresh_message(Err(wiki)).unwrap(),
-            "Couldn't reach the PoE2 wiki \u{2014} kept the existing list."
+            refresh_message(Err(down)).unwrap(),
+            "Couldn't load the unique list \u{2014} kept the existing one."
         );
         let other: Error = "db broke".into();
         assert!(refresh_message(Err(other)).is_err());
