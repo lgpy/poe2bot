@@ -556,6 +556,13 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
+    #[test]
+    fn the_docker_image_installs_the_same_wrangler() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../Dockerfile");
+        let dockerfile = std::fs::read_to_string(path).unwrap();
+        assert!(dockerfile.contains(&format!("RUN npx -y {WRANGLER} --version")));
+    }
+
     fn get(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let map: HashMap<String, String> = pairs
             .iter()

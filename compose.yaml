@@ -1,0 +1,21 @@
+# Runs the bot in Docker. Needs a .env file and a data/ folder next to this file: see docs/vps.md.
+services:
+  bot:
+    # Set POE2BOT_IMAGE to download a built package instead of building here.
+    image: ${POE2BOT_IMAGE:-poe2bot}
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    env_file: .env
+    # These win over .env, whose paths are for running without Docker.
+    environment:
+      DB_PATH: /data/poe2bot.db
+      SITE_DIR: /data/site
+    volumes:
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

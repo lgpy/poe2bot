@@ -1,7 +1,7 @@
 //! A picture of an item's website card, for posting showcases and found uniques in Discord.
 //!
 //! The website's own page is served from memory on this machine, holding just the one
-//! showcase, and a headless Chrome or Edge takes a picture of its card. Nothing waits for the
+//! showcase, and a headless Chrome, Edge or Chromium takes a picture of its card. Nothing waits for the
 //! published site, and the picture always matches the site's design.
 
 use std::collections::HashMap;
@@ -69,7 +69,7 @@ async fn draw(
     label: Option<&str>,
 ) -> Result<Vec<u8>, Error> {
     let files = page_files(data, rows, entry, poster_name, label).await?;
-    let browser = find_browser().ok_or("Chrome or Edge isn't installed")?;
+    let browser = find_browser().ok_or("Chrome, Edge or Chromium isn't installed")?;
     screenshot(&browser, files).await
 }
 
@@ -168,6 +168,14 @@ async fn answer(mut stream: TcpStream, files: &Files) -> std::io::Result<()> {
 // --- the browser --------------------------------------------------------------
 
 fn find_browser() -> Option<PathBuf> {
+    if cfg!(windows) {
+        find_windows_browser()
+    } else {
+        find_on_path(&std::env::var_os("PATH")?)
+    }
+}
+
+fn find_windows_browser() -> Option<PathBuf> {
     let roots = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"];
     let programs = [
         r"Google\Chrome\Application\chrome.exe",
@@ -180,6 +188,29 @@ fn find_browser() -> Option<PathBuf> {
             .map(|root| Path::new(&root).join(program))
             .find(|p| p.is_file())
     })
+}
+
+/// Linux (and the Docker image): the first Chromium or Chrome found in `path`.
+fn find_on_path(path: &std::ffi::OsStr) -> Option<PathBuf> {
+    let programs = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"];
+    programs.iter().find_map(|program| {
+        std::env::split_paths(path)
+            .map(|dir| dir.join(program))
+            .find(|p| p.is_file())
+    })
+}
+
+/// Set to `1` only where the browser's own sandbox can't start, as inside the Docker image.
+const NO_SANDBOX_KEY: &str = "CHROME_NO_SANDBOX";
+
+/// Extra browser arguments for this machine.
+fn container_args(no_sandbox: Option<&str>) -> &'static [&'static str] {
+    if no_sandbox == Some("1") {
+        // Containers also give /dev/shm very little room.
+        &["--no-sandbox", "--disable-dev-shm-usage"]
+    } else {
+        &[]
+    }
 }
 
 /// A throwaway browser profile folder, deleted when done.
@@ -287,6 +318,7 @@ async fn screenshot(browser: &Path, files: Files) -> Result<Vec<u8>, Error> {
             "--hide-scrollbars",
             "--lang=en-GB",
         ])
+        .args(container_args(std::env::var(NO_SANDBOX_KEY).ok().as_deref()))
         .arg(user_data)
         .arg("about:blank")
         .stdin(Stdio::null())
@@ -363,7 +395,25 @@ mod tests {
     use crate::db::Database;
     use crate::sources::ReqwestHttp;
 
-    /// Needs Chrome or Edge, and the internet for fonts and the item picture, so it only runs
+    #[test]
+    fn finds_chromium_on_the_path() {
+        let dir = std::env::temp_dir().join(format!("poe2bot-path-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = std::env::join_paths([dir.join("empty"), dir.clone()]).unwrap();
+        assert_eq!(find_on_path(&path), None);
+        std::fs::write(dir.join("chromium"), "").unwrap();
+        assert_eq!(find_on_path(&path), Some(dir.join("chromium")));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_sandbox_stays_on_unless_asked() {
+        assert!(container_args(None).is_empty());
+        assert!(container_args(Some("0")).is_empty());
+        assert!(container_args(Some("1")).contains(&"--no-sandbox"));
+    }
+
+    /// Needs Chrome, Edge or Chromium, and the internet for fonts and the item picture, so it only runs
     /// when asked: `cargo test --lib draws_a_real_card -- --ignored`. CARD_OUT saves the PNG.
     #[tokio::test]
     #[ignore]

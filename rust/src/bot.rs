@@ -72,8 +72,35 @@ pub async fn run(token: &str, data: BotData, commands: Vec<Command>) -> Result<(
     let mut client = ClientBuilder::new(token, intents())
         .framework(framework)
         .await?;
+    let shards = client.shard_manager.clone();
+    tokio::spawn(async move {
+        match shutdown_signal().await {
+            Ok(()) => {
+                tracing::info!("Stopping: closing the Discord connection");
+                shards.shutdown_all().await;
+            }
+            Err(e) => tracing::warn!("Can't watch for the stop signal: {e}"),
+        }
+    });
     client.start().await?;
+    tracing::info!("Bot stopped");
     Ok(())
+}
+
+/// Waits to be asked to stop: Ctrl+C, or SIGTERM (what Docker and Linux servers send).
+#[cfg(unix)]
+async fn shutdown_signal() -> std::io::Result<()> {
+    use tokio::signal::unix::{SignalKind, signal};
+    let mut terminate = signal(SignalKind::terminate())?;
+    tokio::select! {
+        r = tokio::signal::ctrl_c() => r,
+        _ = terminate.recv() => Ok(()),
+    }
+}
+
+#[cfg(not(unix))]
+async fn shutdown_signal() -> std::io::Result<()> {
+    tokio::signal::ctrl_c().await
 }
 
 fn describe(err: &FrameworkError<'_, BotData, Error>) -> String {

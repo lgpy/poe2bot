@@ -83,6 +83,14 @@ async fn main() {
         wipe_player_data(&db);
         return;
     }
+    if std::env::args().any(|a| a == "--backup") {
+        // Safe while the bot is running.
+        match db.backup_dated() {
+            Ok(path) => println!("Backup saved: {path}"),
+            Err(e) => fail(&format!("Backup failed: {e}")),
+        }
+        return;
+    }
     let http = ReqwestHttp::new()
         .unwrap_or_else(|e| fail(&format!("Couldn't create the HTTP client: {e}")));
     let site_dir = checked_site_dir(&cfg, &abs_db);

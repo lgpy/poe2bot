@@ -1,0 +1,13 @@
+# Only what the Dockerfile copies is sent to Docker, so .env and databases can't end up in it.
+*
+!rust
+!docs/player-guide.md
+!assets/classes
+!Dockerfile
+
+rust/target
+rust/site/dist
+rust/site/app/node_modules
+rust/site/app/.svelte-check
+**/.env
+**/*.db

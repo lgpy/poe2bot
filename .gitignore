@@ -4,6 +4,8 @@ __pycache__/
 .venv/
 .pytest_cache/
 .superpowers/
+# The bot's files when it runs in Docker (compose.yaml)
+/data/
 # Website the bot generates next to .env (the page source is rust/site/app)
 /site/
 # Scratch folder for wrangler (Cloudflare Pages publishing)
