@@ -13,12 +13,16 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::extract::{Query, State};
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::json;
+
+use crate::db::Database;
+use crate::web_wishlist::{self, Change};
 
 pub const PUBLIC_URL_KEY: &str = "PUBLIC_URL";
 pub const SECRET_KEY: &str = "DISCORD_CLIENT_SECRET";
@@ -32,6 +36,9 @@ const STATE_SECONDS: u64 = 10 * 60;
 const MAX_SESSIONS_EACH: usize = 5;
 /// Most sign-ins sent on to Discord in a minute, from everyone together.
 const MAX_SIGNINS_A_MINUTE: usize = 30;
+/// Most changes one player can make in a minute.
+const MAX_CHANGES_A_MINUTE: usize = 60;
+const MAX_BODY: usize = 1024;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct WebConfig {
@@ -114,6 +121,9 @@ pub trait Backend: Send + Sync + 'static {
     fn player_key(&self, user_id: i64) -> Option<String>;
     /// The bot's Discord application id.
     fn client_id(&self) -> String;
+    fn database(&self) -> &Mutex<Database>;
+    /// A wishlist changed, so the list in Discord needs redrawing.
+    fn wishlist_changed(&self);
 }
 
 struct Session {
@@ -127,6 +137,7 @@ pub struct Web {
     backend: Box<dyn Backend>,
     sessions: Mutex<HashMap<String, Session>>,
     signins: Mutex<Vec<Instant>>,
+    changes: Mutex<HashMap<i64, Vec<Instant>>>,
 }
 
 impl Web {
@@ -137,6 +148,7 @@ impl Web {
             backend,
             sessions: Mutex::default(),
             signins: Mutex::default(),
+            changes: Mutex::default(),
         })
     }
 
@@ -214,12 +226,114 @@ impl Web {
 
     fn allow_signin(&self) -> bool {
         let mut recent = self.signins.lock().unwrap_or_else(|e| e.into_inner());
-        recent.retain(|at| at.elapsed() < Duration::from_secs(60));
-        let allowed = recent.len() < MAX_SIGNINS_A_MINUTE;
-        if allowed {
-            recent.push(Instant::now());
+        within_a_minute(&mut recent, MAX_SIGNINS_A_MINUTE)
+    }
+
+    fn allow_change(&self, user_id: i64) -> bool {
+        let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
+        within_a_minute(changes.entry(user_id).or_default(), MAX_CHANGES_A_MINUTE)
+    }
+
+    /// Whether the request came from our own page, so other websites can't act for someone.
+    fn same_origin(&self, headers: &HeaderMap) -> bool {
+        let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+        origin == Some(self.cfg.public_url.as_str())
+    }
+}
+
+/// Count this attempt, unless there have been `most` in the last minute.
+fn within_a_minute(recent: &mut Vec<Instant>, most: usize) -> bool {
+    recent.retain(|at| at.elapsed() < Duration::from_secs(60));
+    let allowed = recent.len() < most;
+    if allowed {
+        recent.push(Instant::now());
+    }
+    allowed
+}
+
+fn problem(status: StatusCode, message: &str) -> Response {
+    (status, axum::Json(json!({ "error": message }))).into_response()
+}
+
+fn signed_out() -> Response {
+    problem(StatusCode::UNAUTHORIZED, "Please sign in again.")
+}
+
+fn broke(e: crate::state::Error) -> Response {
+    tracing::error!("Website wishlist failed: {e}");
+    problem(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Something went wrong. Please try again.",
+    )
+}
+
+fn wishlist_reply(web: &Web, user_id: i64, note: &str) -> Response {
+    match web_wishlist::rows(web.backend.database(), user_id, &web.site_dir) {
+        Ok(items) => (
+            [(header::CACHE_CONTROL, "no-store")],
+            axum::Json(json!({ "items": items, "note": note })),
+        )
+            .into_response(),
+        Err(e) => broke(e),
+    }
+}
+
+async fn wishlist(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
+    match web.signed_in(&headers) {
+        Some((user_id, _)) => wishlist_reply(&web, user_id, ""),
+        None => signed_out(),
+    }
+}
+
+async fn change_wishlist(
+    State(web): State<Arc<Web>>,
+    headers: HeaderMap,
+    // Only accepts a JSON content type, which a plain form on another site can't send.
+    body: Result<axum::Json<Change>, JsonRejection>,
+) -> Response {
+    if !web.same_origin(&headers) {
+        return problem(StatusCode::FORBIDDEN, "That didn't come from this site.");
+    }
+    let Some((user_id, _)) = web.signed_in(&headers) else {
+        return signed_out();
+    };
+    let Ok(axum::Json(change)) = body else {
+        return problem(StatusCode::BAD_REQUEST, "That change wasn't understood.");
+    };
+    if !web.allow_change(user_id) {
+        return problem(
+            StatusCode::TOO_MANY_REQUESTS,
+            "That's a lot of changes. Wait a minute and try again.",
+        );
+    }
+    match web_wishlist::apply(web.backend.database(), user_id, &change) {
+        Ok(Ok(note)) => {
+            web.backend.wishlist_changed();
+            wishlist_reply(&web, user_id, &note)
         }
-        allowed
+        Ok(Err(refused)) => problem(StatusCode::CONFLICT, refused.0),
+        Err(e) => broke(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct Typed {
+    #[serde(default)]
+    q: String,
+}
+
+async fn uniques(
+    State(web): State<Arc<Web>>,
+    headers: HeaderMap,
+    Query(typed): Query<Typed>,
+) -> Response {
+    if web.signed_in(&headers).is_none() {
+        return signed_out();
+    }
+    let typed: String = typed.q.chars().take(60).collect();
+    match web_wishlist::suggestions(web.backend.database(), &typed) {
+        Ok(names) => axum::Json(json!({ "names": names })).into_response(),
+        Err(e) => broke(e),
     }
 }
 
@@ -305,8 +419,7 @@ async fn callback(
 
 async fn logout(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
     // Stops another website signing people out.
-    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
-    if origin != Some(web.cfg.public_url.as_str()) {
+    if !web.same_origin(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     if let Some(token) = web.cookie(&headers, "session") {
@@ -388,7 +501,10 @@ pub fn router(web: Arc<Web>) -> Router {
         .route("/auth/callback", get(callback))
         .route("/auth/logout", post(logout))
         .route("/api/me", get(me))
+        .route("/api/wishlist", get(wishlist).post(change_wishlist))
+        .route("/api/uniques", get(uniques))
         .fallback(get(site_file))
+        .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(axum::middleware::map_response(security_headers))
         .with_state(web)
 }
@@ -410,7 +526,7 @@ pub struct BotBackend {
     cfg: WebConfig,
     client_id: String,
     http: reqwest::Client,
-    cache: Arc<serenity::all::Cache>,
+    ctx: serenity::all::Context,
     data: crate::state::BotData,
 }
 
@@ -418,7 +534,7 @@ impl BotBackend {
     pub fn new(
         cfg: WebConfig,
         client_id: String,
-        cache: Arc<serenity::all::Cache>,
+        ctx: serenity::all::Context,
         data: crate::state::BotData,
     ) -> reqwest::Result<Self> {
         let http = reqwest::Client::builder()
@@ -429,7 +545,7 @@ impl BotBackend {
             cfg,
             client_id,
             http,
-            cache,
+            ctx,
             data,
         })
     }
@@ -490,7 +606,7 @@ impl Backend for BotBackend {
         if user_id <= 0 || guild_id == 0 {
             return Membership::NotMember;
         }
-        let Some(guild) = self.cache.guild(serenity::all::GuildId::new(guild_id)) else {
+        let Some(guild) = self.ctx.cache.guild(serenity::all::GuildId::new(guild_id)) else {
             return Membership::Unknown;
         };
         let id = serenity::all::UserId::new(user_id as u64);
@@ -510,6 +626,15 @@ impl Backend for BotBackend {
     fn client_id(&self) -> String {
         self.client_id.clone()
     }
+
+    fn database(&self) -> &Mutex<Database> {
+        &self.data.db
+    }
+
+    fn wishlist_changed(&self) {
+        let (ctx, data) = (self.ctx.clone(), self.data.clone());
+        tokio::spawn(async move { data.refresh_list(&ctx).await });
+    }
 }
 
 #[cfg(test)]
@@ -518,7 +643,7 @@ mod tests {
 
     const ID: i64 = 123456789012345678;
 
-    struct Fake(Arc<Mutex<Membership>>);
+    struct Fake(Arc<Mutex<Membership>>, Mutex<Database>);
 
     impl Backend for Fake {
         fn discord_id<'a>(&'a self, code: &'a str) -> Lookup<'a> {
@@ -538,6 +663,10 @@ mod tests {
         fn client_id(&self) -> String {
             "42".to_string()
         }
+        fn database(&self) -> &Mutex<Database> {
+            &self.1
+        }
+        fn wishlist_changed(&self) {}
     }
 
     fn config(url: &str, secret: &str) -> Result<Option<WebConfig>, String> {
@@ -606,7 +735,13 @@ mod tests {
         std::fs::write(dir.join("img/items/a-ring.png"), "png").unwrap();
         let membership = Arc::new(Mutex::new(Membership::Member("Lar Ping".to_string())));
         let cfg = config("http://localhost:8080", "s").unwrap().unwrap();
-        let web = Web::new(cfg, dir.clone(), Box::new(Fake(membership.clone())));
+        use crate::commands::testutil::{db, hh_entry};
+        let catalog = db();
+        crate::state::lock_db(&catalog)
+            .replace_catalog(&[hh_entry()])
+            .unwrap();
+        let fake = Fake(membership.clone(), catalog);
+        let web = Web::new(cfg, dir.clone(), Box::new(fake));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, router(web)).await.unwrap() });
@@ -720,6 +855,51 @@ mod tests {
         assert_eq!(s.who(&session).await["signedIn"], false);
         *s.membership.lock().unwrap() = Membership::Member("Back".to_string());
         assert_eq!(s.who(&session).await["signedIn"], false);
+    }
+
+    #[tokio::test]
+    async fn changes_need_a_session_our_own_page_and_json() {
+        let s = server().await;
+        let session = s.sign_in("good").await.1.unwrap();
+        let ours = "http://localhost:8080";
+        let post = |cookie: &str, origin: &str, kind: &str, body: String| {
+            s.http
+                .post(format!("{}/api/wishlist", s.base))
+                .header("cookie", cookie.to_string())
+                .header("origin", origin.to_string())
+                .header("content-type", kind.to_string())
+                .body(body)
+                .send()
+        };
+        let add = r#"{"action":"add","unique":"Headhunter","core":true}"#.to_string();
+        let json = "application/json";
+        let cases = [
+            ("", ours, json, add.clone(), 401),
+            (&session, "https://evil.example", json, add.clone(), 403),
+            (&session, ours, "text/plain", add.clone(), 400),
+            // The page can't say whose wishlist to change.
+            (
+                &session,
+                ours,
+                json,
+                r#"{"action":"add","unique":"Headhunter","owner":1}"#.to_string(),
+                400,
+            ),
+            (&session, ours, json, "x".repeat(5000), 400),
+        ];
+        for (cookie, origin, kind, body, status) in cases {
+            let got = post(cookie, origin, kind, body).await.unwrap();
+            assert_eq!(got.status(), status);
+        }
+        let mine = || async { s.get("/api/wishlist", &session).await.json().await };
+        let before: serde_json::Value = mine().await.unwrap();
+        assert_eq!(before["items"], json!([]));
+        let added = post(&session, ours, json, add).await.unwrap();
+        assert_eq!(added.status(), 200);
+        let after: serde_json::Value = mine().await.unwrap();
+        assert_eq!(after["items"][0]["name"], "Headhunter");
+        assert_eq!(s.get("/api/wishlist", "").await.status(), 401);
+        assert_eq!(s.get("/api/uniques?q=head", "").await.status(), 401);
     }
 
     #[tokio::test]

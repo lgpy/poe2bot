@@ -229,8 +229,12 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 
 ### Sign in with Discord
 The bot can serve the website itself, so server members can sign in and see **My page**: their
-own wishlist and showcase. It's view only for now. The Cloudflare copy of the site stays as it
-is, with no sign-in.
+own wishlist and showcase. There they can add uniques, change priority, mark them found and
+remove them, with the Discord list updating to match. The showcase is view only for now. The
+Cloudflare copy of the site stays as it is, with no sign-in.
+
+**Remove** on My page takes a unique off your wishlist even if your builds want it, and updating
+a build doesn't bring it back. Add it again (on My page or with `/want`) to restore it.
 
 1. In the [Developer Portal](https://discord.com/developers/applications), open your bot's
    application, then **OAuth2**.

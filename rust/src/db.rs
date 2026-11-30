@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS found (
     PRIMARY KEY (owner_id, key)
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- Uniques a player took off their wishlist on the website. Their builds can't bring them back.
+CREATE TABLE IF NOT EXISTS dismissed (
+    owner_id INTEGER NOT NULL,
+    key TEXT NOT NULL,
+    PRIMARY KEY (owner_id, key)
+);
 CREATE TABLE IF NOT EXISTS farms (
     owner_id INTEGER NOT NULL,
     mechanic TEXT NOT NULL,
@@ -188,6 +194,14 @@ fn slot_index(slot: &str) -> usize {
         .iter()
         .position(|x| *x == slot)
         .unwrap_or(SLOT_ORDER.len())
+}
+
+/// One build's want of a unique.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WantedSource {
+    pub unique: String,
+    pub build: String,
+    pub added_by_name: bool,
 }
 
 /// What a league-start wipe removed.
@@ -703,6 +717,7 @@ impl Database {
             ) n
             LEFT JOIN found f ON f.owner_id = n.owner_id AND f.key = n.key
             WHERE n.need - COALESCE(f.count, 0) > 0
+              AND NOT EXISTS (SELECT 1 FROM dismissed d WHERE d.owner_id = n.owner_id AND d.key = n.key)
             ORDER BY n.owner_id, n.key
             ",
         )?;
@@ -860,6 +875,19 @@ impl Database {
 
     pub fn wishlist_add(&self, owner_id: i64, entry: &CatalogEntry, core: bool) -> Result<u32> {
         let tx = self.conn.unchecked_transaction()?;
+        // Wanting it again after removing it starts over at one.
+        let key = entry.name.to_lowercase();
+        let was_dismissed = tx.execute(
+            "DELETE FROM dismissed WHERE owner_id = ? AND key = ?",
+            params![owner_id, key],
+        )? > 0;
+        if was_dismissed {
+            tx.execute(
+                "DELETE FROM wanted WHERE lower(name) = lower(?) AND build_id IN \
+                 (SELECT id FROM builds WHERE owner_id = ? AND source = ?)",
+                params![entry.name, owner_id, WISHLIST_SOURCE],
+            )?;
+        }
         let bid = match self.wishlist_id(owner_id)? {
             Some(b) => b,
             None => {
@@ -948,15 +976,79 @@ impl Database {
         Ok(v.unwrap_or(0))
     }
 
+    /// Take a unique off a player's wishlist, whichever builds want it. Nothing is deleted, so
+    /// `restore_dismissed` undoes it.
+    pub fn dismiss(&self, owner_id: i64, name: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO dismissed (owner_id, key) VALUES (?, ?)",
+            params![owner_id, name.trim().to_lowercase()],
+        )?;
+        Ok(())
+    }
+
+    /// Whether there was a removal to undo.
+    pub fn restore_dismissed(&self, owner_id: i64, name: &str) -> Result<bool> {
+        let n = self.conn.execute(
+            "DELETE FROM dismissed WHERE owner_id = ? AND key = ?",
+            params![owner_id, name.trim().to_lowercase()],
+        )?;
+        Ok(n > 0)
+    }
+
+    fn is_dismissed(&self, owner_id: i64, name: &str) -> Result<bool> {
+        self.conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM dismissed WHERE owner_id = ? AND key = ?)",
+            params![owner_id, name.to_lowercase()],
+            |r| r.get(0),
+        )
+    }
+
+    /// How many of a unique the player has added by name.
+    pub fn added_count(&self, owner_id: i64, name: &str) -> Result<u32> {
+        if self.is_dismissed(owner_id, name)? {
+            return Ok(0);
+        }
+        let v: Option<u32> = self.conn.query_row(
+            "SELECT MAX(w.count) FROM wanted w JOIN builds b ON b.id = w.build_id \
+             WHERE b.owner_id = ? AND b.source = ? AND lower(w.name) = lower(?)",
+            params![owner_id, WISHLIST_SOURCE, name.trim()],
+            |r| r.get(0),
+        )?;
+        Ok(v.unwrap_or(0))
+    }
+
+    /// Which of the player's builds want each unique.
+    pub fn wanted_sources(&self, owner_id: i64) -> Result<Vec<WantedSource>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT w.name, b.name, b.source = ? FROM wanted w JOIN builds b ON b.id = w.build_id \
+             WHERE b.owner_id = ? ORDER BY lower(b.name)",
+        )?;
+        let rows = stmt.query_map(params![WISHLIST_SOURCE, owner_id], |r| {
+            Ok(WantedSource {
+                unique: r.get(0)?,
+                build: r.get(1)?,
+                added_by_name: r.get(2)?,
+            })
+        })?;
+        rows.collect()
+    }
+
     pub fn wishlist_items(&self, owner_id: i64) -> Result<Vec<String>> {
-        match self.wishlist_id(owner_id)? {
-            None => Ok(Vec::new()),
-            Some(bid) => Ok(self
+        let names = match self.wishlist_id(owner_id)? {
+            None => Vec::new(),
+            Some(bid) => self
                 .build_uniques(bid)?
                 .into_iter()
                 .map(|u| u.name)
-                .collect()),
+                .collect(),
+        };
+        let mut shown = Vec::new();
+        for name in names {
+            if !self.is_dismissed(owner_id, &name)? {
+                shown.push(name);
+            }
         }
+        Ok(shown)
     }
 
     // --- settings ---------------------------------------------------------
@@ -990,6 +1082,7 @@ impl Database {
     pub fn wipe_player_data(&self) -> Result<Wiped> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("DELETE FROM wanted", [])?;
+        tx.execute("DELETE FROM dismissed", [])?;
         let builds = tx.execute("DELETE FROM builds", [])?;
         let finds = tx.execute("DELETE FROM found", [])? + tx.execute("DELETE FROM drops", [])?;
         let showcases = tx.execute("DELETE FROM showcases", [])?;

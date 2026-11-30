@@ -349,7 +349,7 @@ fn start_web(ctx: &serenity::all::Context, data: &BotData) {
     // A bot's user id is its application id, which sign-in calls the client id.
     let client_id = ctx.cache.current_user().id.to_string();
     let backend =
-        match web::BotBackend::new(cfg.clone(), client_id, ctx.cache.clone(), data.clone()) {
+        match web::BotBackend::new(cfg.clone(), client_id, ctx.clone(), data.clone()) {
             Ok(backend) => backend,
             Err(e) => return tracing::error!("Website sign-in is off: {e}"),
         };
