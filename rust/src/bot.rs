@@ -26,7 +26,11 @@ const HOUSEKEEPING_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Every slash command the bot registers.
 pub fn commands() -> Vec<Command> {
-    crate::commands::all()
+    #[allow(unused_mut)]
+    let mut commands = crate::commands::all();
+    #[cfg(feature = "deadlock")]
+    commands.push(deadlock_randomizer::command());
+    commands
 }
 
 /// Default intents plus members (needed to show players' display names) and message content
