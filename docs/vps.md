@@ -1,6 +1,6 @@
 # Running the bot with Docker
 
-The same steps work for a test on your PC and on a VPS (Ubuntu LTS, x86-64).
+The same steps work for a test on your PC and on a VPS (Ubuntu LTS, x86-64 or ARM64).
 
 **Never run two copies with the same bot token.** Both would answer, and their data would drift
 apart.

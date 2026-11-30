@@ -11,7 +11,8 @@ Cloudflare token Pages access only.
 
 ## Before you start
 
-- On the server, `uname -m` should show `x86_64`.
+- On the server, `uname -m` should show `x86_64` or `aarch64` (ARM). The package is built for
+  both, and the server picks the right one.
 - The package is built by GitHub Actions from what has been pushed to `main`. Changes that are
   only on your PC aren't in it.
 
