@@ -20,7 +20,8 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
     #found-uniques. `admin.rs` holds `/setup`.
   - `showcase.rs`: parses item text copied in game (Ctrl+C and Ctrl+Alt+C) and builds the cards
   - `wanted.rs`, `list_service.rs`: the WISHLIST message in Discord
-  - `site.rs`: builds `data.json`, fetches pictures from poe2wiki
+  - `site.rs`: builds `data.json`, downloads pictures from RePoE
+  - `catalog.rs`: the unique catalog (GGG trade data + RePoE) and the name -> picture map (`art` table)
   - `publish.rs`: uploads to Cloudflare Pages
   - `web.rs`: optional web server in the bot, with Discord sign-in
   - `web_wishlist.rs`, `web_showcase.rs`: the changes players can make on "My page"
@@ -56,8 +57,8 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 - Publishing is enabled by `CLOUDFLARE_*` in `.env`. Without them the site is only written
   locally.
 - The page's CSP (`_headers` and a meta tag) is `img-src 'self'`, so every picture must be
-  downloaded into `img/` first. Hot-linking to the wiki won't show. Discord embeds can use wiki
-  URLs directly.
+  downloaded into `img/` first. Hot-linking won't show. Pictures come from RePoE (`https://repoe-fork.github.io/poe2/`, case-sensitive paths);
+  the bot makes no requests to poe2wiki.net (Cloudflare blocks the server), only links to it.
 
 ## Channels (set by admins)
 

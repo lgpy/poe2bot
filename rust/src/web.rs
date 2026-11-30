@@ -64,7 +64,9 @@ where
         return Ok(None);
     }
     if public_url.is_empty() || client_secret.is_empty() {
-        return Err(format!("{PUBLIC_URL_KEY} and {SECRET_KEY} must both be set"));
+        return Err(format!(
+            "{PUBLIC_URL_KEY} and {SECRET_KEY} must both be set"
+        ));
     }
     let bad = || {
         format!(
@@ -130,7 +132,7 @@ pub trait Backend: Send + Sync + 'static {
     fn database(&self) -> &Mutex<Database>;
     /// A wishlist changed, so the list in Discord needs redrawing.
     fn wishlist_changed(&self);
-    /// The wiki's picture for an item, if it has one.
+    /// The picture for an item, if the catalog has one.
     fn find_picture<'a>(&'a self, item: &'a Item) -> Picture<'a>;
     /// Post a new showcase in Discord. False if there's no showcase channel.
     fn announce(&self, showcase_id: i64) -> bool;
@@ -801,7 +803,10 @@ impl Backend for BotBackend {
     }
 
     fn find_picture<'a>(&'a self, item: &'a Item) -> Picture<'a> {
-        Box::pin(crate::showcase::find_picture(&self.data.http, item))
+        Box::pin(std::future::ready(crate::showcase::find_picture(
+            &self.data.db(),
+            item,
+        )))
     }
 
     fn announce(&self, showcase_id: i64) -> bool {
@@ -1035,7 +1040,10 @@ mod tests {
     #[tokio::test]
     async fn outsiders_and_bad_codes_get_no_session() {
         let s = server().await;
-        assert_eq!(s.sign_in("nope").await, ("/#signin-failed".to_string(), None));
+        assert_eq!(
+            s.sign_in("nope").await,
+            ("/#signin-failed".to_string(), None)
+        );
         *s.membership.lock().unwrap() = Membership::NotMember;
         assert_eq!(
             s.sign_in("good").await,
@@ -1123,7 +1131,9 @@ mod tests {
         );
         let add = json!({ "action": "add", "text": text, "source": "dropped", "post": true });
         for path in ["/api/showcase", "/api/showcase/preview"] {
-            let got = post(path, "https://evil.example", add.clone()).await.unwrap();
+            let got = post(path, "https://evil.example", add.clone())
+                .await
+                .unwrap();
             assert_eq!(got.status(), 403, "{path}");
         }
         let seen = post("/api/showcase/preview", ours, json!({ "text": text }))
@@ -1136,12 +1146,17 @@ mod tests {
         }
         let one_more = post("/api/showcase", ours, add).await.unwrap();
         assert_eq!(one_more.status(), 429);
-        let listed: serde_json::Value = s.get("/api/showcase", &session).await.json().await.unwrap();
+        let listed: serde_json::Value =
+            s.get("/api/showcase", &session).await.json().await.unwrap();
         assert_eq!(listed["items"][0]["item"]["name"], "Headhunter");
         let id = listed["items"][0]["id"].clone();
-        let gone = post("/api/showcase", ours, json!({ "action": "remove", "id": id }))
-            .await
-            .unwrap();
+        let gone = post(
+            "/api/showcase",
+            ours,
+            json!({ "action": "remove", "id": id }),
+        )
+        .await
+        .unwrap();
         assert_eq!(gone.status(), 200);
         assert_eq!(s.get("/api/showcase", "").await.status(), 401);
     }

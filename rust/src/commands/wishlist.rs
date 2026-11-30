@@ -217,7 +217,7 @@ fn card_for(entry: &CatalogEntry, wanted: &str) -> UniqueCard {
                 ("Class".into(), or_dash(&entry.item_class), true),
                 ("Wanted by".into(), wanted.into(), false),
             ],
-            footer: "Data & images: poe2wiki.net".into(),
+            footer: "Data & images: GGG and RePoE".into(),
             thumbnail: None,
             ..Default::default()
         },
@@ -225,7 +225,7 @@ fn card_for(entry: &CatalogEntry, wanted: &str) -> UniqueCard {
     }
 }
 
-/// Attach the picture, if we got one (Discord's image proxy can't fetch from the wiki).
+/// Attach the picture, if we got one (only RePoE pictures are fetched).
 pub fn finish_unique(card: UniqueCard, image: Option<Vec<u8>>) -> Reply {
     let mut card = card.card;
     let attachment = image.filter(|d| !d.is_empty()).map(|d| {
@@ -331,7 +331,7 @@ pub async fn unique(
         Err(reply) => return send(ctx, reply).await,
     };
     ctx.defer_ephemeral().await?;
-    let image = if card.image_url.is_empty() {
+    let image = if !crate::site::picture_allowed(&card.image_url) {
         None
     } else {
         fetch_image(Some(&data.http), &card.image_url).await
@@ -420,7 +420,7 @@ mod tests {
         assert_eq!(e.title, "Headhunter");
         assert_eq!(e.url, hh_entry().wiki_url);
         assert_eq!(e.colour, (175, 96, 37));
-        // picture is attached by the bot (Discord can't hotlink the wiki)
+        // picture is attached by the bot, not hotlinked
         assert_eq!(e.thumbnail.as_deref(), Some("attachment://unique.png"));
         assert_eq!(r.attachment.as_ref().unwrap().0, "unique.png");
         assert!(r.ephemeral);
@@ -437,7 +437,7 @@ mod tests {
                 ("Wanted by", "Nobody's looking for this right now.", false)
             ]
         );
-        assert_eq!(e.footer, "Data & images: poe2wiki.net");
+        assert_eq!(e.footer, "Data & images: GGG and RePoE");
 
         lock_db(&db)
             .upsert_build(5, "a", "s", &[hh_count(2)], "", "")

@@ -11,7 +11,10 @@ use poise::serenity_prelude as serenity;
 use serenity::{ChannelId, CreateAllowedMentions, CreateAttachment, MessageId};
 
 use crate::card_image;
-use crate::commands::{card_embed, MAX_CHOICES, MAX_LABEL, Reply, author_id, autocomplete, clip, contains_ci, is_admin, name_fn, send};
+use crate::commands::{
+    MAX_CHOICES, MAX_LABEL, Reply, author_id, autocomplete, card_embed, clip, contains_ci,
+    is_admin, name_fn, send,
+};
 use crate::db::{Database, Showcase};
 use crate::showcase::{self, MAX_NOTE, MAX_TEXT, Source};
 use crate::state::{Context, Error, lock_db};
@@ -54,9 +57,7 @@ pub async fn add(
         Ok(i) => i,
         Err(e) => return send(ctx, Reply::private(e.to_string())).await,
     };
-    let picture = showcase::find_picture(&ctx.data().http, &item)
-        .await
-        .unwrap_or_default();
+    let picture = showcase::find_picture(&ctx.data().db(), &item).unwrap_or_default();
     let uid = author_id(ctx);
     let id = lock_db(&ctx.data().db).add_showcase(uid, &text, how.as_str(), &note, &picture)?;
     let poster = showcase::Poster {
@@ -187,7 +188,14 @@ const FOUND_TOPIC: &str = "Found a unique? Hover it in game, press Ctrl+C and pa
 /// Make sure the showcase and found-uniques channels exist (see [`ensure_one`]).
 pub async fn ensure_channel(ctx: &serenity::Context, data: &crate::state::Data) {
     ensure_one(ctx, data, CHANNEL_KEY, CHANNEL_NAME, SHOWCASE_TOPIC).await;
-    ensure_one(ctx, data, FOUND_CHANNEL_KEY, FOUND_CHANNEL_NAME, FOUND_TOPIC).await;
+    ensure_one(
+        ctx,
+        data,
+        FOUND_CHANNEL_KEY,
+        FOUND_CHANNEL_NAME,
+        FOUND_TOPIC,
+    )
+    .await;
 }
 
 /// Keep the channel saved under `key` if it still exists, else use a text channel called
@@ -267,7 +275,9 @@ pub fn log_found_paste(db: &Mutex<Database>, uid: i64, unique: &str) -> Result<F
     let db = lock_db(db);
     let key = unique.trim().to_lowercase();
     let needs = db.remaining_needs()?;
-    let mine = needs.iter().find(|n| n.owner_id == uid && n.name.to_lowercase() == key);
+    let mine = needs
+        .iter()
+        .find(|n| n.owner_id == uid && n.name.to_lowercase() == key);
     let mut wanters: Vec<i64> = needs
         .iter()
         .filter(|n| n.owner_id != uid && n.name.to_lowercase() == key)
@@ -276,8 +286,16 @@ pub fn log_found_paste(db: &Mutex<Database>, uid: i64, unique: &str) -> Result<F
     wanters.sort_unstable();
     wanters.dedup();
     if db.found_recently(uid, unique, REPEAT_MINUTES)? {
-        let name = mine.map(|n| n.name.clone()).unwrap_or_else(|| unique.trim().to_string());
-        return Ok(FoundPaste { name, own: false, left: 0, wanters, repeat: true });
+        let name = mine
+            .map(|n| n.name.clone())
+            .unwrap_or_else(|| unique.trim().to_string());
+        return Ok(FoundPaste {
+            name,
+            own: false,
+            left: 0,
+            wanters,
+            repeat: true,
+        });
     }
     let (name, own, left) = match mine {
         Some(n) => {
@@ -292,7 +310,13 @@ pub fn log_found_paste(db: &Mutex<Database>, uid: i64, unique: &str) -> Result<F
             (unique.trim().to_string(), false, 0)
         }
     };
-    Ok(FoundPaste { name, own, left, wanters, repeat: false })
+    Ok(FoundPaste {
+        name,
+        own,
+        left,
+        wanters,
+        repeat: false,
+    })
 }
 
 /// The line posted above the found card. Players are written as plain names, never as
@@ -308,7 +332,9 @@ pub fn found_lead(finder: &str, f: &FoundPaste, name_of: &dyn Fn(i64) -> String)
 
 /// A display name with Markdown and mention characters taken out.
 fn plain(name: &str) -> String {
-    name.chars().filter(|c| !matches!(c, '*' | '_' | '`' | '@' | '<' | '>' | '~' | '|')).collect()
+    name.chars()
+        .filter(|c| !matches!(c, '*' | '_' | '`' | '@' | '<' | '>' | '~' | '|'))
+        .collect()
 }
 
 /// " Off their wishlist. Also on the wishlist of Lar Ping." (empty when neither applies).
@@ -329,7 +355,11 @@ pub fn found_suffix(f: &FoundPaste, name_of: &dyn Fn(i64) -> String) -> String {
 }
 
 /// Reply in the channel with why a paste couldn't be used, and remove the reply after a while.
-async fn complain(ctx: &serenity::Context, msg: &serenity::Message, text: &str) -> Result<(), Error> {
+async fn complain(
+    ctx: &serenity::Context,
+    msg: &serenity::Message,
+    text: &str,
+) -> Result<(), Error> {
     let reply = msg
         .channel_id
         .send_message(
@@ -370,9 +400,7 @@ async fn on_found_message(
     }
     let uid = msg.author.id.get() as i64;
     let found = log_found_paste(&data.db, uid, &item.name)?;
-    let picture = showcase::find_picture(&data.http, &item)
-        .await
-        .unwrap_or_default();
+    let picture = showcase::find_picture(&data.db(), &item).unwrap_or_default();
     let poster = showcase::Poster {
         name: data.name_of(ctx, uid),
         build: main_build(&data.db, uid),
@@ -424,7 +452,9 @@ async fn on_found_message(
         }
     }
     if let Err(e) = msg.delete(&ctx.http).await {
-        tracing::warn!("Found uniques: couldn't delete the pasted item (needs Manage Messages): {e}");
+        tracing::warn!(
+            "Found uniques: couldn't delete the pasted item (needs Manage Messages): {e}"
+        );
     }
     if found.own {
         data.refresh_list(ctx).await;
@@ -460,9 +490,7 @@ pub async fn on_message(
         Err(e) => return complain(ctx, msg, &e.to_string()).await,
     };
     let how = showcase::guess_source(&item, &note);
-    let picture = showcase::find_picture(&data.http, &item)
-        .await
-        .unwrap_or_default();
+    let picture = showcase::find_picture(&data.db(), &item).unwrap_or_default();
     let uid = msg.author.id.get() as i64;
     let id = lock_db(&data.db).add_showcase(uid, &text, how.as_str(), &note, &picture)?;
     let poster = showcase::Poster {
@@ -681,11 +709,17 @@ async fn remove_autocomplete(
     current: &str,
 ) -> serenity::CreateAutocompleteResponse {
     let names = name_fn(ctx);
-    let c = remove_choices(&ctx.data().db, author_id(ctx), is_admin(ctx), current, &names)
-        .unwrap_or_else(|e| {
-            tracing::error!("Autocomplete for /showcase remove failed: {e}");
-            Vec::new()
-        });
+    let c = remove_choices(
+        &ctx.data().db,
+        author_id(ctx),
+        is_admin(ctx),
+        current,
+        &names,
+    )
+    .unwrap_or_else(|e| {
+        tracing::error!("Autocomplete for /showcase remove failed: {e}");
+        Vec::new()
+    });
     autocomplete(c)
 }
 
@@ -724,7 +758,10 @@ mod tests {
         let container = &post["components"][0];
         assert_eq!(container["type"], 17);
         assert_eq!(container["accent_color"], 0x00e2_c060);
-        assert_eq!(container["components"][0]["content"], "**Zed** crafted a **Wrath Call**");
+        assert_eq!(
+            container["components"][0]["content"],
+            "**Zed** crafted a **Wrath Call**"
+        );
         let picture = &container["components"][1]["items"][0]["media"]["url"];
         assert_eq!(picture, "attachment://card.png");
     }
@@ -733,14 +770,24 @@ mod tests {
     fn found_paste_marks_own_list_and_names_wanters() {
         use crate::commands::testutil::{hh, hh_count};
         let db = db();
-        lock_db(&db).upsert_build(7, "Main", "s", &[hh_count(2)], "", "").unwrap();
-        lock_db(&db).upsert_build(8, "Alt", "s", &[hh()], "", "").unwrap();
+        lock_db(&db)
+            .upsert_build(7, "Main", "s", &[hh_count(2)], "", "")
+            .unwrap();
+        lock_db(&db)
+            .upsert_build(8, "Alt", "s", &[hh()], "", "")
+            .unwrap();
 
         // On the finder's own list: marked found like /found, the other wanter is named.
         let f = log_found_paste(&db, 7, "headhunter").unwrap();
         assert_eq!(
             f,
-            FoundPaste { name: "Headhunter".into(), own: true, left: 1, wanters: vec![8], repeat: false }
+            FoundPaste {
+                name: "Headhunter".into(),
+                own: true,
+                left: 1,
+                wanters: vec![8],
+                repeat: false
+            }
         );
         // Pasting it again straight away (say in the other channel) doesn't count twice.
         let again = log_found_paste(&db, 7, "Headhunter").unwrap();
@@ -760,7 +807,10 @@ mod tests {
         assert!(!f.own && f.left == 0);
         assert_eq!(f.wanters, vec![7, 8]);
         let f = log_found_paste(&db, 9, "Astramentis").unwrap();
-        assert_eq!(found_lead("Kesh", &f, &names), "**Kesh** found **Astramentis**.");
+        assert_eq!(
+            found_lead("Kesh", &f, &names),
+            "**Kesh** found **Astramentis**."
+        );
         let recent: Vec<(i64, String)> = lock_db(&db)
             .recent_found(10)
             .unwrap()
@@ -786,14 +836,20 @@ mod tests {
     #[test]
     fn remove_own_only_unless_admin() {
         let db = db();
-        let id = lock_db(&db).add_showcase(7, ITEM, "dropped", "", "").unwrap();
+        let id = lock_db(&db)
+            .add_showcase(7, ITEM, "dropped", "", "")
+            .unwrap();
         lock_db(&db).set_showcase_message(id, 11, 22).unwrap();
 
         let c = remove_choices(&db, 7, false, "", &name_of).unwrap();
         assert_eq!(c.len(), 1);
         assert!(c[0].0.starts_with("Headhunter (Heavy Belt) \u{b7} "));
         assert_eq!(c[0].1, id.to_string());
-        assert!(remove_choices(&db, 8, false, "", &name_of).unwrap().is_empty());
+        assert!(
+            remove_choices(&db, 8, false, "", &name_of)
+                .unwrap()
+                .is_empty()
+        );
         let admin = remove_choices(&db, 8, true, "", &name_of).unwrap();
         assert!(admin[0].0.ends_with("\u{b7} 7"));
 

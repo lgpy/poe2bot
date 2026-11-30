@@ -19,8 +19,8 @@ pub mod wishlist;
 use poise::CreateReply;
 use serenity::all::{
     Colour, CreateActionRow, CreateAllowedMentions, CreateAttachment, CreateAutocompleteResponse,
-    CreateEmbed, CreateEmbedAuthor, CreateEmbedFooter, CreateInteractionResponseMessage, CreateSelectMenu,
-    CreateSelectMenuKind, CreateSelectMenuOption, Message, ReactionType,
+    CreateEmbed, CreateEmbedAuthor, CreateEmbedFooter, CreateInteractionResponseMessage,
+    CreateSelectMenu, CreateSelectMenuKind, CreateSelectMenuOption, Message, ReactionType,
 };
 
 use crate::housekeeping::KEEP_ID;

@@ -69,14 +69,14 @@ use sha2::{Digest, Sha256};
 use crate::catalog::CatalogEntry;
 use crate::classes::{CLASSES, from_game_id};
 use crate::db::{Database, Need, RosterRow, Showcase, key};
-use crate::showcase;
-use crate::underlines;
 use crate::icons::{ICON_FILES, class_icon_files};
 use crate::ladder;
 use crate::mechanics::MECHANICS;
 use crate::pob::SLOT_ORDER;
+use crate::showcase;
 use crate::sources::{HttpGet, fetch_image};
 use crate::state::{Error, lock_db};
+use crate::underlines;
 
 /// The page, written into the site folder on every export. It and the next two are built from
 /// site/app by `npm run build`; build.rs stops a build with a stale or missing page.
@@ -101,16 +101,45 @@ macro_rules! guide_files {
 /// The home page's command animations and their still pictures, and the Gear guide's slot
 /// pictures, published under img/guide/.
 pub const GUIDE_FILES: [(&str, &[u8]); 28] = guide_files!(
-    "builds.gif", "builds.png", "uniques.gif", "uniques.png",
-    "showcase.gif", "showcase.png", "farms.gif", "farms.png",
-    "gear-bow.png", "gear-wand.png", "gear-offhand.png", "gear-focus.png", "gear-helmet.png",
-    "gear-body.png", "gear-belt.png", "gear-ring.png", "gear-ringb.png",
-    "gear-amulet.png", "gear-gloves.png", "gear-boots.png", "gear-lifeflask.png",
-    "gear-manaflask.png", "gear-charma.png", "gear-charmb.png", "gear-charmc.png",
-    "exalted-orb.png", "video-beginner.png", "video-act1.png"
+    "builds.gif",
+    "builds.png",
+    "uniques.gif",
+    "uniques.png",
+    "showcase.gif",
+    "showcase.png",
+    "farms.gif",
+    "farms.png",
+    "gear-bow.png",
+    "gear-wand.png",
+    "gear-offhand.png",
+    "gear-focus.png",
+    "gear-helmet.png",
+    "gear-body.png",
+    "gear-belt.png",
+    "gear-ring.png",
+    "gear-ringb.png",
+    "gear-amulet.png",
+    "gear-gloves.png",
+    "gear-boots.png",
+    "gear-lifeflask.png",
+    "gear-manaflask.png",
+    "gear-charma.png",
+    "gear-charmb.png",
+    "gear-charmc.png",
+    "exalted-orb.png",
+    "video-beginner.png",
+    "video-act1.png"
 );
 /// Only wiki links starting with this are published.
 pub const WIKI_PREFIX: &str = "https://www.poe2wiki.net/";
+/// Where RePoE's item pictures live; the pictures people see come from here.
+pub use crate::catalog::ART_PREFIX;
+
+/// Whether a picture may be downloaded: only from RePoE. The bot never fetches from the wiki
+/// (Cloudflare blocks the server), so old wiki URLs wait for the next catalog refresh.
+pub fn picture_allowed(url: &str) -> bool {
+    url.starts_with(ART_PREFIX)
+}
 /// A picture that failed to download is retried after this long.
 pub const IMAGE_RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 /// How often the snapshot is rebuilt (files are only rewritten when it changed).
@@ -342,7 +371,10 @@ impl Rows {
         let needs = db.remaining_needs()?;
         let found = db.recent_found(FOUND_LIMIT)?;
         let mut catalog = HashMap::new();
-        let names = needs.iter().map(|n| &n.name).chain(found.iter().map(|f| &f.1));
+        let names = needs
+            .iter()
+            .map(|n| &n.name)
+            .chain(found.iter().map(|f| &f.1));
         for name in names {
             let k = key(name);
             if catalog.contains_key(&k) {
@@ -360,7 +392,9 @@ impl Rows {
             found,
             showcases: db.showcases(SHOWCASE_LIMIT)?,
             ladder: db.ladder()?,
-            ladder_changed_at: db.get_setting(ladder::CHANGED_KEY)?.filter(|v| !v.is_empty()),
+            ladder_changed_at: db
+                .get_setting(ladder::CHANGED_KEY)?
+                .filter(|v| !v.is_empty()),
             accounts: db.accounts()?,
             salt: key_salt(db)?,
         })
@@ -468,7 +502,11 @@ pub fn wanted_images(rows: &Rows) -> Vec<(String, String)> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for (_, g) in groups(rows) {
-        let Some(url) = g.entry.and_then(|e| non_empty(&e.image_url)) else {
+        let Some(url) = g
+            .entry
+            .and_then(|e| non_empty(&e.image_url))
+            .filter(|u| picture_allowed(u))
+        else {
             continue;
         };
         let s = slug(&display_name(&g));
@@ -481,7 +519,7 @@ pub fn wanted_images(rows: &Rows) -> Vec<(String, String)> {
         let Some(e) = rows.catalog.get(&key(name)) else {
             continue;
         };
-        let Some(url) = non_empty(&e.image_url) else {
+        let Some(url) = non_empty(&e.image_url).filter(|u| picture_allowed(u)) else {
             continue;
         };
         let s = slug(found_display_name(rows, name));
@@ -492,13 +530,26 @@ pub fn wanted_images(rows: &Rows) -> Vec<(String, String)> {
     out
 }
 
-/// The local picture slug for a showcase's wiki picture URL: its file name, slugged
-/// ("Slipstrike_Vest_inventory_icon.png" -> "slipstrike-vest-inventory-icon").
+/// The local picture slug for a showcase's picture URL. A wiki picture uses its file name,
+/// slugged ("Slipstrike_Vest_inventory_icon.png" -> "slipstrike-vest-inventory-icon"). A RePoE
+/// picture uses its whole path, since different folders reuse file names, plus a short hash of
+/// the exact URL so paths that slug the same still get their own file
+/// ("Art/2DItems/Rings/Basetypes/GoldRing.png" -> "art-2ditems-rings-basetypes-goldring-<hash>").
 pub fn showcase_image_slug(url: &str) -> Option<String> {
-    let file = url.rsplit('/').next()?;
-    let stem = file.strip_suffix(".png").unwrap_or(file);
-    let s = slug(stem);
-    (!s.is_empty()).then_some(s)
+    let Some(path) = url.strip_prefix(ART_PREFIX) else {
+        let name = url.rsplit('/').next()?;
+        let s = slug(name.strip_suffix(".png").unwrap_or(name));
+        return (!s.is_empty()).then_some(s);
+    };
+    let s = slug(path.strip_suffix(".png").unwrap_or(path));
+    if s.is_empty() {
+        return None;
+    }
+    let h = Sha256::digest(url.as_bytes());
+    Some(format!(
+        "{s}-{:02x}{:02x}{:02x}{:02x}",
+        h[0], h[1], h[2], h[3]
+    ))
 }
 
 /// (slug, picture URL) for every showcase with a wiki picture.
@@ -508,7 +559,7 @@ pub fn showcase_images(rows: &Rows) -> Vec<(String, String)> {
         .iter()
         .filter_map(|s| {
             let url = non_empty(&s.image_url)?.to_string();
-            if !url.starts_with(WIKI_PREFIX) {
+            if !picture_allowed(&url) {
                 return None;
             }
             let slug = showcase_image_slug(&url)?;
@@ -549,8 +600,7 @@ fn player_keys(salt: &str, owners: &BTreeSet<i64>) -> HashMap<i64, String> {
 
 /// Every player who appears on the site.
 fn owner_ids(rows: &Rows) -> BTreeSet<i64> {
-    rows
-        .needs
+    rows.needs
         .iter()
         .map(|n| n.owner_id)
         .chain(rows.roster.iter().map(|r| r.owner_id))
@@ -618,7 +668,7 @@ pub fn site_showcase(
         m.marked = underlines::mark(&m.text);
     }
     let image = non_empty(&s.image_url)
-        .filter(|u| u.starts_with(WIKI_PREFIX))
+        .filter(|u| picture_allowed(u))
         .and_then(showcase_image_slug)
         .map(|slug| item_image_path(&slug))
         .filter(|path| downloaded(path));
@@ -753,7 +803,12 @@ pub fn build_snapshot(
         .showcases
         .iter()
         .filter_map(|s| {
-            let downloaded = |path: &str| images.items.iter().any(|slug| item_image_path(slug) == path);
+            let downloaded = |path: &str| {
+                images
+                    .items
+                    .iter()
+                    .any(|slug| item_image_path(slug) == path)
+            };
             site_showcase(s, id(s.owner_id), downloaded)
         })
         .collect();
@@ -861,7 +916,14 @@ where
     let logo_dir = site_dir.join("img").join("site");
     let avatars_dir = site_dir.join("img").join("avatars");
     let guide_dir = site_dir.join("img").join("guide");
-    for d in [&items_dir, &mech_dir, &classes_dir, &logo_dir, &avatars_dir, &guide_dir] {
+    for d in [
+        &items_dir,
+        &mech_dir,
+        &classes_dir,
+        &logo_dir,
+        &avatars_dir,
+        &guide_dir,
+    ] {
         std::fs::create_dir_all(d)?;
     }
 
@@ -904,7 +966,10 @@ where
     {
         let st = lock_state(state);
         let now = Instant::now();
-        for (s, url) in wanted_images(&rows).into_iter().chain(showcase_images(&rows)) {
+        for (s, url) in wanted_images(&rows)
+            .into_iter()
+            .chain(showcase_images(&rows))
+        {
             if items_dir.join(format!("{s}.png")).is_file() {
                 images.items.insert(s);
             } else if !st.image_blocked(&url, now) {
@@ -1185,6 +1250,9 @@ mod tests {
         }
     }
 
+    const SLIPSTRIKE: &str =
+        "https://repoe-fork.github.io/poe2/Art/2DItems/Armours/BodyArmours/Basetypes/BodyDex06.png";
+
     fn entry(name: &str, base: &str, class: &str, slot: &str, image: &str) -> CatalogEntry {
         CatalogEntry {
             name: name.into(),
@@ -1205,7 +1273,7 @@ mod tests {
                 "Heavy Belt",
                 "Belt",
                 "Belt",
-                "https://img/hh.png",
+                "https://repoe-fork.github.io/poe2/hh.png",
             ),
         );
         catalog.insert(
@@ -1272,7 +1340,13 @@ mod tests {
     }
 
     fn snapshot(images: &Images) -> Value {
-        let d = build_snapshot(&rows(), images, &names, &no_username, "2026-11-21T12:00:00Z");
+        let d = build_snapshot(
+            &rows(),
+            images,
+            &names,
+            &no_username,
+            "2026-11-21T12:00:00Z",
+        );
         serde_json::to_value(&d).unwrap()
     }
 
@@ -1300,13 +1374,24 @@ mod tests {
         let mut r = rows();
         r.found = vec![
             (BIG, "headhunter".into(), "2026-11-21T12:00:00+00:00".into()),
-            (7, "Homemade Thing".into(), "2026-11-20T12:00:00+00:00".into()),
+            (
+                7,
+                "Homemade Thing".into(),
+                "2026-11-20T12:00:00+00:00".into(),
+            ),
         ];
         let images = Images {
             items: HashSet::from(["headhunter".to_string()]),
             ..Images::default()
         };
-        let v = serde_json::to_value(build_snapshot(&r, &images, &|_| "Someone".into(), &no_username, "x")).unwrap();
+        let v = serde_json::to_value(build_snapshot(
+            &r,
+            &images,
+            &|_| "Someone".into(),
+            &no_username,
+            "x",
+        ))
+        .unwrap();
         let f = v["found"].as_array().unwrap();
         assert_eq!(f.len(), 2);
         assert_eq!(f[0]["name"], "Headhunter");
@@ -1336,10 +1421,11 @@ Slipstrike Vest
 Item Level: 82
 --------
 +295(262-300) to Evasion Rating
-".into(),
+"
+                .into(),
                 source: "crafted".into(),
                 note: "lucky".into(),
-                image_url: "https://www.poe2wiki.net/images/a/ab/Slipstrike_Vest_inventory_icon.png".into(),
+                image_url: SLIPSTRIKE.into(),
                 channel_id: 0,
                 message_id: 0,
                 posted_at: "2026-11-28T12:58:00+00:00".into(),
@@ -1356,15 +1442,14 @@ Item Level: 82
                 posted_at: "2026-11-28T12:00:00+00:00".into(),
             },
         ];
+        let slip = showcase_image_slug(SLIPSTRIKE).unwrap();
         assert_eq!(
             showcase_images(&r),
-            [(
-                "slipstrike-vest-inventory-icon".to_string(),
-                "https://www.poe2wiki.net/images/a/ab/Slipstrike_Vest_inventory_icon.png".to_string()
-            )]
+            [(slip.clone(), SLIPSTRIKE.to_string())]
         );
         let mut images = Images::default();
-        let v = serde_json::to_value(build_snapshot(&r, &images, &names, &no_username, "t")).unwrap();
+        let v =
+            serde_json::to_value(build_snapshot(&r, &images, &names, &no_username, "t")).unwrap();
         let sc = v["showcase"].as_array().unwrap();
         assert_eq!(sc.len(), 1, "unreadable items are skipped");
         assert_eq!(sc[0]["player"], k(1));
@@ -1374,9 +1459,10 @@ Item Level: 82
         assert_eq!(sc[0]["item"]["rarity"], "rare");
         assert_eq!(sc[0]["item"]["mods"][0]["text"], "+295 to Evasion Rating");
         assert_eq!(sc[0]["item"]["mods"][0]["tier"], Value::Null);
-        images.items.insert("slipstrike-vest-inventory-icon".into());
-        let v = serde_json::to_value(build_snapshot(&r, &images, &names, &no_username, "t")).unwrap();
-        assert_eq!(v["showcase"][0]["image"], "img/items/slipstrike-vest-inventory-icon.png");
+        images.items.insert(slip.clone());
+        let v =
+            serde_json::to_value(build_snapshot(&r, &images, &names, &no_username, "t")).unwrap();
+        assert_eq!(v["showcase"][0]["image"], item_image_path(&slip));
     }
 
     #[test]
@@ -1512,6 +1598,32 @@ Item Level: 82
     }
 
     #[test]
+    fn picture_slugs_and_allowed_hosts() {
+        let wiki = "https://www.poe2wiki.net/images/a/ab/Slipstrike_Vest_inventory_icon.png";
+        assert_eq!(
+            showcase_image_slug(wiki).as_deref(),
+            Some("slipstrike-vest-inventory-icon")
+        );
+        let a = format!("{ART_PREFIX}Art/2DItems/Rings/Basetypes/GoldRing.png");
+        let b = format!("{ART_PREFIX}Art/2DItems/Rings/Uniques/GoldRing.png");
+        assert!(
+            showcase_image_slug(&a)
+                .unwrap()
+                .starts_with("art-2ditems-rings-basetypes-goldring-")
+        );
+        assert_ne!(showcase_image_slug(&a), showcase_image_slug(&b));
+        // paths that slug the same still get different files
+        let c = format!("{ART_PREFIX}Art/A-B/C.png");
+        let d = format!("{ART_PREFIX}Art/A/B-C.png");
+        assert_ne!(showcase_image_slug(&c), showcase_image_slug(&d));
+        assert!(picture_allowed(&a) && !picture_allowed(wiki));
+        assert!(!picture_allowed("https://evil.example/Art/x.png"));
+        assert!(!picture_allowed(
+            "https://repoe-fork.github.io.evil.example/x.png"
+        ));
+    }
+
+    #[test]
     fn only_poe2wiki_links_are_published() {
         let mut r = rows();
         for (url, kept) in [
@@ -1522,8 +1634,14 @@ Item Level: 82
             ("https://www.poe2wiki.net/wiki/Headhunter", true),
         ] {
             r.catalog.get_mut("headhunter").unwrap().wiki_url = url.into();
-            let v =
-                serde_json::to_value(build_snapshot(&r, &Images::default(), &names, &no_username, "t")).unwrap();
+            let v = serde_json::to_value(build_snapshot(
+                &r,
+                &Images::default(),
+                &names,
+                &no_username,
+                "t",
+            ))
+            .unwrap();
             let got = &item(&v, "Headhunter")["wiki_url"];
             if kept {
                 assert_eq!(got, url);
@@ -1555,7 +1673,10 @@ Item Level: 82
         assert_eq!(monk["icon"], "img/classes/monk.png");
         assert_eq!(
             wanted_images(&rows()),
-            vec![("headhunter".to_string(), "https://img/hh.png".to_string())]
+            vec![(
+                "headhunter".to_string(),
+                "https://repoe-fork.github.io/poe2/hh.png".to_string()
+            )]
         );
     }
 
@@ -1678,8 +1799,14 @@ Item Level: 82
         ] {
             let mut r = rows();
             r.roster[0].link = Some(link.to_string());
-            let v =
-                serde_json::to_value(build_snapshot(&r, &Images::default(), &names, &no_username, "t")).unwrap();
+            let v = serde_json::to_value(build_snapshot(
+                &r,
+                &Images::default(),
+                &names,
+                &no_username,
+                "t",
+            ))
+            .unwrap();
             assert_eq!(v["builds"][0]["link"], json!(want), "{link}");
         }
     }
@@ -1698,7 +1825,13 @@ Item Level: 82
 
     #[test]
     fn data_json_has_no_discord_ids() {
-        let d = build_snapshot(&rows(), &Images::default(), &names, &no_username, "2026-11-21T12:00:00Z");
+        let d = build_snapshot(
+            &rows(),
+            &Images::default(),
+            &names,
+            &no_username,
+            "2026-11-21T12:00:00Z",
+        );
         let text = serde_json::to_string_pretty(&d).unwrap();
         assert!(!has_snowflake(&text), "{text}");
         assert!(!text.contains(&BIG.to_string()));
@@ -1706,7 +1839,14 @@ Item Level: 82
         // a farmer of a retired mechanic gets no key
         let mut r = rows();
         r.farms.push((999, "Pinnacle Bosses".into()));
-        let v = serde_json::to_value(build_snapshot(&r, &Images::default(), &names, &no_username, "t")).unwrap();
+        let v = serde_json::to_value(build_snapshot(
+            &r,
+            &Images::default(),
+            &names,
+            &no_username,
+            "t",
+        ))
+        .unwrap();
         assert_eq!(v["players"].as_object().unwrap().len(), 2);
     }
 
@@ -1745,7 +1885,9 @@ Item Level: 82
         assert!(APP_JS.contains("poe2wiki.net"));
         // one script and one stylesheet, both our own files
         assert_eq!(INDEX_HTML.matches("<script").count(), 1);
-        assert!(INDEX_HTML.contains("<script type=\"module\" crossorigin src=\"./app.js\"></script>"));
+        assert!(
+            INDEX_HTML.contains("<script type=\"module\" crossorigin src=\"./app.js\"></script>")
+        );
         assert!(INDEX_HTML.contains("href=\"./app.css\""));
         // no inline event handlers or script links, so script-src 'self' is enough
         let page = INDEX_HTML.to_lowercase();
@@ -1823,7 +1965,7 @@ Item Level: 82
             "Ring",
             "Ring",
             "Ring",
-            &format!("https://img/{tag}/{n}.png"),
+            &format!("https://repoe-fork.github.io/poe2/{tag}/{n}.png"),
         )
     }
 
@@ -1856,9 +1998,18 @@ Item Level: 82
 
         // first pass: only MAX_NEW_IMAGES downloads (a 13th canned call would panic)
         let http = FakeHttp::new((0..MAX_NEW_IMAGES).map(|_| png()).collect());
-        let wrote = export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
-            .await
-            .unwrap();
+        let wrote = export_site(
+            &site.0,
+            &db,
+            Some(&http),
+            &classes.0,
+            &state,
+            name,
+            no_avatar,
+            no_username,
+        )
+        .await
+        .unwrap();
         assert!(wrote);
         assert_eq!(*http.calls.lock().unwrap(), MAX_NEW_IMAGES);
         assert_eq!(
@@ -1930,30 +2081,66 @@ Item Level: 82
         // second pass fetches the last two; the snapshot changed (two more images)
         let http = FakeHttp::new(vec![png(), png()]);
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
-                .await
-                .unwrap()
+            export_site(
+                &site.0,
+                &db,
+                Some(&http),
+                &classes.0,
+                &state,
+                name,
+                no_avatar,
+                no_username
+            )
+            .await
+            .unwrap()
         );
         // third pass: nothing new -> nothing written, no downloads
         let http = FakeHttp::new(vec![]);
         assert!(
-            !export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
-                .await
-                .unwrap()
+            !export_site(
+                &site.0,
+                &db,
+                Some(&http),
+                &classes.0,
+                &state,
+                name,
+                no_avatar,
+                no_username
+            )
+            .await
+            .unwrap()
         );
         // a missing file forces a rewrite even if the data is the same
         std::fs::remove_file(site.0.join("data.json")).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
-                .await
-                .unwrap()
+            export_site(
+                &site.0,
+                &db,
+                Some(&http),
+                &classes.0,
+                &state,
+                name,
+                no_avatar,
+                no_username
+            )
+            .await
+            .unwrap()
         );
         // a data change is written
         lock_db(&db).set_farms(7, &["Breach".to_string()]).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
-                .await
-                .unwrap()
+            export_site(
+                &site.0,
+                &db,
+                Some(&http),
+                &classes.0,
+                &state,
+                name,
+                no_avatar,
+                no_username
+            )
+            .await
+            .unwrap()
         );
         let v: Value =
             serde_json::from_slice(&std::fs::read(site.0.join("data.json")).unwrap()).unwrap();
@@ -1961,9 +2148,18 @@ Item Level: 82
         // a missing app.js forces a rewrite too
         std::fs::remove_file(site.0.join("app.js")).unwrap();
         assert!(
-            export_site(&site.0, &db, Some(&http), &classes.0, &state, name, no_avatar, no_username)
-                .await
-                .unwrap()
+            export_site(
+                &site.0,
+                &db,
+                Some(&http),
+                &classes.0,
+                &state,
+                name,
+                no_avatar,
+                no_username
+            )
+            .await
+            .unwrap()
         );
         assert!(site.0.join("app.js").is_file());
     }
@@ -2024,9 +2220,18 @@ Item Level: 82
         let no_classes = PathBuf::from("definitely/not/a/real/dir");
         let name = |_: i64| "Jess".to_string();
         assert!(
-            export_site(&site.0, &db, Some(&http), &no_classes, &state, name, no_avatar, no_username)
-                .await
-                .unwrap()
+            export_site(
+                &site.0,
+                &db,
+                Some(&http),
+                &no_classes,
+                &state,
+                name,
+                no_avatar,
+                no_username
+            )
+            .await
+            .unwrap()
         );
         let v: Value =
             serde_json::from_slice(&std::fs::read(site.0.join("data.json")).unwrap()).unwrap();
@@ -2034,9 +2239,18 @@ Item Level: 82
         // the empty FakeHttp would panic if the bot tried again
         let http = FakeHttp::new(vec![]);
         assert!(
-            !export_site(&site.0, &db, Some(&http), &no_classes, &state, name, no_avatar, no_username)
-                .await
-                .unwrap()
+            !export_site(
+                &site.0,
+                &db,
+                Some(&http),
+                &no_classes,
+                &state,
+                name,
+                no_avatar,
+                no_username
+            )
+            .await
+            .unwrap()
         );
     }
 }

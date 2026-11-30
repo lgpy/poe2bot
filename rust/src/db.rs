@@ -80,6 +80,11 @@ CREATE TABLE IF NOT EXISTS accounts (
     account TEXT NOT NULL,
     owner_id INTEGER NOT NULL
 );
+-- Picture address for each unique and released base name (db::key of the name), for pasted items.
+CREATE TABLE IF NOT EXISTS art (
+    key TEXT PRIMARY KEY,
+    url TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ladder (
     rank INTEGER NOT NULL,
     account TEXT NOT NULL,
@@ -781,6 +786,42 @@ impl Database {
         tx.commit()
     }
 
+    /// Replace the whole name -> picture map (keys are `db::key` of the names).
+    pub fn replace_art(&self, art: &[(String, String)]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM art", [])?;
+        {
+            let mut stmt = tx.prepare("INSERT OR IGNORE INTO art (key, url) VALUES (?, ?)")?;
+            for (k, url) in art {
+                stmt.execute(params![k, url])?;
+            }
+        }
+        tx.commit()
+    }
+
+    pub fn art_count(&self) -> Result<i64> {
+        self.conn
+            .query_row("SELECT COUNT(*) FROM art", [], |r| r.get(0))
+    }
+
+    /// The picture for an item or base name, if the last catalog refresh found one.
+    pub fn art_get(&self, name: &str) -> Result<Option<String>> {
+        self.conn
+            .query_row("SELECT url FROM art WHERE key = ?", [key(name)], |r| {
+                r.get(0)
+            })
+            .optional()
+    }
+
+    /// Point one showcase at a different picture ("" for none).
+    pub fn set_showcase_image(&self, id: i64, image_url: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE showcases SET image_url = ? WHERE id = ?",
+            params![image_url, id],
+        )?;
+        Ok(())
+    }
+
     pub fn catalog_age_days(&self) -> Result<Option<f64>> {
         let count = self.catalog_count()?;
         let stamp = self.get_setting(CATALOG_KEY)?;
@@ -1059,13 +1100,20 @@ impl Database {
     pub fn backup_dated(&self) -> std::result::Result<String, String> {
         let main: String = self
             .conn
-            .query_row("SELECT file FROM pragma_database_list WHERE name = 'main'", [], |r| r.get(0))
+            .query_row(
+                "SELECT file FROM pragma_database_list WHERE name = 'main'",
+                [],
+                |r| r.get(0),
+            )
             .map_err(|e| e.to_string())?;
         if main.is_empty() {
             return Err("the database has no file to back up".into());
         }
         let path = std::path::Path::new(&main);
-        let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("poe2bot");
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("poe2bot");
         let stamp = Utc::now().format("%Y%m%d-%H%M%S");
         let target = path.with_file_name(format!("{stem}-backup-{stamp}.db"));
         let target = target.to_string_lossy().into_owned();
@@ -1090,7 +1138,12 @@ impl Database {
         // The stored ladder; account links and the league's address (a setting) stay.
         tx.execute("DELETE FROM ladder", [])?;
         tx.commit()?;
-        Ok(Wiped { builds, finds, showcases, farms })
+        Ok(Wiped {
+            builds,
+            finds,
+            showcases,
+            farms,
+        })
     }
 
     /// Log a unique someone found that wasn't on their own wishlist (shown in Recently found).
@@ -1105,7 +1158,8 @@ impl Database {
     /// True when this player logged this unique as found in the last `minutes` (from their
     /// wishlist or as a drop), so one item pasted in two channels counts once.
     pub fn found_recently(&self, owner_id: i64, name: &str, minutes: i64) -> Result<bool> {
-        let since = (Utc::now() - Duration::minutes(minutes)).to_rfc3339_opts(SecondsFormat::Secs, false);
+        let since =
+            (Utc::now() - Duration::minutes(minutes)).to_rfc3339_opts(SecondsFormat::Secs, false);
         let k = name.trim().to_lowercase();
         let n: i64 = self.conn.query_row(
             "SELECT (SELECT COUNT(*) FROM found WHERE owner_id = ?1 AND key = ?2 AND count > 0 AND updated_at >= ?3) \
@@ -1186,9 +1240,13 @@ impl Database {
 
     /// Delete a showcase; returns it if it existed.
     pub fn remove_showcase(&self, id: i64) -> Result<Option<Showcase>> {
-        let found = self.showcases(usize::MAX >> 1)?.into_iter().find(|s| s.id == id);
+        let found = self
+            .showcases(usize::MAX >> 1)?
+            .into_iter()
+            .find(|s| s.id == id);
         if found.is_some() {
-            self.conn.execute("DELETE FROM showcases WHERE id = ?", [id])?;
+            self.conn
+                .execute("DELETE FROM showcases WHERE id = ?", [id])?;
         }
         Ok(found)
     }
@@ -1504,9 +1562,13 @@ mod tests {
         db.add_drop(B, "Astramentis").unwrap();
         db.set_setting("list_channel_id", "42").unwrap();
         db.link_account(A, "miu#7776").unwrap();
-        db.add_showcase(A, "Item Class: Belts", "dropped", "", "").unwrap();
+        db.add_showcase(A, "Item Class: Belts", "dropped", "", "")
+            .unwrap();
         db.conn
-            .execute("INSERT INTO farms (owner_id, mechanic) VALUES (?, ?)", params![A, MECHANICS[0]])
+            .execute(
+                "INSERT INTO farms (owner_id, mechanic) VALUES (?, ?)",
+                params![A, MECHANICS[0]],
+            )
             .unwrap();
 
         let backup = db.backup_dated().unwrap();
@@ -1515,13 +1577,21 @@ mod tests {
 
         assert_eq!(
             db.wipe_player_data().unwrap(),
-            Wiped { builds: 1, finds: 2, showcases: 1, farms: 1 }
+            Wiped {
+                builds: 1,
+                finds: 2,
+                showcases: 1,
+                farms: 1
+            }
         );
         assert!(db.remaining_needs().unwrap().is_empty());
         assert!(db.recent_found(10).unwrap().is_empty());
         assert!(db.showcases(10).unwrap().is_empty());
         assert!(db.all_farms().unwrap().is_empty());
-        assert_eq!(db.get_setting("list_channel_id").unwrap().as_deref(), Some("42"));
+        assert_eq!(
+            db.get_setting("list_channel_id").unwrap().as_deref(),
+            Some("42")
+        );
         assert_eq!(db.account_owner("miu#7776").unwrap(), Some(A));
 
         // The backup still has everything.
@@ -1535,19 +1605,32 @@ mod tests {
     #[test]
     fn recent_found_newest_first() {
         let (_d, db) = setup();
-        db.mark_found(A, "Headhunter", FoundSource::Manual, 1).unwrap();
-        db.conn
-            .execute("UPDATE found SET updated_at = '2026-01-01T00:00:00+00:00'", [])
+        db.mark_found(A, "Headhunter", FoundSource::Manual, 1)
             .unwrap();
-        db.mark_found(A, "Mageblood", FoundSource::Manual, 1).unwrap();
+        db.conn
+            .execute(
+                "UPDATE found SET updated_at = '2026-01-01T00:00:00+00:00'",
+                [],
+            )
+            .unwrap();
+        db.mark_found(A, "Mageblood", FoundSource::Manual, 1)
+            .unwrap();
         db.mark_found(A, "Voices", FoundSource::Manual, 1).unwrap();
         db.unmark_found(A, "Voices").unwrap();
-        let got: Vec<String> = db.recent_found(10).unwrap().into_iter().map(|r| r.1).collect();
+        let got: Vec<String> = db
+            .recent_found(10)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.1)
+            .collect();
         assert_eq!(got, vec!["Mageblood".to_string(), "Headhunter".to_string()]);
         assert_eq!(db.recent_found(1).unwrap().len(), 1);
         // Drops nobody wishlisted show up too, without touching anyone's list.
         db.conn
-            .execute("UPDATE found SET updated_at = '2026-01-02T00:00:00+00:00'", [])
+            .execute(
+                "UPDATE found SET updated_at = '2026-01-02T00:00:00+00:00'",
+                [],
+            )
             .unwrap();
         db.add_drop(B, "Astramentis").unwrap();
         let got = db.recent_found(10).unwrap();

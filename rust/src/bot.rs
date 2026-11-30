@@ -428,7 +428,7 @@ async fn catalog_pass(ctx: &serenity::all::Context, data: &Arc<crate::state::Dat
     match data.refresh_catalog(ctx, false).await {
         Ok(_) => {}
         Err(e) if e.downcast_ref::<CatalogError>().is_some() => tracing::warn!(
-            "Couldn't refresh the unique list from the wiki ({e}); keeping the existing one."
+            "Couldn't refresh the unique list ({e}); keeping the existing one."
         ),
         Err(e) => tracing::error!(
             "Unexpected error refreshing the unique list; keeping the existing one: {e}"
