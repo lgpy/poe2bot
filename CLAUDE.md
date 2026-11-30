@@ -29,22 +29,27 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
   - `main.rs`: startup and `--wipe-player-data`
 - `docs/`: old design notes. `README.md`: user-facing command docs.
 
-## Build, test, restart
+## Where the live bot runs
+
+The live bot runs on a server, as a Dokploy Compose service (`compose.dokploy.yaml`; setup in
+`docs/dokploy.md`). **Don't start a copy anywhere else with the live bot token**: both would
+answer, and their data would drift apart. Any `poe2bot.db` on a PC is an old copy.
+
+- To update: push to `main`, wait for the GitHub Actions run to pass, then Deploy in Dokploy.
+  Pulling or building on a PC doesn't change the live bot.
+- Ask Eric before deploying, restarting or stopping it. It drops the bot offline briefly, and
+  everyone is signed out of the website.
+- Settings live in Dokploy's Environment tab. Add or change lines without removing the others.
+
+## Build and test
 
 - Tests: `cargo test --lib` in `rust/`. For the website, `npm run check` and `npm test` in
   `rust/site/app/`.
 - Website first: `npm ci` then `npm run build` in `rust/site/app/` (needs Node.js). Cargo needs
   its output, and `rust/build.rs` stops the build if `dist/` is missing or out of date. Page
-  changes reach the live site only after rebuilding both and restarting the bot.
-- Build: `cargo build --release`. Windows locks `rust\target\release\poe2bot.exe` while the bot
-  runs, so **stop the bot before building**.
-- The bot runs in its own window, started from the repo folder with
-  `powershell -NoExit -Command .\rust\target\release\poe2bot.exe`. To restart:
-  1. Stop `poe2bot.exe` and close its PowerShell window. Don't leave old `-NoExit` windows
-     lying around.
-  2. Run `cargo build --release`.
-  3. Start a new window the same way.
-- Ask Eric before restarting the bot. It drops the bot offline briefly.
+  changes reach the live site only after an update (see above).
+- Build: `cargo build --release`. If a test bot is running on a Windows PC, stop it first:
+  Windows locks `rust\target\release\poe2bot.exe`.
 - The bot needs the Message Content and Server Members intents switched on in the Discord
   Developer Portal. Without them it can't connect.
 
@@ -71,9 +76,10 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
 ## Launch-day wipe
 
 To clear all player data (builds, wishlists, found and drops, showcases, farm picks) while
-keeping PoE account links, channels, settings and the catalog: stop the bot, then run
-`rust\target\release\poe2bot.exe --wipe-player-data` and type `WIPE`. A dated backup is
-saved next to the DB first. Then start the bot normally. Don't run this unless Eric asks.
+keeping PoE account links, channels, settings and the catalog: stop the bot, run
+`poe2bot --wipe-player-data` **against the server's data volume** and type `WIPE`, then start
+the bot again. A dated backup is saved next to the DB first. Running it on a PC only clears the
+PC's old copy. Don't run this unless Eric asks.
 
 ## Eric's preferences
 

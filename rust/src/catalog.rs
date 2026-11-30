@@ -17,6 +17,9 @@ const UNIQUES_URL: &str = "https://repoe-fork.github.io/poe2/uniques.min.json";
 const BASE_ITEMS_URL: &str = "https://repoe-fork.github.io/poe2/base_items.min.json";
 /// GGG's trade data lists extra rune-themed copies of the same base.
 const BASE_PREFIXES: [&str; 2] = ["Runemastered ", "Runeforged "];
+/// At least this share of uniques must have their own picture, and a base with a picture, in
+/// RePoE's files. Less means RePoE answered with empty or partial data.
+const MIN_ART_PERCENT: usize = 80;
 
 const WEAPONS: &[&str] = &[
     "Bow",
@@ -290,14 +293,37 @@ pub async fn fetch_catalog(http: &impl HttpGet) -> Result<Catalog, CatalogError>
         get_json(http, UNIQUES_URL, "RePoE uniques").await?;
     let bases: BTreeMap<String, RepoeBase> =
         get_json(http, BASE_ITEMS_URL, "RePoE base items").await?;
-    build_catalog(trade, uniques, bases)
+    let (catalog, coverage) = build_catalog(trade, uniques, bases)?;
+    coverage.check()?;
+    Ok(catalog)
+}
+
+/// How many of the uniques RePoE's two files had pictures for.
+struct Coverage {
+    total: usize,
+    unique_art: usize,
+    base_art: usize,
+}
+
+impl Coverage {
+    fn check(&self) -> Result<(), CatalogError> {
+        for (what, found) in [("uniques", self.unique_art), ("base items", self.base_art)] {
+            if found * 100 < self.total * MIN_ART_PERCENT {
+                return Err(cerr(format!(
+                    "RePoE {what} had pictures for only {found} of {} uniques; looks incomplete",
+                    self.total
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
 fn build_catalog(
     trade: TradeData,
     uniques: BTreeMap<String, RepoeUnique>,
     bases: BTreeMap<String, RepoeBase>,
-) -> Result<Catalog, CatalogError> {
+) -> Result<(Catalog, Coverage), CatalogError> {
     // Unique name -> every base the trade list gives it, in order (first spelling of the name wins).
     let mut order: Vec<(String, Vec<String>)> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
@@ -342,10 +368,17 @@ fn build_catalog(
         }
     };
     let mut entries = Vec::with_capacity(order.len());
+    let mut coverage = Coverage {
+        total: order.len(),
+        unique_art: 0,
+        base_art: 0,
+    };
     for (name, bs) in order {
         let base = pick_base(&bs);
         let from_base = base_info.get(&base.to_lowercase());
         let from_unique = repoe.get(&name.to_lowercase());
+        coverage.unique_art += usize::from(from_unique.is_some_and(|u| !u.1.is_empty()));
+        coverage.base_art += usize::from(from_base.is_some_and(|b| !b.art.is_empty()));
         let raw_class = from_base
             .map(|b| b.item_class.as_str())
             .filter(|c| !c.is_empty())
@@ -377,7 +410,7 @@ fn build_catalog(
     for (name, b) in released {
         add_art(name, &b.art);
     }
-    Ok(Catalog { entries, art })
+    Ok((Catalog { entries, art }, coverage))
 }
 
 #[cfg(test)]
@@ -418,16 +451,15 @@ mod tests {
         Value::Object(rows.into_iter().collect())
     }
 
-    fn canned(
-        trade: Value,
-        uniques: Vec<(String, Value)>,
-        bases: Vec<(String, Value)>,
-    ) -> FakeHttp {
-        FakeHttp::new(vec![
-            Canned::Json(200, trade),
-            Canned::Json(200, obj(uniques)),
-            Canned::Json(200, obj(bases)),
-        ])
+    /// Builds from made-up sources, skipping the completeness check.
+    fn built(trade: Value, uniques: Vec<(String, Value)>, bases: Vec<(String, Value)>) -> Catalog {
+        build_catalog(
+            serde_json::from_value(trade).unwrap(),
+            serde_json::from_value(obj(uniques)).unwrap(),
+            serde_json::from_value(obj(bases)).unwrap(),
+        )
+        .unwrap()
+        .0
     }
 
     fn find<'a>(c: &'a Catalog, name: &str) -> &'a CatalogEntry {
@@ -549,7 +581,7 @@ mod tests {
                 "Art/2DItems/Belts/Cut.dds",
             ),
         ];
-        let c = fetch_catalog(&canned(tr, uniques, bases)).await.unwrap();
+        let c = built(tr, uniques, bases);
         let names: Vec<_> = c.entries.iter().map(|e| e.name.as_str()).collect();
         assert_eq!(
             names,
@@ -620,7 +652,7 @@ mod tests {
             base("Util Base", "UtilityFlask", "released", "Art/d.dds"),
             base("Sceptre Base", "Sceptre", "released", "Art/e.dds"),
         ];
-        let c = fetch_catalog(&canned(tr, vec![], bases)).await.unwrap();
+        let c = built(tr, vec![], bases);
         let got: Vec<_> = c
             .entries
             .iter()
@@ -642,7 +674,7 @@ mod tests {
     async fn class_falls_back_to_repoe_uniques() {
         let tr = trade(vec![t("Lonely", "Unknown Base")]);
         let uniques = vec![uniq("Lonely", "Amulet", "Art/l.dds", false)];
-        let c = fetch_catalog(&canned(tr, uniques, vec![])).await.unwrap();
+        let c = built(tr, uniques, vec![]);
         assert_eq!(c.entries[0].item_class, "Amulet");
         assert_eq!(c.entries[0].slot, "Amulet");
     }
@@ -654,7 +686,7 @@ mod tests {
             base("Twin", "Belt", "legacy", "Art/old.dds"),
             base("Twin", "Ring", "released", "Art/new.dds"),
         ];
-        let c = fetch_catalog(&canned(tr, vec![], bases)).await.unwrap();
+        let c = built(tr, vec![], bases);
         assert_eq!(c.entries[0].item_class, "Ring");
         assert!(c.entries[0].image_url.ends_with("/Art/new.png"));
     }
@@ -690,6 +722,40 @@ mod tests {
         assert_eq!(
             fetch_catalog(&http).await.unwrap_err().0,
             "RePoE base items returned HTTP 503"
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_or_partial_repoe_data_is_refused() {
+        let names = ["A", "B", "C", "D", "E"];
+        let tr = || trade(names.iter().map(|n| t(n, &format!("{n} Base"))).collect());
+        let uniques = |count: usize| {
+            let rows = names.iter().take(count);
+            obj(rows.map(|n| uniq(n, "Ring", "Art/u.dds", false)).collect())
+        };
+        let bases = |count: usize| {
+            let rows = names.iter().take(count);
+            obj(rows
+                .map(|n| base(&format!("{n} Base"), "Ring", "released", "Art/b.dds"))
+                .collect())
+        };
+        let fetch = async |u: Value, b: Value| {
+            let http = FakeHttp::new(vec![
+                Canned::Json(200, tr()),
+                Canned::Json(200, u),
+                Canned::Json(200, b),
+            ]);
+            fetch_catalog(&http).await
+        };
+        // 4 of 5 is exactly enough
+        assert_eq!(fetch(uniques(4), bases(4)).await.unwrap().entries.len(), 5);
+        assert_eq!(
+            fetch(uniques(3), bases(5)).await.unwrap_err().0,
+            "RePoE uniques had pictures for only 3 of 5 uniques; looks incomplete"
+        );
+        assert_eq!(
+            fetch(uniques(5), bases(0)).await.unwrap_err().0,
+            "RePoE base items had pictures for only 0 of 5 uniques; looks incomplete"
         );
     }
 
