@@ -2,7 +2,7 @@ import { isPlayerKey, nameOf, type LeagueData } from './data';
 
 // An empty hash is Home; #guide-<part> opens the guide at that part; #player-<key> is a player page.
 const PAGES = ['home', 'guide', 'resources'] as const;
-const TABS = ['leaderboard', 'wanted', 'builds', 'farms', 'players', 'showcase', 'found-all'] as const;
+const TABS = ['leaderboard', 'wanted', 'builds', 'farms', 'players', 'showcase', 'found-all', 'me', 'signin-failed', 'signin-not-member'] as const;
 export const GUIDE_PARTS = ['builds', 'gear', 'tips'] as const;
 
 export type Page = (typeof PAGES)[number] | 'board';
@@ -39,6 +39,7 @@ export function titleFor(route: Route, data: LeagueData | null): string | null {
     const who = playerKnown(data, route.player) ? nameOf(data, route.player) : 'Player not found';
     return `${who} \u{b7} Fat Ark League Board`;
   }
+  if (route.tab === 'me' || route.tab?.startsWith('signin-')) return 'My page \u{b7} Fat Ark';
   if (route.page === 'guide') return 'New Player \u{b7} Fat Ark';
   if (route.page === 'resources') return 'Resources \u{b7} Fat Ark';
   if (route.page === 'board') return 'League Board \u{b7} Fat Ark';

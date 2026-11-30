@@ -1,5 +1,6 @@
 import { getContext, setContext } from 'svelte';
 import { load, type LeagueData } from './data';
+import { readMe, type Me } from './me';
 
 export class AppState {
   status = $state<'loading' | 'ready' | 'error'>('loading');
@@ -28,6 +29,27 @@ export class AppState {
   returnFocus = $state(true);
   menuOpen = $state(false);
   searchOpen = $state(false);
+
+  /** Who is signed in. Null where there's no sign-in, as on the Cloudflare copy. */
+  me = $state.raw<Me | null>(null);
+
+  async fetchMe(): Promise<void> {
+    try {
+      const r = await fetch('api/me', { cache: 'no-store' });
+      this.me = r.ok ? readMe(await r.json()) : null;
+    } catch {
+      this.me = null;
+    }
+  }
+
+  async signOut(): Promise<void> {
+    try {
+      await fetch('auth/logout', { method: 'POST' });
+    } catch {
+      // Asking again below shows whether it worked.
+    }
+    await this.fetchMe();
+  }
 
   openDetails(idx: number): void {
     this.returnFocus = true;

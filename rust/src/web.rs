@@ -1,0 +1,745 @@
+//! The bot's own web server: the website, plus signing in with Discord so a server member can
+//! see their own page. Off unless `PUBLIC_URL` and `DISCORD_CLIENT_SECRET` are both in `.env`.
+//! The Cloudflare copy of the site has none of this, and the page hides sign-in there.
+//!
+//! Sessions are kept in memory, so restarting the bot signs everyone out. The browser only
+//! gets a random session token. Membership is checked again on every request.
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::PathBuf;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use axum::Router;
+use axum::extract::{Query, State};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use serde::Deserialize;
+use serde_json::json;
+
+pub const PUBLIC_URL_KEY: &str = "PUBLIC_URL";
+pub const SECRET_KEY: &str = "DISCORD_CLIENT_SECRET";
+pub const ADDR_KEY: &str = "WEB_ADDR";
+/// Only this computer can reach the server unless `WEB_ADDR` says otherwise.
+pub const DEFAULT_ADDR: &str = "127.0.0.1:8080";
+
+pub const SESSION_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const STATE_SECONDS: u64 = 10 * 60;
+/// One player's oldest session is dropped past this many.
+const MAX_SESSIONS_EACH: usize = 5;
+/// Most sign-ins sent on to Discord in a minute, from everyone together.
+const MAX_SIGNINS_A_MINUTE: usize = 30;
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct WebConfig {
+    /// The address people open, without a trailing slash.
+    pub public_url: String,
+    pub client_secret: String,
+    pub addr: String,
+}
+
+/// None when sign-in isn't set up at all; an error when it's half set up or unsafe.
+pub fn web_config<F>(get: F) -> Result<Option<WebConfig>, String>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    let value = |name: &str| get(name).unwrap_or_default().trim().to_string();
+    let (public_url, client_secret) = (value(PUBLIC_URL_KEY), value(SECRET_KEY));
+    if public_url.is_empty() && client_secret.is_empty() {
+        return Ok(None);
+    }
+    if public_url.is_empty() || client_secret.is_empty() {
+        return Err(format!("{PUBLIC_URL_KEY} and {SECRET_KEY} must both be set"));
+    }
+    let bad = || {
+        format!(
+            "{PUBLIC_URL_KEY} must be an address like https://name.example.org, with nothing \
+             after it (http is only allowed for localhost)"
+        )
+    };
+    let url = url::Url::parse(&public_url).map_err(|_| bad())?;
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1"));
+    let secure_enough = url.scheme() == "https" || (url.scheme() == "http" && local);
+    let origin_only = url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+        && url.username().is_empty()
+        && url.password().is_none();
+    if !secure_enough || !origin_only {
+        return Err(bad());
+    }
+    let addr = value(ADDR_KEY);
+    Ok(Some(WebConfig {
+        public_url: url.origin().ascii_serialization(),
+        client_secret,
+        addr: if addr.is_empty() {
+            DEFAULT_ADDR.to_string()
+        } else {
+            addr
+        },
+    }))
+}
+
+impl WebConfig {
+    /// The address to register in the Discord Developer Portal (OAuth2, Redirects).
+    pub fn redirect_uri(&self) -> String {
+        format!("{}/auth/callback", self.public_url)
+    }
+
+    fn secure(&self) -> bool {
+        self.public_url.starts_with("https://")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Membership {
+    /// On the server, with their display name.
+    Member(String),
+    NotMember,
+    /// The bot doesn't have the server's member list right now.
+    Unknown,
+}
+
+pub type Lookup<'a> = Pin<Box<dyn Future<Output = Result<i64, String>> + Send + 'a>>;
+
+/// What the server needs from Discord and the bot, so tests can stand in for both.
+pub trait Backend: Send + Sync + 'static {
+    /// Swap the code Discord sent back for the id of the person who signed in.
+    fn discord_id<'a>(&'a self, code: &'a str) -> Lookup<'a>;
+    fn membership(&self, user_id: i64) -> Membership;
+    /// The player's key in data.json.
+    fn player_key(&self, user_id: i64) -> Option<String>;
+    /// The bot's Discord application id.
+    fn client_id(&self) -> String;
+}
+
+struct Session {
+    user_id: i64,
+    expires: Instant,
+}
+
+pub struct Web {
+    cfg: WebConfig,
+    site_dir: PathBuf,
+    backend: Box<dyn Backend>,
+    sessions: Mutex<HashMap<String, Session>>,
+    signins: Mutex<Vec<Instant>>,
+}
+
+impl Web {
+    pub fn new(cfg: WebConfig, site_dir: PathBuf, backend: Box<dyn Backend>) -> Arc<Self> {
+        Arc::new(Self {
+            cfg,
+            site_dir,
+            backend,
+            sessions: Mutex::default(),
+            signins: Mutex::default(),
+        })
+    }
+
+    fn cookie_name(&self, kind: &str) -> String {
+        // "__Host-" makes the browser insist on https and this exact host.
+        let prefix = if self.cfg.secure() { "__Host-" } else { "" };
+        format!("{prefix}poe2bot_{kind}")
+    }
+
+    fn set_cookie(&self, kind: &str, value: &str, seconds: u64) -> HeaderValue {
+        let secure = if self.cfg.secure() { "; Secure" } else { "" };
+        let text = format!(
+            "{}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={seconds}{secure}",
+            self.cookie_name(kind)
+        );
+        HeaderValue::from_str(&text).expect("cookie values are hex")
+    }
+
+    fn cookie<'a>(&self, headers: &'a HeaderMap, kind: &str) -> Option<&'a str> {
+        let name = self.cookie_name(kind);
+        headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(';'))
+            .filter_map(|pair| pair.trim().split_once('='))
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v)
+    }
+
+    fn sessions(&self) -> MutexGuard<'_, HashMap<String, Session>> {
+        self.sessions.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn start_session(&self, user_id: i64) -> Option<String> {
+        let token = random_hex()?;
+        let now = Instant::now();
+        let mut sessions = self.sessions();
+        sessions.retain(|_, s| s.expires > now);
+        let mut theirs: Vec<(Instant, String)> = sessions
+            .iter()
+            .filter(|(_, s)| s.user_id == user_id)
+            .map(|(t, s)| (s.expires, t.clone()))
+            .collect();
+        theirs.sort();
+        let extra = (theirs.len() + 1).saturating_sub(MAX_SESSIONS_EACH);
+        for (_, old) in theirs.into_iter().take(extra) {
+            sessions.remove(&old);
+        }
+        let expires = now + SESSION_FOR;
+        sessions.insert(token.clone(), Session { user_id, expires });
+        Some(token)
+    }
+
+    /// The signed-in member's id and name. Someone who has left the server is signed out.
+    pub fn signed_in(&self, headers: &HeaderMap) -> Option<(i64, String)> {
+        let token = self.cookie(headers, "session")?;
+        let user_id = {
+            let sessions = self.sessions();
+            let session = sessions.get(token)?;
+            if session.expires <= Instant::now() {
+                return None;
+            }
+            session.user_id
+        };
+        match self.backend.membership(user_id) {
+            Membership::Member(name) => Some((user_id, name)),
+            Membership::NotMember => {
+                self.sessions().retain(|_, s| s.user_id != user_id);
+                None
+            }
+            Membership::Unknown => None,
+        }
+    }
+
+    fn allow_signin(&self) -> bool {
+        let mut recent = self.signins.lock().unwrap_or_else(|e| e.into_inner());
+        recent.retain(|at| at.elapsed() < Duration::from_secs(60));
+        let allowed = recent.len() < MAX_SIGNINS_A_MINUTE;
+        if allowed {
+            recent.push(Instant::now());
+        }
+        allowed
+    }
+}
+
+fn random_hex() -> Option<String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn redirect(to: &str, cookies: &[HeaderValue]) -> Response {
+    let Ok(to) = HeaderValue::from_str(to) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let mut response = StatusCode::SEE_OTHER.into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::LOCATION, to);
+    for cookie in cookies {
+        headers.append(header::SET_COOKIE, cookie.clone());
+    }
+    response
+}
+
+async fn login(State(web): State<Arc<Web>>) -> Response {
+    let Some(state) = random_hex() else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    let mut url = url::Url::parse("https://discord.com/oauth2/authorize").expect("fixed address");
+    url.query_pairs_mut()
+        .append_pair("client_id", &web.backend.client_id())
+        .append_pair("response_type", "code")
+        .append_pair("scope", "identify")
+        .append_pair("redirect_uri", &web.cfg.redirect_uri())
+        .append_pair("state", &state);
+    redirect(
+        url.as_str(),
+        &[web.set_cookie("state", &state, STATE_SECONDS)],
+    )
+}
+
+#[derive(Deserialize)]
+struct Callback {
+    code: Option<String>,
+    state: Option<String>,
+}
+
+async fn callback(
+    State(web): State<Arc<Web>>,
+    headers: HeaderMap,
+    Query(query): Query<Callback>,
+) -> Response {
+    let forget = web.set_cookie("state", "", 0);
+    let fail = |page: &str| redirect(&format!("/#{page}"), std::slice::from_ref(&forget));
+    // Only the browser that started this sign-in has the matching cookie.
+    let expected = web.cookie(&headers, "state").filter(|s| !s.is_empty());
+    if expected.is_none() || expected != query.state.as_deref() {
+        return fail("signin-failed");
+    }
+    // No code: they pressed Cancel on Discord's page.
+    let Some(code) = query.code.as_deref() else {
+        return fail("home");
+    };
+    if !web.allow_signin() {
+        return fail("signin-failed");
+    }
+    let user_id = match web.backend.discord_id(code).await {
+        Ok(id) => id,
+        Err(e) => {
+            tracing::warn!("Website sign-in failed: {e}");
+            return fail("signin-failed");
+        }
+    };
+    match web.backend.membership(user_id) {
+        Membership::Member(_) => {}
+        Membership::NotMember => return fail("signin-not-member"),
+        Membership::Unknown => return fail("signin-failed"),
+    }
+    let Some(token) = web.start_session(user_id) else {
+        return fail("signin-failed");
+    };
+    let session = web.set_cookie("session", &token, SESSION_FOR.as_secs());
+    redirect("/#me", &[forget, session])
+}
+
+async fn logout(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
+    // Stops another website signing people out.
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+    if origin != Some(web.cfg.public_url.as_str()) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if let Some(token) = web.cookie(&headers, "session") {
+        web.sessions().remove(token);
+    }
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .insert(header::SET_COOKIE, web.set_cookie("session", "", 0));
+    response
+}
+
+/// Who is looking at the page. Never includes a Discord id.
+async fn me(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
+    let body = match web.signed_in(&headers) {
+        Some((user_id, name)) => json!({
+            "signedIn": true,
+            "name": name,
+            "player": web.backend.player_key(user_id),
+        }),
+        None => json!({ "signedIn": false }),
+    };
+    ([(header::CACHE_CONTROL, "no-store")], axum::Json(body)).into_response()
+}
+
+/// The site folder, serving only the files publishing would upload.
+async fn site_file(State(web): State<Arc<Web>>, uri: Uri) -> Response {
+    let path = match uri.path() {
+        "/" => "index.html",
+        p => p.trim_start_matches('/'),
+    };
+    let Some(file) = crate::publish::public_file(&web.site_dir, path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(bytes) = tokio::fs::read(file).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let kind = match path.rsplit_once('.').map(|(_, e)| e) {
+        Some("html") => "text/html; charset=utf-8",
+        Some("js") => "text/javascript; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("json") => "application/json",
+        Some("png") => "image/png",
+        Some("gif") => "image/gif",
+        Some("ttf") => "font/ttf",
+        _ => "application/octet-stream",
+    };
+    let mut response = ([(header::CONTENT_TYPE, kind)], bytes).into_response();
+    if path == "data.json" {
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    }
+    response
+}
+
+/// The headers in the `/*` block of a Cloudflare `_headers` file.
+fn shared_headers(file: &str) -> Vec<(HeaderName, HeaderValue)> {
+    file.lines()
+        .skip_while(|line| line.trim_end() != "/*")
+        .skip(1)
+        .take_while(|line| line.starts_with(char::is_whitespace))
+        .filter_map(|line| line.trim().split_once(": "))
+        .filter_map(|(n, v)| Some((n.parse().ok()?, v.parse().ok()?)))
+        .collect()
+}
+
+/// Add the headers Cloudflare takes from `_headers` to every response.
+async fn security_headers(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .extend(shared_headers(crate::site::HEADERS));
+    response
+}
+
+pub fn router(web: Arc<Web>) -> Router {
+    Router::new()
+        .route("/auth/login", get(login))
+        .route("/auth/callback", get(callback))
+        .route("/auth/logout", post(logout))
+        .route("/api/me", get(me))
+        .fallback(get(site_file))
+        .layer(axum::middleware::map_response(security_headers))
+        .with_state(web)
+}
+
+/// Serve until the bot stops.
+pub async fn serve(web: Arc<Web>) -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind(&web.cfg.addr).await?;
+    tracing::info!(
+        "Website with sign-in at {} (listening on {}). Discord redirect address: {}",
+        web.cfg.public_url,
+        web.cfg.addr,
+        web.cfg.redirect_uri()
+    );
+    axum::serve(listener, router(web)).await
+}
+
+/// The real Discord and bot behind the server.
+pub struct BotBackend {
+    cfg: WebConfig,
+    client_id: String,
+    http: reqwest::Client,
+    cache: Arc<serenity::all::Cache>,
+    data: crate::state::BotData,
+}
+
+impl BotBackend {
+    pub fn new(
+        cfg: WebConfig,
+        client_id: String,
+        cache: Arc<serenity::all::Cache>,
+        data: crate::state::BotData,
+    ) -> reqwest::Result<Self> {
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(15))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        Ok(Self {
+            cfg,
+            client_id,
+            http,
+            cache,
+            data,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct Token {
+    access_token: String,
+}
+
+#[derive(Deserialize)]
+struct DiscordUser {
+    id: String,
+}
+
+impl Backend for BotBackend {
+    fn discord_id<'a>(&'a self, code: &'a str) -> Lookup<'a> {
+        Box::pin(async move {
+            // Errors are logged, so keep addresses out of them.
+            let say = |e: reqwest::Error| e.without_url().to_string();
+            let redirect_uri = self.cfg.redirect_uri();
+            let token: Token = self
+                .http
+                .post("https://discord.com/api/oauth2/token")
+                .basic_auth(&self.client_id, Some(&self.cfg.client_secret))
+                .form(&[
+                    ("grant_type", "authorization_code"),
+                    ("code", code),
+                    ("redirect_uri", redirect_uri.as_str()),
+                ])
+                .send()
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .map_err(say)?
+                .json()
+                .await
+                .map_err(say)?;
+            // Used once to learn who they are, then dropped.
+            let user: DiscordUser = self
+                .http
+                .get("https://discord.com/api/users/@me")
+                .bearer_auth(&token.access_token)
+                .send()
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .map_err(say)?
+                .json()
+                .await
+                .map_err(say)?;
+            user.id
+                .parse::<i64>()
+                .map_err(|_| "Discord sent an unreadable user id".to_string())
+        })
+    }
+
+    fn membership(&self, user_id: i64) -> Membership {
+        let guild_id = self.data.guild_id;
+        if user_id <= 0 || guild_id == 0 {
+            return Membership::NotMember;
+        }
+        let Some(guild) = self.cache.guild(serenity::all::GuildId::new(guild_id)) else {
+            return Membership::Unknown;
+        };
+        let id = serenity::all::UserId::new(user_id as u64);
+        match guild.members.get(&id) {
+            Some(member) => Membership::Member(member.display_name().to_string()),
+            // Not everyone has arrived yet.
+            None if (guild.members.len() as u64) < guild.member_count => Membership::Unknown,
+            None => Membership::NotMember,
+        }
+    }
+
+    fn player_key(&self, user_id: i64) -> Option<String> {
+        let salt = crate::site::key_salt(&self.data.db()).ok()?;
+        Some(crate::site::player_key(&salt, user_id))
+    }
+
+    fn client_id(&self) -> String {
+        self.client_id.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ID: i64 = 123456789012345678;
+
+    struct Fake(Arc<Mutex<Membership>>);
+
+    impl Backend for Fake {
+        fn discord_id<'a>(&'a self, code: &'a str) -> Lookup<'a> {
+            Box::pin(async move {
+                match code {
+                    "good" => Ok(ID),
+                    _ => Err("bad code".to_string()),
+                }
+            })
+        }
+        fn membership(&self, _: i64) -> Membership {
+            self.0.lock().unwrap().clone()
+        }
+        fn player_key(&self, _: i64) -> Option<String> {
+            Some("p0123456789".to_string())
+        }
+        fn client_id(&self) -> String {
+            "42".to_string()
+        }
+    }
+
+    fn config(url: &str, secret: &str) -> Result<Option<WebConfig>, String> {
+        web_config(|name| match name {
+            PUBLIC_URL_KEY => Some(url.to_string()),
+            SECRET_KEY => Some(secret.to_string()),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn config_is_off_complete_or_refused() {
+        assert!(config("", "").unwrap().is_none());
+        assert!(config("http://localhost:8080", "").is_err());
+        assert!(config("", "s").is_err());
+        for bad in [
+            "http://board.example.org",
+            "https://board.example.org/path",
+            "https://user@board.example.org",
+            "ftp://localhost",
+            "not an address",
+        ] {
+            assert!(config(bad, "s").is_err(), "{bad}");
+        }
+        let local = config("http://localhost:8080/", "s").unwrap().unwrap();
+        assert_eq!(local.redirect_uri(), "http://localhost:8080/auth/callback");
+        assert_eq!(local.addr, DEFAULT_ADDR);
+        assert!(config("https://board.example.org", "s").unwrap().is_some());
+    }
+
+    #[test]
+    fn only_the_shared_headers_block_is_copied() {
+        let names: Vec<String> = shared_headers(crate::site::HEADERS)
+            .iter()
+            .map(|(n, _)| n.to_string())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "content-security-policy",
+                "x-content-type-options",
+                "referrer-policy"
+            ]
+        );
+    }
+
+    struct Server {
+        base: String,
+        http: reqwest::Client,
+        membership: Arc<Mutex<Membership>>,
+        dir: PathBuf,
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    async fn server() -> Server {
+        let dir = std::env::temp_dir().join(format!("poe2bot-web-{}", random_hex().unwrap()));
+        std::fs::create_dir_all(dir.join("img/items")).unwrap();
+        for name in ["index.html", "data.json", "_headers", "poe2bot.db", ".env"] {
+            std::fs::write(dir.join(name), name).unwrap();
+        }
+        std::fs::write(dir.join("img/items/a-ring.png"), "png").unwrap();
+        let membership = Arc::new(Mutex::new(Membership::Member("Lar Ping".to_string())));
+        let cfg = config("http://localhost:8080", "s").unwrap().unwrap();
+        let web = Web::new(cfg, dir.clone(), Box::new(Fake(membership.clone())));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, router(web)).await.unwrap() });
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        Server {
+            base,
+            http,
+            membership,
+            dir,
+        }
+    }
+
+    impl Server {
+        async fn get(&self, path: &str, cookie: &str) -> reqwest::Response {
+            let request = self.http.get(format!("{}{path}", self.base));
+            request.header("cookie", cookie).send().await.unwrap()
+        }
+
+        /// Goes through sign-in and returns where it ended up and the session cookie.
+        async fn sign_in(&self, code: &str) -> (String, Option<String>) {
+            let start = self.get("/auth/login", "").await;
+            let to = url::Url::parse(header_of(&start, "location")).unwrap();
+            let state = to.query_pairs().find(|(k, _)| k == "state").unwrap().1;
+            let cookie = first_pair(header_of(&start, "set-cookie"));
+            let path = format!("/auth/callback?code={code}&state={state}");
+            let done = self.get(&path, &cookie).await;
+            let session = done
+                .headers()
+                .get_all("set-cookie")
+                .iter()
+                .map(|v| first_pair(v.to_str().unwrap()))
+                .find(|c| c.starts_with("poe2bot_session="));
+            (header_of(&done, "location").to_string(), session)
+        }
+
+        async fn who(&self, cookie: &str) -> serde_json::Value {
+            self.get("/api/me", cookie).await.json().await.unwrap()
+        }
+    }
+
+    fn header_of<'a>(response: &'a reqwest::Response, name: &str) -> &'a str {
+        response.headers()[name].to_str().unwrap()
+    }
+
+    fn first_pair(cookie: &str) -> String {
+        cookie.split(';').next().unwrap().to_string()
+    }
+
+    #[tokio::test]
+    async fn a_member_can_sign_in_and_out() {
+        let s = server().await;
+        assert_eq!(s.who("").await, json!({ "signedIn": false }));
+        let (to, session) = s.sign_in("good").await;
+        assert_eq!(to, "/#me");
+        let session = session.unwrap();
+        assert!(!session.contains(&ID.to_string()));
+        assert_eq!(
+            s.who(&session).await,
+            json!({ "signedIn": true, "name": "Lar Ping", "player": "p0123456789" })
+        );
+        let out = |origin: &str| {
+            s.http
+                .post(format!("{}/auth/logout", s.base))
+                .header("cookie", session.clone())
+                .header("origin", origin.to_string())
+                .send()
+        };
+        assert_eq!(out("https://evil.example").await.unwrap().status(), 403);
+        assert_eq!(s.who(&session).await["signedIn"], true);
+        assert_eq!(out("http://localhost:8080").await.unwrap().status(), 204);
+        assert_eq!(s.who(&session).await["signedIn"], false);
+    }
+
+    #[tokio::test]
+    async fn sign_in_needs_the_matching_state() {
+        let s = server().await;
+        for (path, cookie) in [
+            ("/auth/callback?code=good&state=abc", ""),
+            ("/auth/callback?code=good&state=abc", "poe2bot_state=def"),
+            ("/auth/callback?code=good", "poe2bot_state="),
+        ] {
+            let done = s.get(path, cookie).await;
+            assert_eq!(header_of(&done, "location"), "/#signin-failed", "{path}");
+        }
+    }
+
+    #[tokio::test]
+    async fn outsiders_and_bad_codes_get_no_session() {
+        let s = server().await;
+        assert_eq!(s.sign_in("nope").await, ("/#signin-failed".to_string(), None));
+        *s.membership.lock().unwrap() = Membership::NotMember;
+        assert_eq!(
+            s.sign_in("good").await,
+            ("/#signin-not-member".to_string(), None)
+        );
+    }
+
+    #[tokio::test]
+    async fn leaving_the_server_ends_the_session_for_good() {
+        let s = server().await;
+        let session = s.sign_in("good").await.1.unwrap();
+        // A gap in the member list only hides the sign-in for a moment.
+        *s.membership.lock().unwrap() = Membership::Unknown;
+        assert_eq!(s.who(&session).await["signedIn"], false);
+        *s.membership.lock().unwrap() = Membership::Member("Back".to_string());
+        assert_eq!(s.who(&session).await["signedIn"], true);
+        *s.membership.lock().unwrap() = Membership::NotMember;
+        assert_eq!(s.who(&session).await["signedIn"], false);
+        *s.membership.lock().unwrap() = Membership::Member("Back".to_string());
+        assert_eq!(s.who(&session).await["signedIn"], false);
+    }
+
+    #[tokio::test]
+    async fn only_website_files_are_served() {
+        let s = server().await;
+        for path in ["/", "/data.json", "/img/items/a-ring.png"] {
+            let got = s.get(path, "").await;
+            assert_eq!(got.status(), 200, "{path}");
+            assert!(got.headers().contains_key("content-security-policy"));
+        }
+        for path in [
+            "/poe2bot.db",
+            "/.env",
+            "/_headers",
+            "/img/items/../../.env",
+            "/img/items/%2e%2e%2f.env",
+            "/img/other/a-ring.png",
+            "/api/nothing",
+        ] {
+            assert_eq!(s.get(path, "").await.status(), 404, "{path}");
+        }
+    }
+}

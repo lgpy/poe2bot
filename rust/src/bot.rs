@@ -16,7 +16,7 @@ use crate::housekeeping::{self, MemberSnapshot, SerenityDm};
 use crate::icons::class_assets_dir;
 use crate::list_service::{ListService, avatar_url, display_name, username};
 use crate::state::{BotData, Command, Error};
-use crate::{ladder, reply_cleanup, site};
+use crate::{ladder, reply_cleanup, site, web};
 
 /// Reply sent when a command fails, so players never see a command hang.
 pub const SORRY: &str = "Something went wrong running that command \u{2014} please try again. (The error was logged for the admin.)";
@@ -320,6 +320,7 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
             async move { ladder_pass(&data).await }
         }));
     }
+    start_web(&ctx, &data);
     // Website export: first ~10 s after startup, then every minute (unless SITE_DIR was refused).
     if data.site_dir.is_none() {
         return;
@@ -337,6 +338,26 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
             async move { site_pass(&ctx, &data).await }
         })
         .await
+    });
+}
+
+/// The web server with Discord sign-in, if `.env` sets it up. A failure is only logged.
+fn start_web(ctx: &serenity::all::Context, data: &BotData) {
+    let (Some(cfg), Some(site_dir)) = (data.web.clone(), data.site_dir.clone()) else {
+        return;
+    };
+    // A bot's user id is its application id, which sign-in calls the client id.
+    let client_id = ctx.cache.current_user().id.to_string();
+    let backend =
+        match web::BotBackend::new(cfg.clone(), client_id, ctx.cache.clone(), data.clone()) {
+            Ok(backend) => backend,
+            Err(e) => return tracing::error!("Website sign-in is off: {e}"),
+        };
+    let server = web::Web::new(cfg, site_dir, Box::new(backend));
+    tokio::spawn(async move {
+        if let Err(e) = web::serve(server).await {
+            tracing::error!("The web server stopped: {e}");
+        }
     });
 }
 

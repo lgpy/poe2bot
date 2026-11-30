@@ -48,6 +48,8 @@ pub struct Data {
     pub(crate) site: Mutex<SiteState>,
     /// Publishes the site to Cloudflare Pages after updates, when configured.
     pub publisher: Option<std::sync::Arc<Publisher>>,
+    /// The web server with Discord sign-in, when configured.
+    pub web: Option<crate::web::WebConfig>,
 }
 
 impl Data {
@@ -62,6 +64,7 @@ impl Data {
             site_dir,
             site: Mutex::new(SiteState::default()),
             publisher: None,
+            web: None,
         }
     }
 

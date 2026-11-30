@@ -11,7 +11,10 @@ const search = () => screen.getByRole('searchbox', { name: 'Search uniques or pl
 
 test('fetches data.json without the cache', async () => {
   const { fetch } = await start();
-  expect(fetch).toHaveBeenCalledExactlyOnceWith('data.json', { cache: 'no-store' });
+  expect(fetch.mock.calls).toEqual([
+    ['data.json', { cache: 'no-store' }],
+    ['api/me', { cache: 'no-store' }],
+  ]);
 });
 
 test.each([

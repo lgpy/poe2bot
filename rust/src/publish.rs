@@ -188,6 +188,23 @@ fn plain_dir(p: &Path) -> bool {
     std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_dir())
 }
 
+/// The file to serve for a request path, if it's one publishing would upload. `_headers` is
+/// settings for Cloudflare, not a page.
+pub fn public_file(site_dir: &Path, path: &str) -> Option<std::path::PathBuf> {
+    if path != "_headers" && STAGED_FILES.contains(&path) {
+        let file = site_dir.join(path);
+        return plain_file(&file).then_some(file);
+    }
+    let (folder, name) = path.strip_prefix("img/")?.split_once('/')?;
+    let gif = folder == GIF_DIR && name.strip_suffix(".gif").is_some_and(is_slug);
+    if !STAGED_IMAGE_DIRS.contains(&folder) || !(is_png_slug(name) || gif) {
+        return None;
+    }
+    let dir = site_dir.join("img").join(folder);
+    let file = dir.join(name);
+    (plain_dir(&dir) && plain_file(&file)).then_some(file)
+}
+
 /// Wipe `out` and copy only the allowlisted site files into it. Returns how many were copied.
 /// Fails if the page or its data is missing (nothing worth deploying).
 pub fn stage_site(site_dir: &Path, out: &Path) -> std::io::Result<usize> {

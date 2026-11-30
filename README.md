@@ -227,6 +227,29 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 - **Turned off:** if any key is missing, the startup log says publishing is off and the site
   is only written locally.
 
+### Sign in with Discord
+The bot can serve the website itself, so server members can sign in and see **My page**: their
+own wishlist and showcase. It's view only for now. The Cloudflare copy of the site stays as it
+is, with no sign-in.
+
+1. In the [Developer Portal](https://discord.com/developers/applications), open your bot's
+   application, then **OAuth2**.
+2. Under **Redirects**, add `http://localhost:8080/auth/callback` and save.
+3. Copy the **Client Secret** into `.env` as `DISCORD_CLIENT_SECRET` (resetting it shows a new
+   one). It's a password, so never share it.
+4. Add `PUBLIC_URL=http://localhost:8080` to `.env`, restart the bot, and open that address. Use
+   it exactly: sign-in fails from `127.0.0.1` when `PUBLIC_URL` says `localhost`.
+
+| Key | What it is |
+|---|---|
+| `PUBLIC_URL` | The address people open. It must be `https://`, except for localhost. |
+| `DISCORD_CLIENT_SECRET` | The application's client secret. |
+| `WEB_ADDR` | Where the bot listens. The default, `127.0.0.1:8080`, only accepts connections from the same computer. |
+
+Sign-in only asks Discord who you are (the `identify` permission), and only members of your
+server get in. A sign-in lasts 7 days, and restarting the bot signs everyone out. Putting this
+on a server needs HTTPS in front of the bot, which the Docker setup doesn't include yet.
+
 ## Starting fresh for a new league
 
 To clear everything players have entered (builds, wishlists, found uniques, showcases and farm

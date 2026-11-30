@@ -13,6 +13,7 @@
   import Guide from './views/Guide.svelte';
   import Home from './views/Home.svelte';
   import Leaderboard from './views/Leaderboard.svelte';
+  import MyPage from './views/MyPage.svelte';
   import Farms from './views/Farms.svelte';
   import Player from './views/Player.svelte';
   import Players from './views/Players.svelte';
@@ -65,6 +66,7 @@
       if (app.status === 'ready') void arrive(router.current, false);
     });
     void arrive(router.current, false);
+    void app.fetchMe();
     return () => {
       unlisten();
       clearInterval(timer);
@@ -90,6 +92,10 @@
       <Home />
     {:else if router.current.page === 'guide'}
       <Guide part={router.current.guidePart} onpart={(p) => router.replaceView(`#guide-${p}`)} />
+    {:else if router.current.tab === 'me'}
+      <MyPage />
+    {:else if router.current.tab === 'signin-failed' || router.current.tab === 'signin-not-member'}
+      <MyPage problem={router.current.tab} />
     {:else if router.current.tab === 'leaderboard'}
       <Leaderboard />
     {:else if router.current.tab === 'wanted'}

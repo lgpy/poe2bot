@@ -51,6 +51,11 @@
       ],
     },
   ];
+  // "My page" is only there for someone signed in.
+  const mine: Link = { href: '#me', label: 'My page', icon: 'user', tab: 'me' };
+  const shownGroups = $derived(
+    app.me?.signedIn ? groups.map((g) => (g.name === 'Main' ? { ...g, links: [...g.links, mine] } : g)) : groups,
+  );
   const isCurrent = (link: Link) => ('tab' in link ? link.tab === route.tab : link.page === route.page);
 
   /** The dropdown that is open, by group name. */
@@ -96,7 +101,7 @@
 {/snippet}
 
 <nav class="side" id="site-nav" aria-label="Site" bind:this={nav}>
-  {#each groups as group (group.name)}
+  {#each shownGroups as group (group.name)}
     {#if group.menu}
       {@const id = `nav-${group.name.toLowerCase()}`}
       <div

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use poe2bot::db::Database;
 use poe2bot::sources::ReqwestHttp;
 use poe2bot::state::Data;
-use poe2bot::{bot, config, publish, site};
+use poe2bot::{bot, config, publish, site, web};
 
 fn fail(msg: &str) -> ! {
     eprintln!("{msg}");
@@ -114,6 +114,13 @@ async fn main() {
             "Publishing to Cloudflare Pages is off (not set in .env: {})",
             missing.join(", ")
         ),
+    }
+    match web::web_config(|name| std::env::var(name).ok()) {
+        Ok(Some(_)) if data.site_dir.is_none() => {
+            tracing::error!("Website sign-in is off (no website folder)")
+        }
+        Ok(cfg) => data.web = cfg,
+        Err(e) => tracing::error!("Website sign-in is off: {e}"),
     }
     let data = Arc::new(data);
     if let Err(e) = bot::run(&cfg.token, data, bot::commands()).await {

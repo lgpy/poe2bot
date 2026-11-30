@@ -3,6 +3,7 @@
   import { Input } from '@ui-sdk/svelte/input';
   import { tick, type Snippet } from 'svelte';
   import { useApp } from '../lib/app-state.svelte';
+  import Account from './Account.svelte';
   import Updated from './Updated.svelte';
 
   interface Props {
@@ -45,6 +46,7 @@
   <a class="logo" href="#home"><img src="img/site/logo.png" alt="" width="48" height="48"><b>Fat Ark</b><small>League Board</small></a>
   {@render nav()}
   <span class="spacer"></span>
+  <Account />
   <button type="button" class="iconbtn" aria-label="Search" aria-expanded={app.searchOpen} onclick={() => openSearch(!app.searchOpen)}>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
   </button>
