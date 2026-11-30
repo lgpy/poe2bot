@@ -250,7 +250,7 @@ async fn on_ready(ctx: &serenity::all::Context, data: &BotData) {
                     tracing::warn!("Mechanic icons: {}", p.replace("**", ""));
                 }
                 if added > 0 {
-                    tracing::info!("Uploaded {added} mechanic icons as server emojis");
+                    tracing::info!("Uploaded {added} mechanic icons as bot emojis");
                 }
             }
             Err(e) => tracing::error!("Couldn't set up mechanic icons; using plain emojis: {e}"),

@@ -142,7 +142,7 @@ pub async fn setup_refresh_uniques(ctx: Context<'_>) -> Result<(), Error> {
     send(ctx, Reply::private(refresh_message(result)?)).await
 }
 
-/// Upload the game icons for farming mechanics as server emojis
+/// Upload the game icons for farming mechanics to the bot
 #[poise::command(slash_command, rename = "icons")]
 pub async fn setup_icons(ctx: Context<'_>) -> Result<(), Error> {
     if !is_admin(ctx) {

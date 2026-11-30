@@ -1,11 +1,11 @@
-//! Game icons for farming mechanics (and classes), uploaded to the Discord server as custom
-//! emojis.
+//! Game icons for farming mechanics (and classes), uploaded to the bot itself as application
+//! emojis, so they use none of the server's emoji slots.
 //!
 //! Mechanic images come from the PoE2 wiki (poe2wiki.net) and are embedded from
 //! `assets/mechanics/`. Class icons are optional PNGs named `<class>.png`, read at runtime from
 //! `<exe>/assets/classes`, `<cwd>/poe2bot/assets/classes` (the Python bot's folder) or
-//! `<cwd>/assets/classes`, in that order. If the bot can't upload them (no
-//! "Manage Expressions" permission), the plain emojis in `mechanics::ICONS` are used instead.
+//! `<cwd>/assets/classes`, in that order. If the bot can't upload them, the plain emojis in
+//! `mechanics::ICONS` are used instead.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -65,10 +65,10 @@ pub fn class_assets_dir() -> &'static Path {
     })
 }
 
-const REPLACE_PROBLEM: &str =
-    "The bot needs the **Manage Expressions** permission to replace the icons.";
-const UPLOAD_PROBLEM: &str =
-    "The bot needs the **Manage Expressions** permission to upload the icons.";
+const REPLACE_PROBLEM: &str = "Discord wouldn't let the bot replace its icons.";
+const UPLOAD_PROBLEM: &str = "Discord wouldn't let the bot upload its icons.";
+const CLEANUP_PROBLEM: &str = "Couldn't remove the old icons from the server. Give the bot the \
+     **Manage Expressions** permission, or delete the `poe2_` emojis by hand.";
 
 pub const ICON_FILES: [(&str, &[u8]); 8] = [
     ("Breach", include_bytes!("../assets/mechanics/breach.png")),
@@ -206,39 +206,39 @@ pub fn assets_fingerprint(icons: &[Icon]) -> String {
     hex[..16].to_string()
 }
 
-/// A custom emoji on the server.
+/// A custom emoji, the bot's or a server's.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuildEmoji {
+pub struct CustomEmoji {
     pub id: u64,
     pub name: String,
     /// How to write it in a message, e.g. "<:poe2_breach:123>".
     pub mention: String,
 }
 
-/// What icon sync needs from the Discord server.
+/// What icon sync needs from a set of emojis.
 #[allow(async_fn_in_trait)]
-pub trait EmojiGuild {
-    async fn emojis(&self) -> Result<Vec<GuildEmoji>, DiscordError>;
-    async fn delete_emoji(&self, emoji: &GuildEmoji, reason: &str) -> Result<(), DiscordError>;
+pub trait EmojiStore {
+    async fn emojis(&self) -> Result<Vec<CustomEmoji>, DiscordError>;
+    async fn delete_emoji(&self, emoji: &CustomEmoji, reason: &str) -> Result<(), DiscordError>;
     async fn create_emoji(
         &self,
         name: &str,
         image: &[u8],
         reason: &str,
-    ) -> Result<GuildEmoji, DiscordError>;
+    ) -> Result<CustomEmoji, DiscordError>;
 }
 
-/// Make sure every icon has its custom emoji on the server, uploading missing ones, then switch
+/// Make sure every icon has its custom emoji, uploading missing ones, then switch
 /// the bot to use them. With `replace` the bot's emojis are re-uploaded (new images). Emojis for
 /// icons that were removed are deleted. Returns (how many were uploaded, problems).
 pub async fn ensure_icons(
-    guild: &impl EmojiGuild,
+    guild: &impl EmojiStore,
     icons: &[Icon],
     replace: bool,
 ) -> Result<(usize, Vec<String>), DiscordError> {
     let wanted: HashSet<&str> = icons.iter().map(|i| i.name.as_str()).collect();
     let mut problems: Vec<String> = Vec::new();
-    let mut kept: Vec<GuildEmoji> = Vec::new();
+    let mut kept: Vec<CustomEmoji> = Vec::new();
     for e in guild.emojis().await? {
         if e.name.starts_with(PREFIX) && (!wanted.contains(e.name.as_str()) || replace) {
             if guild
@@ -253,7 +253,7 @@ pub async fn ensure_icons(
             kept.push(e);
         }
     }
-    let mut existing: HashMap<String, GuildEmoji> = HashMap::new();
+    let mut existing: HashMap<String, CustomEmoji> = HashMap::new();
     for e in kept {
         existing.insert(e.name.clone(), e);
     }
@@ -275,7 +275,6 @@ pub async fn ensure_icons(
                         break;
                     }
                     Err(e) => {
-                        // e.g. the server is out of emoji slots
                         problems.push(format!("Couldn't upload the {} icon: {e}", icon.key));
                         continue;
                     }
@@ -293,9 +292,31 @@ pub async fn ensure_icons(
     Ok((added, problems))
 }
 
-/// Upload icons, replacing the server's copies if the images changed since the last upload.
+/// Delete the icons that older versions uploaded to the server, to free its emoji slots.
+/// Other emojis are left alone. Returns (how many were deleted, problems).
+pub async fn remove_server_icons(
+    server: &impl EmojiStore,
+) -> Result<(usize, Vec<String>), DiscordError> {
+    let mut removed = 0;
+    for e in server.emojis().await? {
+        if !e.name.starts_with(PREFIX) {
+            continue;
+        }
+        if server
+            .delete_emoji(&e, "PoE2 bot: icons now belong to the bot")
+            .await
+            .is_err()
+        {
+            return Ok((removed, vec![CLEANUP_PROBLEM.to_string()]));
+        }
+        removed += 1;
+    }
+    Ok((removed, Vec::new()))
+}
+
+/// Upload icons, replacing the bot's copies if the images changed since the last upload.
 pub async fn sync_icons(
-    guild: &impl EmojiGuild,
+    guild: &impl EmojiStore,
     db: &Mutex<Database>,
     class_dir: &Path,
 ) -> Result<(usize, Vec<String>), Error> {
@@ -310,22 +331,23 @@ pub async fn sync_icons(
     Ok((added, problems))
 }
 
-/// The real server, through serenity's HTTP client.
-pub struct SerenityGuild {
+/// The real emojis, through serenity's HTTP client: a server's, or with no `server` the bot's
+/// own (application emojis), which use no server slots.
+pub struct SerenityEmojis {
     pub http: Arc<Http>,
-    pub guild_id: GuildId,
+    pub server: Option<GuildId>,
 }
 
-impl EmojiGuild for SerenityGuild {
-    async fn emojis(&self) -> Result<Vec<GuildEmoji>, DiscordError> {
-        let list = self
-            .http
-            .get_emojis(self.guild_id)
-            .await
-            .map_err(|e| classify(&e))?;
+impl EmojiStore for SerenityEmojis {
+    async fn emojis(&self) -> Result<Vec<CustomEmoji>, DiscordError> {
+        let list = match self.server {
+            Some(id) => self.http.get_emojis(id).await,
+            None => self.http.get_application_emojis().await,
+        }
+        .map_err(|e| classify(&e))?;
         Ok(list
             .into_iter()
-            .map(|e| GuildEmoji {
+            .map(|e| CustomEmoji {
                 id: e.id.get(),
                 mention: e.to_string(),
                 name: e.name,
@@ -333,14 +355,16 @@ impl EmojiGuild for SerenityGuild {
             .collect())
     }
 
-    async fn delete_emoji(&self, emoji: &GuildEmoji, reason: &str) -> Result<(), DiscordError> {
+    async fn delete_emoji(&self, emoji: &CustomEmoji, reason: &str) -> Result<(), DiscordError> {
         if emoji.id == 0 {
             return Err(DiscordError::NotFound("Unknown Emoji".into()));
         }
-        self.http
-            .delete_emoji(self.guild_id, EmojiId::new(emoji.id), Some(reason))
-            .await
-            .map_err(|e| classify(&e))
+        let id = EmojiId::new(emoji.id);
+        match self.server {
+            Some(server) => self.http.delete_emoji(server, id, Some(reason)).await,
+            None => self.http.delete_application_emoji(id).await,
+        }
+        .map_err(|e| classify(&e))
     }
 
     async fn create_emoji(
@@ -348,18 +372,18 @@ impl EmojiGuild for SerenityGuild {
         name: &str,
         image: &[u8],
         reason: &str,
-    ) -> Result<GuildEmoji, DiscordError> {
+    ) -> Result<CustomEmoji, DiscordError> {
         let data = base64::engine::general_purpose::STANDARD.encode(image);
         let map = serde_json::json!({
             "name": name,
             "image": format!("data:image/png;base64,{data}"),
         });
-        let e = self
-            .http
-            .create_emoji(self.guild_id, &map, Some(reason))
-            .await
-            .map_err(|e| classify(&e))?;
-        Ok(GuildEmoji {
+        let e = match self.server {
+            Some(server) => self.http.create_emoji(server, &map, Some(reason)).await,
+            None => self.http.create_application_emoji(&map).await,
+        }
+        .map_err(|e| classify(&e))?;
+        Ok(CustomEmoji {
             id: e.id.get(),
             mention: e.to_string(),
             name: e.name,
@@ -376,13 +400,13 @@ mod tests {
     use crate::mechanics::{ICONS, MECHANICS, TEST_LOCK};
 
     struct FakeGuild {
-        emojis: RefCell<Vec<GuildEmoji>>,
+        emojis: RefCell<Vec<CustomEmoji>>,
         forbidden: bool,
         created: RefCell<Vec<String>>,
     }
 
-    fn emoji(name: &str, id: u64) -> GuildEmoji {
-        GuildEmoji {
+    fn emoji(name: &str, id: u64) -> CustomEmoji {
+        CustomEmoji {
             id,
             name: name.to_string(),
             mention: format!("<:{name}:{id}>"),
@@ -412,11 +436,11 @@ mod tests {
         }
     }
 
-    impl EmojiGuild for FakeGuild {
-        async fn emojis(&self) -> Result<Vec<GuildEmoji>, DiscordError> {
+    impl EmojiStore for FakeGuild {
+        async fn emojis(&self) -> Result<Vec<CustomEmoji>, DiscordError> {
             Ok(self.emojis.borrow().clone())
         }
-        async fn delete_emoji(&self, e: &GuildEmoji, _r: &str) -> Result<(), DiscordError> {
+        async fn delete_emoji(&self, e: &CustomEmoji, _r: &str) -> Result<(), DiscordError> {
             self.emojis.borrow_mut().retain(|x| x.id != e.id);
             Ok(())
         }
@@ -425,7 +449,7 @@ mod tests {
             name: &str,
             image: &[u8],
             _r: &str,
-        ) -> Result<GuildEmoji, DiscordError> {
+        ) -> Result<CustomEmoji, DiscordError> {
             if self.forbidden {
                 return Err(DiscordError::Forbidden("Missing Permissions".into()));
             }
@@ -560,6 +584,19 @@ mod tests {
     }
 
     #[test]
+    fn server_cleanup_removes_only_the_bots_icons() {
+        let mut existing = mech_names();
+        existing.push("poe2_class_monk".into());
+        existing.push("someone_elses_emoji".into());
+        let server = FakeGuild::new(&existing);
+        let (removed, problems) = run(remove_server_icons(&server)).unwrap();
+        assert!(problems.is_empty());
+        assert_eq!(removed, MECHANICS.len() + 1);
+        assert_eq!(server.names(), ["someone_elses_emoji"]);
+        assert!(server.created.borrow().is_empty());
+    }
+
+    #[test]
     fn sync_replaces_only_when_images_change() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let db = Mutex::new(Database::open(":memory:").unwrap());
@@ -641,7 +678,7 @@ mod tests {
         let icons = all_icons(&no_classes());
         assert_eq!(assets_fingerprint(&icons), assets_fingerprint(&icons));
         // Before "Vaal temple / Incursion" was renamed to "Vaal temple" the fingerprint
-        // was dc93989ca372738c; a rename must change it so the server emoji is replaced.
+        // was dc93989ca372738c; a rename must change it so the uploaded emoji is replaced.
         assert_ne!(assets_fingerprint(&icons), "dc93989ca372738c");
         assert_eq!(assets_fingerprint(&icons).len(), 16);
     }
@@ -654,7 +691,7 @@ mod tests {
         let (added, problems) =
             run(ensure_icons(&guild, &all_icons(&no_classes()), false)).unwrap();
         assert_eq!(added, 0);
-        assert!(!problems.is_empty() && problems[0].contains("Manage Expressions"));
+        assert_eq!(problems, [UPLOAD_PROBLEM]);
         let plain = ICONS.iter().find(|(k, _)| *k == "Breach").unwrap().1;
         assert_eq!(mechanics::icon("Breach"), plain);
         reset();

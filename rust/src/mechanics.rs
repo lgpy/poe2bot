@@ -30,7 +30,7 @@ pub const ICONS: [(&str, &str); 8] = [
     ("Vaal temple", "\u{1F6D5}"),
 ];
 
-/// Game icons uploaded to the server as custom emojis ("<:name:id>").
+/// Game icons uploaded to the bot as custom emojis ("<:name:id>").
 static CUSTOM: LazyLock<RwLock<HashMap<String, String>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
@@ -39,7 +39,7 @@ pub fn set_custom_icons(mapping: HashMap<String, String>) {
     *g = mapping;
 }
 
-/// The game icon if it's on the server, else the plain emoji.
+/// The game icon if it's uploaded, else the plain emoji.
 pub fn icon(mechanic: &str) -> String {
     let g = CUSTOM.read().unwrap_or_else(|e| e.into_inner());
     if let Some(c) = g.get(mechanic)

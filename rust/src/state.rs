@@ -9,7 +9,7 @@ use serenity::all::{GuildId, Http};
 
 use crate::catalog::{CatalogEntry, CatalogError, fetch_catalog};
 use crate::db::Database;
-use crate::icons::{SerenityGuild, class_assets_dir, sync_icons};
+use crate::icons::{SerenityEmojis, class_assets_dir, remove_server_icons, sync_icons};
 use crate::list_service::{ListService, SerenityList};
 use crate::publish::Publisher;
 use crate::site::SiteState;
@@ -116,19 +116,34 @@ impl Data {
         .await
     }
 
-    /// Upload / update the server emojis for mechanic and class icons.
+    /// Upload / update the bot's own emojis for mechanic and class icons, then clear out the
+    /// copies older versions put on the server.
     pub async fn sync_icons(
         &self,
         http: std::sync::Arc<Http>,
     ) -> Result<(usize, Vec<String>), Error> {
-        if self.guild_id == 0 {
-            return Err("GUILD_ID is 0".into());
-        }
-        let guild = SerenityGuild {
-            http,
-            guild_id: GuildId::new(self.guild_id),
+        let bot = SerenityEmojis {
+            http: http.clone(),
+            server: None,
         };
-        sync_icons(&guild, &self.db, class_assets_dir()).await
+        let (added, mut problems) = sync_icons(&bot, &self.db, class_assets_dir()).await?;
+        // Only once the bot has its own copies, so a failed upload leaves the server's alone.
+        if problems.is_empty() && self.guild_id != 0 {
+            let server = SerenityEmojis {
+                http,
+                server: Some(GuildId::new(self.guild_id)),
+            };
+            match remove_server_icons(&server).await {
+                Ok((removed, cleanup)) => {
+                    if removed > 0 {
+                        tracing::info!("Removed {removed} old icon emojis from the server");
+                    }
+                    problems.extend(cleanup);
+                }
+                Err(e) => problems.push(format!("Couldn't check the server for old icons: {e}")),
+            }
+        }
+        Ok((added, problems))
     }
 }
 

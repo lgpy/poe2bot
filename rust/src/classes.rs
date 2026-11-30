@@ -30,7 +30,7 @@ pub const CLASSES: [(&str, &[&str]); 10] = [
     ("Shadow", &["Assassin", "Infiltrator"]),
 ];
 
-/// Class icons uploaded to the server as custom emojis ("<:name:id>").
+/// Class icons uploaded to the bot as custom emojis ("<:name:id>").
 static ICONS: LazyLock<RwLock<HashMap<String, String>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
