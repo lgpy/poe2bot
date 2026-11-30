@@ -22,6 +22,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::db::Database;
+use crate::showcase::Item;
+use crate::web_showcase;
 use crate::web_wishlist::{self, Change};
 
 pub const PUBLIC_URL_KEY: &str = "PUBLIC_URL";
@@ -39,6 +41,9 @@ const MAX_SIGNINS_A_MINUTE: usize = 30;
 /// Most changes one player can make in a minute.
 const MAX_CHANGES_A_MINUTE: usize = 60;
 const MAX_BODY: usize = 1024;
+/// Room for a pasted item, which is at most 4000 characters.
+const MINUTE: Duration = Duration::from_secs(60);
+const MAX_ITEM_BODY: usize = 32 * 1024;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct WebConfig {
@@ -111,6 +116,7 @@ pub enum Membership {
 }
 
 pub type Lookup<'a> = Pin<Box<dyn Future<Output = Result<i64, String>> + Send + 'a>>;
+pub type Picture<'a> = Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>>;
 
 /// What the server needs from Discord and the bot, so tests can stand in for both.
 pub trait Backend: Send + Sync + 'static {
@@ -124,6 +130,11 @@ pub trait Backend: Send + Sync + 'static {
     fn database(&self) -> &Mutex<Database>;
     /// A wishlist changed, so the list in Discord needs redrawing.
     fn wishlist_changed(&self);
+    /// The wiki's picture for an item, if it has one.
+    fn find_picture<'a>(&'a self, item: &'a Item) -> Picture<'a>;
+    /// Post a new showcase in Discord. False if there's no showcase channel.
+    fn announce(&self, showcase_id: i64) -> bool;
+    fn delete_message(&self, channel_id: u64, message_id: u64);
 }
 
 struct Session {
@@ -138,6 +149,7 @@ pub struct Web {
     sessions: Mutex<HashMap<String, Session>>,
     signins: Mutex<Vec<Instant>>,
     changes: Mutex<HashMap<i64, Vec<Instant>>>,
+    adds: Mutex<HashMap<i64, Vec<Instant>>>,
 }
 
 impl Web {
@@ -149,6 +161,7 @@ impl Web {
             sessions: Mutex::default(),
             signins: Mutex::default(),
             changes: Mutex::default(),
+            adds: Mutex::default(),
         })
     }
 
@@ -226,12 +239,19 @@ impl Web {
 
     fn allow_signin(&self) -> bool {
         let mut recent = self.signins.lock().unwrap_or_else(|e| e.into_inner());
-        within_a_minute(&mut recent, MAX_SIGNINS_A_MINUTE)
+        within(&mut recent, MAX_SIGNINS_A_MINUTE, MINUTE)
     }
 
     fn allow_change(&self, user_id: i64) -> bool {
         let mut changes = self.changes.lock().unwrap_or_else(|e| e.into_inner());
-        within_a_minute(changes.entry(user_id).or_default(), MAX_CHANGES_A_MINUTE)
+        let recent = changes.entry(user_id).or_default();
+        within(recent, MAX_CHANGES_A_MINUTE, MINUTE)
+    }
+
+    fn allow_add(&self, user_id: i64) -> bool {
+        let mut adds = self.adds.lock().unwrap_or_else(|e| e.into_inner());
+        let recent = adds.entry(user_id).or_default();
+        within(recent, web_showcase::MAX_ADDS_AN_HOUR, 60 * MINUTE)
     }
 
     /// Whether the request came from our own page, so other websites can't act for someone.
@@ -241,9 +261,9 @@ impl Web {
     }
 }
 
-/// Count this attempt, unless there have been `most` in the last minute.
-fn within_a_minute(recent: &mut Vec<Instant>, most: usize) -> bool {
-    recent.retain(|at| at.elapsed() < Duration::from_secs(60));
+/// Count this attempt, unless there have been `most` in the last `period`.
+fn within(recent: &mut Vec<Instant>, most: usize, period: Duration) -> bool {
+    recent.retain(|at| at.elapsed() < period);
     let allowed = recent.len() < most;
     if allowed {
         recent.push(Instant::now());
@@ -445,6 +465,140 @@ async fn me(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
     ([(header::CACHE_CONTROL, "no-store")], axum::Json(body)).into_response()
 }
 
+const NOT_UNDERSTOOD: &str = "That change wasn't understood.";
+const TOO_FAST: &str = "That's a lot of changes. Wait a minute and try again.";
+
+fn showcase_reply(web: &Web, user_id: i64, note: &str) -> Response {
+    let key = web.backend.player_key(user_id).unwrap_or_default();
+    match web_showcase::mine(web.backend.database(), user_id, &key, &web.site_dir) {
+        Ok(items) => (
+            [(header::CACHE_CONTROL, "no-store")],
+            axum::Json(json!({ "items": items, "note": note })),
+        )
+            .into_response(),
+        Err(e) => broke(e),
+    }
+}
+
+async fn showcase(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
+    match web.signed_in(&headers) {
+        Some((user_id, _)) => showcase_reply(&web, user_id, ""),
+        None => signed_out(),
+    }
+}
+
+/// The checks every request that sends something has to pass: our own page, a signed-in
+/// member, understood JSON, and not too many.
+fn accept<T>(
+    web: &Web,
+    headers: &HeaderMap,
+    body: Result<axum::Json<T>, JsonRejection>,
+) -> Result<(i64, T), Box<Response>> {
+    if !web.same_origin(headers) {
+        return Err(Box::new(problem(
+            StatusCode::FORBIDDEN,
+            "That didn't come from this site.",
+        )));
+    }
+    let Some((user_id, _)) = web.signed_in(headers) else {
+        return Err(Box::new(signed_out()));
+    };
+    let Ok(axum::Json(body)) = body else {
+        return Err(Box::new(problem(StatusCode::BAD_REQUEST, NOT_UNDERSTOOD)));
+    };
+    if !web.allow_change(user_id) {
+        return Err(Box::new(problem(StatusCode::TOO_MANY_REQUESTS, TOO_FAST)));
+    }
+    Ok((user_id, body))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Paste {
+    text: String,
+}
+
+async fn preview_showcase(
+    State(web): State<Arc<Web>>,
+    headers: HeaderMap,
+    body: Result<axum::Json<Paste>, JsonRejection>,
+) -> Response {
+    let (user_id, paste) = match accept(&web, &headers, body) {
+        Ok(accepted) => accepted,
+        Err(response) => return *response,
+    };
+    let key = web.backend.player_key(user_id).unwrap_or_default();
+    match web_showcase::preview(&paste.text, &key, &web.site_dir) {
+        Ok(item) => axum::Json(json!({ "item": item })).into_response(),
+        Err(why) => problem(StatusCode::CONFLICT, &why),
+    }
+}
+
+async fn change_showcase(
+    State(web): State<Arc<Web>>,
+    headers: HeaderMap,
+    body: Result<axum::Json<web_showcase::Change>, JsonRejection>,
+) -> Response {
+    let (user_id, change) = match accept(&web, &headers, body) {
+        Ok(accepted) => accepted,
+        Err(response) => return *response,
+    };
+    let db = web.backend.database();
+    match change {
+        web_showcase::Change::Add {
+            text,
+            note,
+            source,
+            post,
+        } => {
+            let item = match web_showcase::read(&text) {
+                Ok(item) => item,
+                Err(why) => return problem(StatusCode::CONFLICT, &why),
+            };
+            let note = match web_showcase::clean_note(&note) {
+                Ok(note) => note,
+                Err(refused) => return problem(StatusCode::CONFLICT, refused.0),
+            };
+            if !web.allow_add(user_id) {
+                return problem(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "You've added a lot of items. Try again later.",
+                );
+            }
+            let picture = web.backend.find_picture(&item).await.unwrap_or_default();
+            let id = match web_showcase::add(db, user_id, &text, &source, &note, &picture) {
+                Ok(id) => id,
+                Err(e) => return broke(e),
+            };
+            let said = match post {
+                false => "Added to your showcase.",
+                true if web.backend.announce(id) => {
+                    "Added to your showcase. It'll appear in Discord in a moment."
+                }
+                true => "Added to your showcase. There's no showcase channel to post it in.",
+            };
+            showcase_reply(&web, user_id, said)
+        }
+        web_showcase::Change::Note { id, note } => {
+            match web_showcase::set_note(db, user_id, id, &note) {
+                Ok(Ok(())) => showcase_reply(&web, user_id, "Note saved."),
+                Ok(Err(refused)) => problem(StatusCode::CONFLICT, refused.0),
+                Err(e) => broke(e),
+            }
+        }
+        web_showcase::Change::Remove { id } => match web_showcase::remove(db, user_id, id) {
+            Ok(Ok(message)) => {
+                if let Some((channel, message)) = message {
+                    web.backend.delete_message(channel, message);
+                }
+                showcase_reply(&web, user_id, "Removed from your showcase.")
+            }
+            Ok(Err(refused)) => problem(StatusCode::CONFLICT, refused.0),
+            Err(e) => broke(e),
+        },
+    }
+}
+
 /// The site folder, serving only the files publishing would upload.
 async fn site_file(State(web): State<Arc<Web>>, uri: Uri) -> Response {
     let path = match uri.path() {
@@ -503,6 +657,16 @@ pub fn router(web: Arc<Web>) -> Router {
         .route("/api/me", get(me))
         .route("/api/wishlist", get(wishlist).post(change_wishlist))
         .route("/api/uniques", get(uniques))
+        .route(
+            "/api/showcase",
+            get(showcase)
+                .post(change_showcase)
+                .layer(DefaultBodyLimit::max(MAX_ITEM_BODY)),
+        )
+        .route(
+            "/api/showcase/preview",
+            post(preview_showcase).layer(DefaultBodyLimit::max(MAX_ITEM_BODY)),
+        )
         .fallback(get(site_file))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(axum::middleware::map_response(security_headers))
@@ -635,6 +799,36 @@ impl Backend for BotBackend {
         let (ctx, data) = (self.ctx.clone(), self.data.clone());
         tokio::spawn(async move { data.refresh_list(&ctx).await });
     }
+
+    fn find_picture<'a>(&'a self, item: &'a Item) -> Picture<'a> {
+        Box::pin(crate::showcase::find_picture(&self.data.http, item))
+    }
+
+    fn announce(&self, showcase_id: i64) -> bool {
+        let Some(channel) = crate::commands::showcase::showcase_channel(&self.data.db) else {
+            return false;
+        };
+        let (ctx, data) = (self.ctx.clone(), self.data.clone());
+        // Drawing the card takes a few seconds, so the page doesn't wait for it.
+        tokio::spawn(async move {
+            let posted = crate::commands::showcase::announce(&ctx, &data, channel, showcase_id);
+            if let Err(e) = posted.await {
+                tracing::warn!("Showcase {showcase_id}: couldn't post it from the website: {e}");
+            }
+        });
+        true
+    }
+
+    fn delete_message(&self, channel_id: u64, message_id: u64) {
+        let http = self.ctx.http.clone();
+        tokio::spawn(async move {
+            let channel = serenity::all::ChannelId::new(channel_id);
+            let message = serenity::all::MessageId::new(message_id);
+            if let Err(e) = channel.delete_message(&http, message).await {
+                tracing::debug!("Couldn't delete the showcase message: {e}");
+            }
+        });
+    }
 }
 
 #[cfg(test)]
@@ -667,6 +861,13 @@ mod tests {
             &self.1
         }
         fn wishlist_changed(&self) {}
+        fn find_picture<'a>(&'a self, _: &'a Item) -> Picture<'a> {
+            Box::pin(async { None })
+        }
+        fn announce(&self, _: i64) -> bool {
+            true
+        }
+        fn delete_message(&self, _: u64, _: u64) {}
     }
 
     fn config(url: &str, secret: &str) -> Result<Option<WebConfig>, String> {
@@ -900,6 +1101,49 @@ mod tests {
         assert_eq!(after["items"][0]["name"], "Headhunter");
         assert_eq!(s.get("/api/wishlist", "").await.status(), 401);
         assert_eq!(s.get("/api/uniques?q=head", "").await.status(), 401);
+    }
+
+    #[tokio::test]
+    async fn a_member_can_preview_add_and_remove_an_item() {
+        let s = server().await;
+        let session = s.sign_in("good").await.1.unwrap();
+        let post = |path: &str, origin: &str, body: serde_json::Value| {
+            s.http
+                .post(format!("{}{path}", s.base))
+                .header("cookie", session.clone())
+                .header("origin", origin.to_string())
+                .json(&body)
+                .send()
+        };
+        let ours = "http://localhost:8080";
+        // Longer than the small limit other requests have.
+        let text = format!(
+            "Item Class: Belts\nRarity: Unique\nHeadhunter\nHeavy Belt\n--------\n{}",
+            "+56 to maximum Life\n".repeat(100)
+        );
+        let add = json!({ "action": "add", "text": text, "source": "dropped", "post": true });
+        for path in ["/api/showcase", "/api/showcase/preview"] {
+            let got = post(path, "https://evil.example", add.clone()).await.unwrap();
+            assert_eq!(got.status(), 403, "{path}");
+        }
+        let seen = post("/api/showcase/preview", ours, json!({ "text": text }))
+            .await
+            .unwrap();
+        assert_eq!(seen.status(), 200);
+        for n in 0..web_showcase::MAX_ADDS_AN_HOUR {
+            let got = post("/api/showcase", ours, add.clone()).await.unwrap();
+            assert_eq!(got.status(), 200, "{n}");
+        }
+        let one_more = post("/api/showcase", ours, add).await.unwrap();
+        assert_eq!(one_more.status(), 429);
+        let listed: serde_json::Value = s.get("/api/showcase", &session).await.json().await.unwrap();
+        assert_eq!(listed["items"][0]["item"]["name"], "Headhunter");
+        let id = listed["items"][0]["id"].clone();
+        let gone = post("/api/showcase", ours, json!({ "action": "remove", "id": id }))
+            .await
+            .unwrap();
+        assert_eq!(gone.status(), 200);
+        assert_eq!(s.get("/api/showcase", "").await.status(), 401);
     }
 
     #[tokio::test]

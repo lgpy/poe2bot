@@ -301,7 +301,7 @@ pub fn found_lead(finder: &str, f: &FoundPaste, name_of: &dyn Fn(i64) -> String)
     format!(
         "**{}** found **{}**.{}",
         plain(finder),
-        f.name.replace('*', ""),
+        f.name.replace(['*', '@', '<', '>'], ""),
         found_suffix(f, name_of)
     )
 }
@@ -517,6 +517,68 @@ pub async fn on_message(
     }
     if found.is_some_and(|f| f.own) {
         data.refresh_list(ctx).await;
+    }
+    Ok(())
+}
+
+/// Post a showcase that was added on the website to `channel`, and remember the message. If
+/// the item was removed while the card was being drawn, the post is taken down again.
+pub async fn announce(
+    ctx: &serenity::Context,
+    data: &crate::state::Data,
+    channel: u64,
+    id: i64,
+) -> Result<(), Error> {
+    let find = || -> Result<Option<Showcase>, Error> {
+        Ok(lock_db(&data.db)
+            .showcases(crate::site::SHOWCASE_LIMIT)?
+            .into_iter()
+            .find(|s| s.id == id))
+    };
+    let Some(entry) = find()? else {
+        return Ok(());
+    };
+    let item = showcase::parse(&entry.item_text)?;
+    let uid = entry.owner_id;
+    let poster = showcase::Poster {
+        name: data.name_of(ctx, uid),
+        build: main_build(&data.db, uid),
+        avatar: crate::list_service::avatar_url(&ctx.cache, data.guild_id, uid),
+    };
+    let site_url = data.publisher.as_ref().map(|p| p.url());
+    let card = showcase::card(
+        &item,
+        &poster,
+        &entry.note,
+        (!entry.image_url.is_empty()).then(|| entry.image_url.clone()),
+        site_url.as_deref(),
+    );
+    let how = Source::from_db(&entry.source);
+    let lead = showcase::lead(&poster.name, how, &item);
+    let channel = ChannelId::new(channel);
+    let posted = match card_image::render(data, id, &poster.name).await {
+        Some(png) => {
+            ctx.http
+                .send_message(
+                    channel,
+                    vec![CreateAttachment::bytes(png, CARD_FILE)],
+                    &boxed_post(&with_site_link(lead, &card.url), card.colour),
+                )
+                .await?
+        }
+        None => {
+            // Plain names only and no allowed mentions: the bot never pings anyone.
+            let message = serenity::CreateMessage::new()
+                .allowed_mentions(CreateAllowedMentions::new())
+                .content(lead)
+                .embed(card_embed(&card));
+            channel.send_message(&ctx.http, message).await?
+        }
+    };
+    if find()?.is_some() {
+        lock_db(&data.db).set_showcase_message(id, posted.channel_id.get(), posted.id.get())?;
+    } else {
+        posted.delete(&ctx.http).await?;
     }
     Ok(())
 }

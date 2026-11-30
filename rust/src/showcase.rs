@@ -725,7 +725,8 @@ pub fn lead(poster: &str, source: Source, item: &Item) -> String {
         .chars()
         .filter(|c| !matches!(c, '*' | '_' | '`' | '@' | '<' | '>' | '~' | '|'))
         .collect();
-    format!("**{poster}** {verb} {article} **{}**", item.name.replace('*', ""))
+    let name = item.name.replace(['*', '@', '<', '>'], "");
+    format!("**{poster}** {verb} {article} **{name}**")
 }
 
 /// Who posted it, as shown on the card: their Discord picture, name and build.

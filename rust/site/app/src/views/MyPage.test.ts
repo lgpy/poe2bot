@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
 import App from '../App.svelte';
+import { ASK_AGAIN_MS, MOST_ASKS } from '../lib/pictures';
 import fixture from '../test/fixtures/data.json';
 
 const [id, name] = Object.entries(fixture.players)[0]!;
@@ -9,12 +10,29 @@ const signedIn = { signedIn: true, name, player: id };
 
 const wish = { name: 'Headhunter', base: 'Heavy Belt', slot: 'Belt', image: null, remaining: 1, core: true, added: false, builds: ['Main'] };
 
+const belt = {
+  id: 0, player: id, source: 'dropped', note: '', at: '2026-11-28T12:00:00Z', slot: 'Belt', image: null,
+  item: { item_class: 'Belts', rarity: 'unique', name: 'Headhunter', base: 'Heavy Belt', implicits: [], mods: [] },
+};
+
 /** The app on `hash`, with api/me answering `me` and one unique on the wishlist. */
 async function open(hash: string, me: unknown) {
   history.replaceState(null, '', `/${hash}`);
   let current = me;
   let items = [wish];
+  let showcased: unknown[] = [];
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === 'api/showcase/preview') {
+      return String(init?.body).includes('Rarity')
+        ? new Response(JSON.stringify({ item: belt }))
+        : new Response('{"error":"That doesn\u2019t look like an item."}', { status: 409 });
+    }
+    if (url === 'api/showcase') {
+      const change = init?.method === 'POST' ? JSON.parse(String(init.body)) : null;
+      if (change?.action === 'add') showcased = [{ ...belt, id: 5, note: change.note }];
+      if (change?.action === 'remove') showcased = [];
+      return new Response(JSON.stringify({ items: showcased, note: change ? `did ${change.action}` : '' }));
+    }
     if (url === 'auth/logout') current = { signedIn: false };
     if (url === 'api/wishlist') {
       const change = init?.method === 'POST' ? JSON.parse(String(init.body)) : null;
@@ -80,4 +98,43 @@ test('a refused change says why and keeps the list', async () => {
   await userEvent.type(box, 'Nonsense{Enter}');
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Pick a unique from the suggestions.'));
   expect(screen.getByRole('button', { name: 'Remove Headhunter' })).toBeTruthy();
+});
+
+test('an item is previewed, added, and removed only after confirming', async () => {
+  const fetch = await open('#me', signedIn);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('radio', { name: /^Showcase/ }));
+  const add = await screen.findByRole('button', { name: 'Add to showcase' });
+  const box = screen.getByRole('textbox', { name: 'Item text' });
+  await user.type(box, 'hello');
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('look like an item'), { timeout: 2000 });
+  expect(add).toHaveProperty('disabled', true);
+  await user.clear(box);
+  await user.type(box, 'Rarity: Unique');
+  await screen.findByRole('group', { name: 'Preview' }, { timeout: 2000 });
+  await user.click(add);
+  await screen.findByText('did add');
+  expect(fetch).toHaveBeenCalledWith('api/showcase', expect.objectContaining({
+    body: JSON.stringify({ action: 'add', text: 'Rarity: Unique', note: '', source: 'dropped', post: true }),
+  }));
+  await user.click(screen.getByRole('button', { name: 'Remove Headhunter' }));
+  expect(screen.queryByText('did remove')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Remove item' }));
+  await screen.findByText('did remove');
+  expect(screen.getByRole('main').textContent).toContain('None yet.');
+});
+
+test('a missing picture is asked for again until it arrives', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const fetch = await open('#me', signedIn);
+    await screen.findByRole('button', { name: 'Remove Headhunter' });
+    const asks = () => fetch.mock.calls.filter(([url]) => url === 'api/wishlist').length;
+    expect(asks()).toBe(1);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS * (MOST_ASKS + 3));
+    // This one never gets a picture, so the page gives up.
+    expect(asks()).toBe(1 + MOST_ASKS);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1175,6 +1175,15 @@ impl Database {
         rows.collect()
     }
 
+    /// Change the note on one of `owner_id`'s showcases. False if it isn't theirs.
+    pub fn set_showcase_note(&self, id: i64, owner_id: i64, note: &str) -> Result<bool> {
+        let n = self.conn.execute(
+            "UPDATE showcases SET note = ? WHERE id = ? AND owner_id = ?",
+            params![note, id, owner_id],
+        )?;
+        Ok(n > 0)
+    }
+
     /// Delete a showcase; returns it if it existed.
     pub fn remove_showcase(&self, id: i64) -> Result<Option<Showcase>> {
         let found = self.showcases(usize::MAX >> 1)?.into_iter().find(|s| s.id == id);

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { ApiError } from '../lib/api';
   import { useApp } from '../lib/app-state.svelte';
+  import { waitForPictures } from '../lib/pictures';
   import { slotLabel, slotRank } from '../lib/slots';
-  import { ApiError, changeWishlist, getWishlist, suggest, type Action, type Answer, type Wish } from '../lib/wishlist';
+  import { changeWishlist, getWishlist, suggest, type Action, type Answer, type Wish } from '../lib/wishlist';
   import SegmentSwitch from './SegmentSwitch.svelte';
   import Thumb from './Thumb.svelte';
   import ViewStatus from './ViewStatus.svelte';
@@ -61,6 +63,7 @@
     undo = null;
     try {
       const answer = await changeWishlist(action, name, core);
+      pictures.reset();
       show(answer);
       message = answer.note;
       undo = back ? { action: back, name } : null;
@@ -94,6 +97,19 @@
 
   const from = (w: Wish): string =>
     [w.added ? 'added by name' : '', w.builds.length ? `from ${w.builds.join(', ')}` : ''].filter(Boolean).join(', ');
+
+  const pictures = waitForPictures();
+  // Runs again each time the list changes, including after each ask.
+  $effect(() =>
+    pictures.next(!!items?.some((w) => !w.img), async () => {
+      const before = items;
+      const answer = await getWishlist().catch(() => null);
+      // A change made while waiting is newer than this answer.
+      if (items !== before) return;
+      if (answer) show(answer);
+      else items = before && [...before];
+    }),
+  );
 
   onMount(() => {
     void load();

@@ -606,6 +606,34 @@ fn site_ladder(
     }
 }
 
+/// A showcase as the page reads it. None if its item text can't be read. `downloaded` says
+/// whether a picture's path is in the site folder.
+pub fn site_showcase(
+    s: &Showcase,
+    player: String,
+    downloaded: impl Fn(&str) -> bool,
+) -> Option<SiteShowcase> {
+    let mut item = showcase::parse(&s.item_text).ok()?;
+    for m in item.implicits.iter_mut().chain(&mut item.mods) {
+        m.marked = underlines::mark(&m.text);
+    }
+    let image = non_empty(&s.image_url)
+        .filter(|u| u.starts_with(WIKI_PREFIX))
+        .and_then(showcase_image_slug)
+        .map(|slug| item_image_path(&slug))
+        .filter(|path| downloaded(path));
+    Some(SiteShowcase {
+        id: s.id,
+        player,
+        source: showcase::Source::from_db(&s.source).as_str().to_string(),
+        note: s.note.clone(),
+        at: s.posted_at.clone(),
+        slot: item.slot(),
+        image,
+        item,
+    })
+}
+
 /// Build the snapshot. Pure: everything comes from the arguments.
 pub fn build_snapshot(
     rows: &Rows,
@@ -725,25 +753,8 @@ pub fn build_snapshot(
         .showcases
         .iter()
         .filter_map(|s| {
-            let mut item = showcase::parse(&s.item_text).ok()?;
-            for m in item.implicits.iter_mut().chain(&mut item.mods) {
-                m.marked = underlines::mark(&m.text);
-            }
-            let image = non_empty(&s.image_url)
-                .filter(|u| u.starts_with(WIKI_PREFIX))
-                .and_then(showcase_image_slug)
-                .filter(|slug| images.items.contains(slug))
-                .map(|slug| item_image_path(&slug));
-            Some(SiteShowcase {
-                id: s.id,
-                player: id(s.owner_id),
-                source: showcase::Source::from_db(&s.source).as_str().to_string(),
-                note: s.note.clone(),
-                at: s.posted_at.clone(),
-                slot: item.slot(),
-                image,
-                item,
-            })
+            let downloaded = |path: &str| images.items.iter().any(|slug| item_image_path(slug) == path);
+            site_showcase(s, id(s.owner_id), downloaded)
         })
         .collect();
 

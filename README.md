@@ -230,8 +230,13 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 ### Sign in with Discord
 The bot can serve the website itself, so server members can sign in and see **My page**: their
 own wishlist and showcase. There they can add uniques, change priority, mark them found and
-remove them, with the Discord list updating to match. The showcase is view only for now. The
-Cloudflare copy of the site stays as it is, with no sign-in.
+remove them, with the Discord list updating to match. They can also paste an item to showcase
+it, edit its note and remove it. The Cloudflare copy of the site stays as it is, with no sign-in.
+
+**Showcase on My page:** it works like `/showcase add`, so showcasing a unique this way doesn't
+mark it found. "Also post it in #showcase" posts the usual card, without pinging anyone.
+Removing an item deletes its post. Editing a note changes the website only. Each player can add
+10 items an hour.
 
 **Remove** on My page takes a unique off your wishlist even if your builds want it, and updating
 a build doesn't bring it back. Add it again (on My page or with `/want`) to restore it.

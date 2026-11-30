@@ -23,7 +23,7 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
   - `site.rs`: builds `data.json`, fetches pictures from poe2wiki
   - `publish.rs`: uploads to Cloudflare Pages
   - `web.rs`: optional web server in the bot, with Discord sign-in
-  - `web_wishlist.rs`: the wishlist changes players can make on "My page"
+  - `web_wishlist.rs`, `web_showcase.rs`: the changes players can make on "My page"
   - `db.rs`: SQLite (`poe2bot.db` next to `.env`)
   - `main.rs`: startup and `--wipe-player-data`
 - `docs/`: old design notes. `README.md`: user-facing command docs.
