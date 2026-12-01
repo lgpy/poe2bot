@@ -7,10 +7,7 @@
 </script>
 
 <div class="join">
-  <div>
-    <h2>Join our Discord</h2>
-    <p>Get set up in a couple of minutes.</p>
-  </div>
+  <h2>Join our Discord</h2>
   <Dialog>
     <DialogTrigger class="join-open">Get set up</DialogTrigger>
     <DialogBackdrop class="join-backdrop" />
@@ -42,7 +39,6 @@
 <style>
   .join { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 26px; padding: 22px 24px; background: color-mix(in srgb, #5865f2 16%, var(--bg)); border: 1px solid #5865f2; border-radius: 12px; }
   .join h2 { margin: 0; font: 700 21px var(--font-display); }
-  .join > div p { margin: 4px 0 0; }
   .join :global(.join-open), .discord { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 26px; background: #4752c4; border: 0; border-radius: 8px; color: #fff; font: 700 14px var(--font-body); text-decoration: none; cursor: pointer; }
   .join :global(.join-open:hover), .discord:hover { background: #3c45a5; }
   :global(.join-dialog) { position: fixed; inset: 0; width: min(520px, calc(100% - 24px)); height: fit-content; max-height: calc(100dvh - 32px); margin: auto; padding: 20px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line-2); border-radius: 12px; color: var(--fg); font: 14px/1.5 var(--font-body); }
