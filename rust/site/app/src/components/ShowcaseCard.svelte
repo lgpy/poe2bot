@@ -4,8 +4,11 @@
   import { keyed } from '../lib/keys';
   import { currentBuild } from '../lib/players';
   import { labelTerms, modTerms, terms, type Part } from '../lib/terms';
+  import { useApp } from '../lib/app-state.svelte';
   import { singular } from '../lib/text';
+  import { whisperTarget, whisperText } from '../lib/whisper';
   import ClassSigil from './ClassSigil.svelte';
+  import CopyButton from './CopyButton.svelte';
   import Thumb from './Thumb.svelte';
 
   interface Props {
@@ -25,6 +28,10 @@
     const asc = current?.playing ? current.asc : builds.find((b) => b.cls === main && b.asc)?.asc;
     return { icon: classIcon(data, main), cc: ccClass(main), asc: asc || main };
   });
+  const app = useApp();
+  // The poster's character to whisper in game; not on your own cards.
+  const mine = $derived(app?.me?.signedIn === true && app.me.player === entry.id);
+  const target = $derived(mine ? '' : whisperTarget(data, entry.id));
   const hasRequirements = $derived(!!entry.requires || entry.ilvl !== null || !!entry.sockets);
   // The game lists a granted skill on its own, above the other modifiers.
   const isGrant = (m: Mod) => m.text.startsWith('Grants Skill: ');
@@ -62,6 +69,11 @@
         {/if}
       </span>
     </div>
+    {#if target}
+      <span class="whisper" title="Copies a whisper to {target} to paste in game">
+        <CopyButton text={whisperText(target)} what="whisper to {target}" label="Whisper" />
+      </span>
+    {/if}
   </div>
   <div class="item">
     <div class="hd">
@@ -131,6 +143,8 @@
   .pnm { color: var(--fg); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
   .pnm:hover { text-decoration: underline; }
   .psub { color: var(--muted); font-size: 12px; }
+  .whisper { margin-left: auto; display: flex; }
+  .whisper :global(button) { min-height: 30px; padding: 0 10px; font-size: 13px; }
   /* The item itself keeps the game's look: black box, rarity name, mod colours. */
   .item { background: var(--well); font-family: 'Fontin SmallCaps', var(--font-display), sans-serif; font-synthesis: style; letter-spacing: 0.2px; }
   .hd { padding: 10px 14px 8px; text-align: center; border-bottom: 1px solid var(--line); }

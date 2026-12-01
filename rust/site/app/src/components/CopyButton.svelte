@@ -3,8 +3,10 @@
     text: string;
     /** What is being copied, for screen readers: "Copy invite link". */
     what: string;
+    /** The button's word before it's clicked. */
+    label?: string;
   }
-  let { text, what }: Props = $props();
+  let { text, what, label = 'Copy' }: Props = $props();
 
   let result = $state<'idle' | 'copied' | 'failed'>('idle');
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,7 +25,7 @@
 </script>
 
 <button type="button" aria-label="Copy {what}" onclick={copy}>
-  {result === 'copied' ? 'Copied' : result === 'failed' ? "Couldn't copy" : 'Copy'}
+  {result === 'copied' ? 'Copied' : result === 'failed' ? "Couldn't copy" : label}
 </button>
 <span class="sr" role="status">{result === 'copied' ? `Copied ${what}` : ''}</span>
 
