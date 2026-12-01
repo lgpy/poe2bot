@@ -47,6 +47,8 @@ test('build-enabling cards sit above nice-to-have rows, with a section per slot 
   expect(sections()).toEqual(['Build-enabling \u{b7} 3', 'Nice to have \u{b7} 2']);
   expect(subheads()).toEqual(['Ring', 'Belt']);
   expect(cards()).toEqual(['Ring of Testing', 'Mageblood', 'Headhunter']);
+  // The slot heading already says it, so the cards leave it out.
+  expect(main().querySelector('article .islot')).toBeNull();
   expect(slotRows()).toEqual(['Flask', 'Charm']);
   expect(rowNames()).toEqual([flask!.name, charm!.name]);
   expect([...main().querySelectorAll('.ntable thead th')].map(text)).toEqual(['Unique', 'Wanted by']);

@@ -4,13 +4,15 @@
 
   interface Props {
     items: Item[];
+    /** Off where the grid already sits under a slot heading. */
+    showSlot?: boolean;
   }
-  let { items }: Props = $props();
+  let { items, showSlot = true }: Props = $props();
 </script>
 
 <div class="grid">
   {#each items as item (item.idx)}
-    <ItemCard {item} />
+    <ItemCard {item} {showSlot} />
   {/each}
 </div>
 

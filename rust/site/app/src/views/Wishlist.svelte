@@ -71,7 +71,7 @@
       <SectionLabel text="Build-enabling" count={core.length} tier="core" />
       {#each coreSlots as group (group.slot)}
         <h3 class="sub">{slotLabel(group.slot)}</h3>
-        <ItemGrid items={group.items} />
+        <ItemGrid items={group.items} showSlot={false} />
       {:else}
         <div class="empty">{data.items.length ? 'No matches.' : 'None yet.'}</div>
       {/each}
