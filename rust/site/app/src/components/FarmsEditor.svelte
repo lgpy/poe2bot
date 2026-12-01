@@ -67,7 +67,6 @@
 </script>
 
 <h2>Farming</h2>
-<p>Tick what you&rsquo;re farming now. Untick it when you stop.</p>
 {#if failed}<div class="note bad" role="alert">{failed}</div>{/if}
 
 {#if !farms}
@@ -93,8 +92,7 @@
 </div>
 
 <style>
-  h2 { margin: 0 0 4px; font: 700 17px var(--font-display); }
-  p { margin: 0 0 10px; color: var(--muted); }
+  h2 { margin: 0 0 10px; font: 700 17px var(--font-display); }
   .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 8px; }
   label { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 6px 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; }
   label:has(input:checked) { border-color: var(--unique); background: color-mix(in srgb, var(--unique) 12%, var(--panel-2)); }
