@@ -80,6 +80,12 @@ CREATE TABLE IF NOT EXISTS accounts (
     account TEXT NOT NULL,
     owner_id INTEGER NOT NULL
 );
+-- Website sign-ins, kept so a restart doesn't end them. Only a hash of each token is stored.
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    expires INTEGER NOT NULL
+);
 -- Picture address for each unique and released base name (db::key of the name), for pasted items.
 CREATE TABLE IF NOT EXISTS art (
     key TEXT PRIMARY KEY,
@@ -534,6 +540,54 @@ impl Database {
         let n = tx.execute("DELETE FROM builds WHERE owner_id = ?", [owner_id])?;
         tx.commit()?;
         Ok(n)
+    }
+
+    // --- website sign-ins -------------------------------------------------
+    /// Save a sign-in until `expires` (Unix seconds). Expired ones go, and so do this user's
+    /// oldest, so they have at most `most`.
+    pub fn add_session(
+        &self,
+        token_hash: &str,
+        user_id: i64,
+        expires: i64,
+        most: usize,
+    ) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM sessions WHERE expires <= ?", [Utc::now().timestamp()])?;
+        tx.execute(
+            "DELETE FROM sessions WHERE user_id = ?1 AND token_hash NOT IN \
+             (SELECT token_hash FROM sessions WHERE user_id = ?1 \
+              ORDER BY expires DESC, rowid DESC LIMIT ?2)",
+            params![user_id, most.saturating_sub(1) as i64],
+        )?;
+        tx.execute(
+            "INSERT INTO sessions (token_hash, user_id, expires) VALUES (?, ?, ?)",
+            params![token_hash, user_id, expires],
+        )?;
+        tx.commit()
+    }
+
+    /// Who a sign-in belongs to, unless it has expired.
+    pub fn session_user(&self, token_hash: &str) -> Result<Option<i64>> {
+        self.conn
+            .query_row(
+                "SELECT user_id FROM sessions WHERE token_hash = ? AND expires > ?",
+                params![token_hash, Utc::now().timestamp()],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    pub fn remove_session(&self, token_hash: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM sessions WHERE token_hash = ?", [token_hash])?;
+        Ok(())
+    }
+
+    pub fn remove_user_sessions(&self, user_id: i64) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM sessions WHERE user_id = ?", [user_id])?;
+        Ok(())
     }
 
     // --- farms --------------------------------------------------------------
@@ -1962,6 +2016,25 @@ mod tests {
             db.remaining_needs().unwrap(),
             vec![need(A, "Headhunter", "Heavy Belt", "Belt", 1, false)]
         );
+    }
+
+    #[test]
+    fn sessions_expire_and_only_the_newest_are_kept() {
+        let db = Database::open(":memory:").unwrap();
+        let later = Utc::now().timestamp() + 1000;
+        db.add_session("old", A, 1, 2).unwrap();
+        assert_eq!(db.session_user("old").unwrap(), None);
+        for (i, hash) in ["a", "b", "c"].into_iter().enumerate() {
+            db.add_session(hash, A, later + i as i64, 2).unwrap();
+        }
+        db.add_session("other", A + 1, later, 2).unwrap();
+        assert_eq!(db.session_user("a").unwrap(), None);
+        assert_eq!(db.session_user("b").unwrap(), Some(A));
+        db.remove_session("b").unwrap();
+        assert_eq!(db.session_user("b").unwrap(), None);
+        db.remove_user_sessions(A).unwrap();
+        assert_eq!(db.session_user("c").unwrap(), None);
+        assert_eq!(db.session_user("other").unwrap(), Some(A + 1));
     }
 
     #[test]

@@ -37,8 +37,7 @@ answer, and their data would drift apart. Any `poe2bot.db` on a PC is an old cop
 
 - To update: push to `main`, wait for the GitHub Actions run to pass, then Deploy in Dokploy.
   Pulling or building on a PC doesn't change the live bot.
-- Ask Eric before deploying, restarting or stopping it. It drops the bot offline briefly, and
-  everyone is signed out of the website.
+- Ask Eric before deploying, restarting or stopping it. It drops the bot offline briefly.
 - Settings live in Dokploy's Environment tab. Add or change lines without removing the others.
 
 ## Build and test

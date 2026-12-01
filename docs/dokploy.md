@@ -123,7 +123,7 @@ such as `poe2.example.org`. Dokploy handles HTTPS for it, so you don't need Cadd
 7. Open `https://poe2.example.org/api/me`. It should show `{"signedIn":false}` with no
    certificate warning. Then open the Pages address and sign in.
 
-Restarting or updating the bot signs everyone out.
+People stay signed in when the bot restarts or updates.
 
 Signed-in requests count towards Cloudflare's free limit of 100,000 Function requests a day,
 shared with any Workers on the same account. Other pages and pictures don't.

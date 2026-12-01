@@ -264,7 +264,7 @@ a build doesn't bring it back. Add it again (on My page or with `/want`) to rest
 | `WEB_ADDR` | Where the bot listens. The default, `127.0.0.1:8080`, only accepts connections from the same computer. |
 
 Sign-in only asks Discord who you are (the `identify` permission), and only members of your
-server get in. A sign-in lasts 7 days, and restarting the bot signs everyone out. Putting this
+server get in. A sign-in lasts 7 days, including through bot restarts. Putting this
 on a server needs HTTPS in front of the bot. To keep your Cloudflare Pages address, set
 `BACKEND_URL` to the bot's own HTTPS address: [docs/dokploy.md](docs/dokploy.md#my-page-sign-in)
 has the steps for Dokploy.

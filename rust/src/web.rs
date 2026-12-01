@@ -2,14 +2,14 @@
 //! see their own page. Off unless `PUBLIC_URL` and `DISCORD_CLIENT_SECRET` are both in `.env`.
 //! The Cloudflare copy of the site has none of this, and the page hides sign-in there.
 //!
-//! Sessions are kept in memory, so restarting the bot signs everyone out. The browser only
-//! gets a random session token. Membership is checked again on every request.
+//! Sessions are kept in the database, so they last through restarts. The browser gets a random
+//! token and the database only a hash of it. Membership is checked again on every request.
 
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -20,11 +20,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use crate::commands::builds::Loaded;
 use crate::db::Database;
 use crate::pob::PobError;
 use crate::showcase::Item;
+use crate::state::lock_db;
 use crate::web_builds;
 use crate::web_showcase;
 use crate::web_wishlist::{self, Change};
@@ -148,16 +150,10 @@ pub trait Backend: Send + Sync + 'static {
     fn delete_message(&self, channel_id: u64, message_id: u64);
 }
 
-struct Session {
-    user_id: i64,
-    expires: Instant,
-}
-
 pub struct Web {
     cfg: WebConfig,
     site_dir: PathBuf,
     backend: Box<dyn Backend>,
-    sessions: Mutex<HashMap<String, Session>>,
     signins: Mutex<Vec<Instant>>,
     changes: Mutex<HashMap<i64, Vec<Instant>>>,
     adds: Mutex<HashMap<i64, Vec<Instant>>>,
@@ -170,7 +166,6 @@ impl Web {
             cfg,
             site_dir,
             backend,
-            sessions: Mutex::default(),
             signins: Mutex::default(),
             changes: Mutex::default(),
             adds: Mutex::default(),
@@ -205,45 +200,38 @@ impl Web {
             .map(|(_, v)| v)
     }
 
-    fn sessions(&self) -> MutexGuard<'_, HashMap<String, Session>> {
-        self.sessions.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
     fn start_session(&self, user_id: i64) -> Option<String> {
         let token = random_hex()?;
-        let now = Instant::now();
-        let mut sessions = self.sessions();
-        sessions.retain(|_, s| s.expires > now);
-        let mut theirs: Vec<(Instant, String)> = sessions
-            .iter()
-            .filter(|(_, s)| s.user_id == user_id)
-            .map(|(t, s)| (s.expires, t.clone()))
-            .collect();
-        theirs.sort();
-        let extra = (theirs.len() + 1).saturating_sub(MAX_SESSIONS_EACH);
-        for (_, old) in theirs.into_iter().take(extra) {
-            sessions.remove(&old);
+        let expires = chrono::Utc::now().timestamp() + SESSION_FOR.as_secs() as i64;
+        let saved = lock_db(self.backend.database()).add_session(
+            &token_hash(&token),
+            user_id,
+            expires,
+            MAX_SESSIONS_EACH,
+        );
+        match saved {
+            Ok(()) => Some(token),
+            Err(e) => {
+                tracing::error!("Couldn't save a website sign-in: {e}");
+                None
+            }
         }
-        let expires = now + SESSION_FOR;
-        sessions.insert(token.clone(), Session { user_id, expires });
-        Some(token)
     }
 
     /// The signed-in member's id and name. Someone who has left the server is signed out.
     pub fn signed_in(&self, headers: &HeaderMap) -> Option<(i64, String)> {
         let token = self.cookie(headers, "session")?;
-        let user_id = {
-            let sessions = self.sessions();
-            let session = sessions.get(token)?;
-            if session.expires <= Instant::now() {
-                return None;
-            }
-            session.user_id
-        };
+        // Bound first, so the database is free again before anything else asks for it.
+        let found = lock_db(self.backend.database()).session_user(&token_hash(token));
+        let user_id = found
+            .inspect_err(|e| tracing::error!("Couldn't check a website sign-in: {e}"))
+            .ok()??;
         match self.backend.membership(user_id) {
             Membership::Member(name) => Some((user_id, name)),
             Membership::NotMember => {
-                self.sessions().retain(|_, s| s.user_id != user_id);
+                if let Err(e) = lock_db(self.backend.database()).remove_user_sessions(user_id) {
+                    tracing::error!("Couldn't end a former member's sign-ins: {e}");
+                }
                 None
             }
             Membership::Unknown => None,
@@ -376,6 +364,12 @@ async fn uniques(
     }
 }
 
+/// What the database keeps of a session token, so a copy of it can't be used to sign in.
+fn token_hash(token: &str) -> String {
+    let digest = Sha256::digest(token.as_bytes());
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 fn random_hex() -> Option<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).ok()?;
@@ -462,7 +456,11 @@ async fn logout(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
         return StatusCode::FORBIDDEN.into_response();
     }
     if let Some(token) = web.cookie(&headers, "session") {
-        web.sessions().remove(token);
+        let removed = lock_db(web.backend.database()).remove_session(&token_hash(token));
+        // Don't say they're signed out while the sign-in still works.
+        if let Err(e) = removed {
+            return broke(e.into());
+        }
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
     response
@@ -976,6 +974,33 @@ mod tests {
             SECRET_KEY => Some(secret.to_string()),
             _ => None,
         })
+    }
+
+    #[test]
+    fn a_sign_in_survives_a_restart() {
+        let path = std::env::temp_dir().join(format!("poe2bot-{}.db", random_hex().unwrap()));
+        let open = || {
+            let db = Database::open(path.to_str().unwrap()).unwrap();
+            let member = Arc::new(Mutex::new(Membership::Member("Lar Ping".to_string())));
+            let cfg = config("http://localhost:8080", "s").unwrap().unwrap();
+            let fake = Fake(member, Mutex::new(db));
+            Web::new(cfg, PathBuf::new(), Box::new(fake))
+        };
+        let before = open();
+        let token = before.start_session(ID).unwrap();
+        // Only the hash is kept.
+        let db = lock_db(before.backend.database());
+        assert_eq!(db.session_user(&token).unwrap(), None);
+        drop(db);
+        drop(before);
+
+        let after = open();
+        let mut headers = HeaderMap::new();
+        let cookie = format!("{}={token}", after.cookie_name("session"));
+        headers.insert(header::COOKIE, cookie.parse().unwrap());
+        assert_eq!(after.signed_in(&headers).map(|s| s.0), Some(ID));
+        drop(after);
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
