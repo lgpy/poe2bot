@@ -4,7 +4,6 @@ A Discord bot for a Path of Exile 2 private league. Players paste their Path of 
 builds. The bot keeps one shared list of every unique people still need, so everyone knows
 what to pick up and who to hand it to.
 
-The bot is only online while the computer running it is on.
 
 ## One-time setup
 
