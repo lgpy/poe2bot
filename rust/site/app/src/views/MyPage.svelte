@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BuildsEditor from '../components/BuildsEditor.svelte';
   import SegmentSwitch from '../components/SegmentSwitch.svelte';
   import ShowcaseEditor from '../components/ShowcaseEditor.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
@@ -18,11 +19,14 @@
   let part = $state('wishlist');
   let wishes = $state<number | null>(null);
   let shown = $state<number | null>(null);
-  // data.json's count until the showcase itself has loaded.
+  let saved = $state<number | null>(null);
+  // data.json's counts until the builds and showcase themselves have loaded.
+  const builds = $derived(saved ?? data?.builds.filter((b) => b.id === me?.player).length ?? 0);
   const items = $derived(shown ?? data?.showcase.filter((s) => s.id === me?.player).length ?? 0);
   const parts = $derived([
     { value: 'wishlist', label: wishes === null ? 'Wishlist' : `Wishlist (${wishes})` },
     { value: 'showcase', label: `Showcase (${items})` },
+    { value: 'builds', label: `Builds (${builds})` },
   ]);
 </script>
 
@@ -41,6 +45,8 @@
     <div class="parts"><SegmentSwitch label="What to show" items={parts} value={part} onchange={(v) => { if (v) part = v; }} /></div>
     {#if part === 'wishlist'}
       {#key me.player}<WishlistEditor oncount={(n) => (wishes = n)} />{/key}
+    {:else if part === 'builds'}
+      {#key me.player}<BuildsEditor {data} oncount={(n) => (saved = n)} />{/key}
     {:else}
       {#key me.player}<ShowcaseEditor {data} oncount={(n) => (shown = n)} />{/key}
     {/if}

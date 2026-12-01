@@ -2,7 +2,7 @@
   import { ccClass, classIcon } from '../lib/classes';
   import { nameOf, playerHref, type LeagueData, type Mod, type Showcased } from '../lib/data';
   import { keyed } from '../lib/keys';
-  import { mainClass } from '../lib/players';
+  import { currentBuild } from '../lib/players';
   import { labelTerms, modTerms, terms, type Part } from '../lib/terms';
   import { singular } from '../lib/text';
   import ClassSigil from './ClassSigil.svelte';
@@ -19,8 +19,11 @@
   // The poster leads the card: their main class, and the ascendancy they play in it.
   const poster = $derived.by(() => {
     const builds = data.builds.filter((b) => b.id === entry.id);
-    const main = mainClass(builds);
-    return { icon: classIcon(data, main), cc: ccClass(main), asc: builds.find((b) => b.cls === main && b.asc)?.asc || main };
+    const current = currentBuild(builds);
+    const main = current?.cls ?? '';
+    // Their pick names its own ascendancy; otherwise any they have in that class.
+    const asc = current?.playing ? current.asc : builds.find((b) => b.cls === main && b.asc)?.asc;
+    return { icon: classIcon(data, main), cc: ccClass(main), asc: asc || main };
   });
   const hasRequirements = $derived(!!entry.requires || entry.ilvl !== null || !!entry.sockets);
   // The game lists a granted skill on its own, above the other modifiers.

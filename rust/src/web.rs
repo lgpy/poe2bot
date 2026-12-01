@@ -21,8 +21,11 @@ use axum::routing::{get, post};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::commands::builds::Loaded;
 use crate::db::Database;
+use crate::pob::PobError;
 use crate::showcase::Item;
+use crate::web_builds;
 use crate::web_showcase;
 use crate::web_wishlist::{self, Change};
 
@@ -44,6 +47,8 @@ const MAX_BODY: usize = 1024;
 /// Room for a pasted item, which is at most 4000 characters.
 const MINUTE: Duration = Duration::from_secs(60);
 const MAX_ITEM_BODY: usize = 32 * 1024;
+/// Room for a pasted PoB code.
+const MAX_BUILD_BODY: usize = 512 * 1024;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct WebConfig {
@@ -118,6 +123,8 @@ pub enum Membership {
 }
 
 pub type Lookup<'a> = Pin<Box<dyn Future<Output = Result<i64, String>> + Send + 'a>>;
+pub type Fetched<'a> =
+    Pin<Box<dyn Future<Output = Result<Result<Loaded, PobError>, crate::state::Error>> + Send + 'a>>;
 pub type Picture<'a> = Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>>;
 
 /// What the server needs from Discord and the bot, so tests can stand in for both.
@@ -132,6 +139,8 @@ pub trait Backend: Send + Sync + 'static {
     fn database(&self) -> &Mutex<Database>;
     /// A wishlist changed, so the list in Discord needs redrawing.
     fn wishlist_changed(&self);
+    /// Read a build from a pasted link or PoB code. The inner error is for the player.
+    fn load_build<'a>(&'a self, link_or_code: &'a str) -> Fetched<'a>;
     /// The picture for an item, if the catalog has one.
     fn find_picture<'a>(&'a self, item: &'a Item) -> Picture<'a>;
     /// Post a new showcase in Discord. False if there's no showcase channel.
@@ -152,6 +161,7 @@ pub struct Web {
     signins: Mutex<Vec<Instant>>,
     changes: Mutex<HashMap<i64, Vec<Instant>>>,
     adds: Mutex<HashMap<i64, Vec<Instant>>>,
+    build_adds: Mutex<HashMap<i64, Vec<Instant>>>,
 }
 
 impl Web {
@@ -164,6 +174,7 @@ impl Web {
             signins: Mutex::default(),
             changes: Mutex::default(),
             adds: Mutex::default(),
+            build_adds: Mutex::default(),
         })
     }
 
@@ -254,6 +265,12 @@ impl Web {
         let mut adds = self.adds.lock().unwrap_or_else(|e| e.into_inner());
         let recent = adds.entry(user_id).or_default();
         within(recent, web_showcase::MAX_ADDS_AN_HOUR, 60 * MINUTE)
+    }
+
+    fn allow_build_add(&self, user_id: i64) -> bool {
+        let mut adds = self.build_adds.lock().unwrap_or_else(|e| e.into_inner());
+        let recent = adds.entry(user_id).or_default();
+        within(recent, web_builds::MAX_ADDS_AN_HOUR, 60 * MINUTE)
     }
 
     /// Whether the request came from our own page, so other websites can't act for someone.
@@ -601,6 +618,61 @@ async fn change_showcase(
     }
 }
 
+fn builds_reply(web: &Web, user_id: i64, note: &str, added: Option<i64>) -> Response {
+    match web_builds::mine(web.backend.database(), user_id) {
+        Ok(items) => (
+            [(header::CACHE_CONTROL, "no-store")],
+            axum::Json(json!({ "items": items, "note": note, "added": added })),
+        )
+            .into_response(),
+        Err(e) => broke(e),
+    }
+}
+
+async fn builds(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
+    match web.signed_in(&headers) {
+        Some((user_id, _)) => builds_reply(&web, user_id, "", None),
+        None => signed_out(),
+    }
+}
+
+async fn change_builds(
+    State(web): State<Arc<Web>>,
+    headers: HeaderMap,
+    body: Result<axum::Json<web_builds::Change>, JsonRejection>,
+) -> Response {
+    let (user_id, change) = match accept(&web, &headers, body) {
+        Ok(accepted) => accepted,
+        Err(response) => return *response,
+    };
+    let db = web.backend.database();
+    let done = match change {
+        web_builds::Change::Add { link, name } => {
+            if !web.allow_build_add(user_id) {
+                return problem(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "You've added a lot of builds. Try again later.",
+                );
+            }
+            let loaded = match web.backend.load_build(&link).await {
+                Ok(Ok(loaded)) => loaded,
+                Ok(Err(why)) => return problem(StatusCode::CONFLICT, &why.0),
+                Err(e) => return broke(e),
+            };
+            web_builds::add(db, user_id, &loaded, &name).map(|(id, note)| Ok((note, Some(id))))
+        }
+        other => web_builds::apply(db, user_id, &other).map(|r| r.map(|note| (note, None))),
+    };
+    match done {
+        Ok(Ok((note, added))) => {
+            web.backend.wishlist_changed();
+            builds_reply(&web, user_id, &note, added)
+        }
+        Ok(Err(refused)) => problem(StatusCode::CONFLICT, refused.0),
+        Err(e) => broke(e),
+    }
+}
+
 /// The site folder, serving only the files publishing would upload.
 async fn site_file(State(web): State<Arc<Web>>, uri: Uri) -> Response {
     let path = match uri.path() {
@@ -659,6 +731,12 @@ pub fn router(web: Arc<Web>) -> Router {
         .route("/api/me", get(me))
         .route("/api/wishlist", get(wishlist).post(change_wishlist))
         .route("/api/uniques", get(uniques))
+        .route(
+            "/api/builds",
+            get(builds)
+                .post(change_builds)
+                .layer(DefaultBodyLimit::max(MAX_BUILD_BODY)),
+        )
         .route(
             "/api/showcase",
             get(showcase)
@@ -802,6 +880,14 @@ impl Backend for BotBackend {
         tokio::spawn(async move { data.refresh_list(&ctx).await });
     }
 
+    fn load_build<'a>(&'a self, link_or_code: &'a str) -> Fetched<'a> {
+        Box::pin(crate::commands::builds::load_build(
+            &self.data.http,
+            Some(link_or_code),
+            None::<&serenity::all::Attachment>,
+        ))
+    }
+
     fn find_picture<'a>(&'a self, item: &'a Item) -> Picture<'a> {
         Box::pin(std::future::ready(crate::showcase::find_picture(
             &self.data.db(),
@@ -866,6 +952,15 @@ mod tests {
             &self.1
         }
         fn wishlist_changed(&self) {}
+        fn load_build<'a>(&'a self, link_or_code: &'a str) -> Fetched<'a> {
+            Box::pin(async move {
+                Ok(crate::pob::parse_pob(link_or_code).map(|parsed| Loaded {
+                    parsed,
+                    source: link_or_code.to_string(),
+                    link: None,
+                }))
+            })
+        }
         fn find_picture<'a>(&'a self, _: &'a Item) -> Picture<'a> {
             Box::pin(async { None })
         }

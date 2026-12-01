@@ -611,7 +611,8 @@ pub async fn announce(
     Ok(())
 }
 
-/// The player's build for the card: the ascendancy (else class) they have most builds in.
+/// The player's build for the card: the ascendancy (else class) of the one they're playing,
+/// else the one they have most builds in.
 pub fn main_build(db: &Mutex<Database>, uid: i64) -> String {
     let rows = match lock_db(db).roster_with_links() {
         Ok(r) => r,
@@ -620,15 +621,19 @@ pub fn main_build(db: &Mutex<Database>, uid: i64) -> String {
             return String::new();
         }
     };
+    let label = |r: &crate::db::RosterRow| {
+        let asc = r.ascendancy.trim();
+        if asc.is_empty() { r.class_name.trim() } else { asc }.to_string()
+    };
+    let picked = rows.iter().find(|r| r.owner_id == uid && r.playing);
+    if let Some(b) = picked.map(label).filter(|b| !b.is_empty()) {
+        return b;
+    }
     let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for r in rows.iter().filter(|r| r.owner_id == uid) {
-        let b = if r.ascendancy.trim().is_empty() {
-            r.class_name.trim()
-        } else {
-            r.ascendancy.trim()
-        };
+        let b = label(r);
         if !b.is_empty() {
-            *counts.entry(b.to_string()).or_default() += 1;
+            *counts.entry(b).or_default() += 1;
         }
     }
     let best = counts.values().copied().max().unwrap_or(0);

@@ -25,6 +25,44 @@ const REPLACED: &str = " (replaced your previous build with this name)";
 const NOT_YOURS_PICKER: &str = "That isn't your build.";
 const GONE: &str = "This build was replaced or removed since \u{2014} use the dropdown on your newest /build add reply.";
 
+/// A build just saved for a player.
+pub struct Saved {
+    pub id: i64,
+    pub name: String,
+    pub replaced: bool,
+}
+
+/// Save a loaded build under `name` (else its own), replacing theirs of the same name.
+pub fn save_build(
+    db: &Database,
+    uid: i64,
+    loaded: &Loaded,
+    name: Option<&str>,
+) -> Result<Saved, Error> {
+    let parsed = &loaded.parsed;
+    let wanted_name = name
+        .filter(|n| !n.is_empty())
+        .unwrap_or(&parsed.default_name);
+    let mut name = clip(wanted_name.trim(), 100);
+    if name.is_empty() {
+        name = "Unnamed build".into();
+    }
+    if name.to_lowercase() == WISHLIST.to_lowercase() {
+        name = format!("{name} (build)"); // the Wishlist name is reserved for /want
+    }
+    let replaced = db.build_exists(uid, &name)?;
+    let id = db.upsert_build_linked(
+        uid,
+        &name,
+        &loaded.source,
+        &parsed.uniques,
+        &parsed.class_name,
+        &parsed.ascendancy,
+        loaded.link.as_deref(),
+    )?;
+    Ok(Saved { id, name, replaced })
+}
+
 /// Join lines, cutting off with "\u{2026}and N more" so a reply never exceeds Discord's limit.
 pub fn fit(lines: &[String], limit: usize) -> String {
     let mut out: Vec<String> = Vec::new();
@@ -166,15 +204,15 @@ impl UploadedFile for serenity::all::Attachment {
 }
 
 /// A build read from a file or link: what it wants, where it came from, and its page (if any).
-struct Loaded {
-    parsed: ParsedBuild,
-    source: String,
-    link: Option<String>,
+pub struct Loaded {
+    pub parsed: ParsedBuild,
+    pub source: String,
+    pub link: Option<String>,
 }
 
 /// Read the build from the file or link. The outer error is unexpected (it reaches the error
 /// handler); the inner one is a message for the player.
-async fn load_build(
+pub async fn load_build(
     http: &impl HttpGet,
     link_or_code: Option<&str>,
     file: Option<&impl UploadedFile>,
@@ -222,35 +260,17 @@ pub async fn handle_add(
     file: Option<&impl UploadedFile>,
     name: Option<&str>,
 ) -> Result<Reply, Error> {
-    let Loaded {
-        parsed,
-        source,
-        link,
-    } = match load_build(http, link_or_code, file).await? {
+    let loaded = match load_build(http, link_or_code, file).await? {
         Ok(v) => v,
         Err(e) => return Ok(Reply::private(e.0)),
     };
     let db = lock_db(db);
-    let wanted_name = name
-        .filter(|n| !n.is_empty())
-        .unwrap_or(&parsed.default_name);
-    let mut build_name = clip(wanted_name.trim(), 100);
-    if build_name.is_empty() {
-        build_name = "Unnamed build".into();
-    }
-    if build_name.to_lowercase() == WISHLIST.to_lowercase() {
-        build_name = format!("{build_name} (build)"); // the Wishlist name is reserved for /want
-    }
-    let replaced = db.build_exists(uid, &build_name)?;
-    let build_id = db.upsert_build_linked(
-        uid,
-        &build_name,
-        &source,
-        &parsed.uniques,
-        &parsed.class_name,
-        &parsed.ascendancy,
-        link.as_deref(),
-    )?;
+    let Saved {
+        id: build_id,
+        name: build_name,
+        replaced,
+    } = save_build(&db, uid, &loaded, name)?;
+    let parsed = loaded.parsed;
 
     if parsed.uniques.is_empty() {
         let mut msg = format!(

@@ -1,7 +1,7 @@
 // What the home page says: how to join the league, and the bot's main commands.
 import { ascLabel } from './classes';
 import type { LeagueData } from './data';
-import { latestBuild } from './players';
+import { currentBuild } from './players';
 
 // The server's invite. While it's empty, the setup popup says the link is coming soon.
 export const DISCORD_INVITE: string = 'https://discord.gg/bGWhgATDTe';
@@ -26,7 +26,8 @@ export const DEMOS = [
 export interface HomePlayer {
   id: string;
   name: string;
-  /** The class of their ranked character, else of their newest build, or '' with neither. */
+  /** The class of the build they picked as playing, else of their ranked character, else of
+   * their newest build, or '' with none. */
   cls: string;
   /** That one's ascendancy (else its class), or "No build yet". */
   label: string;
@@ -45,9 +46,13 @@ export function homePlayers(data: LeagueData): HomePlayer[] {
       // The ladder comes highest level first, so the first match is their best character.
       const place = data.ladder.findIndex((r) => r.id === p.id);
       const best = data.ladder[place];
-      if (best) return { place, id: p.id, name: p.name, cls: best.cls, label: best.asc || best.cls, level: best.level };
       const builds = data.builds.filter((b) => b.id === p.id).sort((a, b) => a.name.localeCompare(b.name));
-      const latest = latestBuild(builds);
+      const latest = currentBuild(builds);
+      if (best) {
+        // Their pick says what they play; rank and level are still the ladder's.
+        const shown = latest?.playing ? latest : best;
+        return { place, id: p.id, name: p.name, cls: shown.cls, label: shown.asc || shown.cls, level: best.level };
+      }
       const main = latest ?? builds[0];
       return { place: Infinity, id: p.id, name: p.name, cls: latest?.cls ?? '', label: main ? ascLabel(main) : 'No build yet', level: null };
     });

@@ -24,5 +24,6 @@ pub mod text;
 pub mod underlines;
 pub mod wanted;
 pub mod web;
+pub mod web_builds;
 pub mod web_showcase;
 pub mod web_wishlist;

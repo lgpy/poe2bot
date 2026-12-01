@@ -138,3 +138,47 @@ test('a missing picture is asked for again until it arrives', async () => {
     vi.useRealTimers();
   }
 });
+
+const myBuild = (buildId: number, name: string, playing: boolean, added: string) => ({
+  id: buildId, name, class: 'Monk', ascendancy: 'Invoker', link: null, added, playing,
+  uniques: [{ name: 'Headhunter', core: false }],
+});
+
+test('builds can be added, picked as playing, and removed only after confirming', async () => {
+  const base = await open('#me', signedIn);
+  let builds = [myBuild(1, 'Old', false, '2026-01-01T00:00:00Z'), myBuild(2, 'New', false, '2026-02-01T00:00:00Z')];
+  const sent: unknown[] = [];
+  const other = base.getMockImplementation()!;
+  base.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url !== 'api/builds') return other(url, init);
+    const change = init?.method === 'POST' ? JSON.parse(String(init.body)) : null;
+    if (change) sent.push(change);
+    if (change?.action === 'add') builds = [...builds, myBuild(3, 'Fresh', false, '2026-03-01T00:00:00Z')];
+    if (change?.action === 'playing') builds = builds.map((b) => ({ ...b, playing: b.id === change.id }));
+    if (change?.action === 'remove') builds = builds.filter((b) => b.id !== change.id);
+    return new Response(JSON.stringify({ items: builds, note: change ? `did ${change.action}` : '', added: change?.action === 'add' ? 3 : null }));
+  });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('radio', { name: /^Builds/ }));
+  await screen.findByText('Newest, so it counts for now');
+
+  await user.type(screen.getByRole('textbox', { name: 'Build link or code' }), 'https://pobb.in/abc{Enter}');
+  await user.click(await screen.findByRole('checkbox', { name: 'Headhunter' }));
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  await screen.findByText('did core');
+
+  await user.click(screen.getByRole('button', { name: 'Set Old as playing' }));
+  await screen.findByText('Playing now');
+  expect(screen.queryByText('Newest, so it counts for now')).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: 'Remove New' }));
+  expect(sent).toHaveLength(3);
+  await user.click(screen.getByRole('button', { name: 'Remove build' }));
+  await screen.findByText('did remove');
+  expect(sent).toEqual([
+    { action: 'add', link: 'https://pobb.in/abc', name: '' },
+    { action: 'core', id: 3, names: ['Headhunter'] },
+    { action: 'playing', id: 1 },
+    { action: 'remove', id: 2 },
+  ]);
+});

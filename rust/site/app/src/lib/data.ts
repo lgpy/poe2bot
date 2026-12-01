@@ -85,6 +85,8 @@ export interface Build {
   asc: string;
   link: string | null;
   added: number | null;
+  /** Its owner picked it as the one they're playing. */
+  playing: boolean;
 }
 export interface IconEntry {
   name: string;
@@ -276,7 +278,7 @@ export function load(raw: unknown): LeagueData {
     .map(obj)
     .map((b) => {
       const id = str(b.player);
-      return { id, p: name(id), name: str(b.name), cls: str(b.class), asc: str(b.ascendancy), link: safeBuildUrl(b.link), added: time(b.added) };
+      return { id, p: name(id), name: str(b.name), cls: str(b.class), asc: str(b.ascendancy), link: safeBuildUrl(b.link), added: time(b.added), playing: b.playing === true };
     });
 
   const icons = (v: unknown): IconEntry[] =>

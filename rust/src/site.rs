@@ -266,8 +266,10 @@ pub struct SiteBuild {
     pub ascendancy: String,
     /// The build's page, only if `safe_build_link` accepts it.
     pub link: Option<String>,
-    /// When it was added (or last re-added). The newest sets a player's colour.
+    /// When it was added (or last re-added). With none picked, the newest sets a player's colour.
     pub added: String,
+    /// The player picked this as the one they're playing, so it sets their colour.
+    pub playing: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -759,6 +761,7 @@ pub fn build_snapshot(
             ascendancy: r.ascendancy.clone(),
             link: r.link.as_deref().and_then(safe_build_link),
             added: r.added_at.clone(),
+            playing: r.playing,
         })
         .collect();
 
@@ -1322,6 +1325,8 @@ mod tests {
 
     fn roster_row(owner: i64, name: &str, class: &str, asc: &str, link: Option<&str>) -> RosterRow {
         RosterRow {
+            id: 0,
+            playing: false,
             owner_id: owner,
             name: name.into(),
             class_name: class.into(),
@@ -1754,9 +1759,9 @@ Item Level: 82
             v["builds"],
             json!([
                 {"player": k(BIG), "name": "Contagion Lich", "class": "Witch", "ascendancy": "Lich",
-                 "link": "https://pobb.in/AbC123", "added": "2026-01-01T00:00:00+00:00"},
+                 "link": "https://pobb.in/AbC123", "added": "2026-01-01T00:00:00+00:00", "playing": false},
                 {"player": k(1), "name": "Old build", "class": "", "ascendancy": "", "link": null,
-                 "added": "2026-01-01T00:00:00+00:00"}
+                 "added": "2026-01-01T00:00:00+00:00", "playing": false}
             ])
         );
     }

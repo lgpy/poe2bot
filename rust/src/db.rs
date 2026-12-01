@@ -99,7 +99,7 @@ pub const WISHLIST_SOURCE: &str = "(wishlist)";
 const CATALOG_KEY: &str = "catalog_updated_at";
 
 /// Columns added after the first release; added to older databases on startup.
-const MIGRATIONS: [(&str, &str, &str); 6] = [
+const MIGRATIONS: [(&str, &str, &str); 7] = [
     ("wanted", "core", "INTEGER NOT NULL DEFAULT 0"),
     ("builds", "last_active", "TEXT"),
     ("builds", "warned_at", "TEXT"),
@@ -107,6 +107,8 @@ const MIGRATIONS: [(&str, &str, &str); 6] = [
     ("builds", "ascendancy", "TEXT NOT NULL DEFAULT ''"),
     // The build's page (pobb.in / poe.ninja / pastebin / maxroll), for the website.
     ("builds", "link", "TEXT"),
+    // The build its owner says they're playing (at most one each), picked on the website.
+    ("builds", "playing", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
 /// Sources longer than this are pasted PoB codes, never links (skipped by the link backfill).
@@ -143,12 +145,15 @@ impl BuildRow {
 /// One real build (wishlists excluded), for the website.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RosterRow {
+    pub id: i64,
     pub owner_id: i64,
     pub name: String,
     pub class_name: String,
     pub ascendancy: String,
     pub link: Option<String>,
     pub added_at: String,
+    /// The owner picked this as the one they're playing.
+    pub playing: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -352,15 +357,24 @@ impl Database {
             let rows = stmt.query_map(params![owner_id, name], |r| r.get::<_, String>(0))?;
             rows.collect::<Result<_>>()?
         };
+        // Updating the build you're playing keeps it that way.
+        let playing: bool = tx
+            .query_row(
+                "SELECT playing FROM builds WHERE owner_id = ? AND lower(name) = lower(?)",
+                params![owner_id, name],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(false);
         tx.execute(
             "DELETE FROM builds WHERE owner_id = ? AND lower(name) = lower(?)",
             params![owner_id, name],
         )?;
         let ts = now();
         tx.execute(
-            "INSERT INTO builds (owner_id, name, source, added_at, last_active, class_name, ascendancy, link) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            params![owner_id, name, source, ts, ts, class_name, ascendancy, link],
+            "INSERT INTO builds (owner_id, name, source, added_at, last_active, class_name, ascendancy, link, playing) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            params![owner_id, name, source, ts, ts, class_name, ascendancy, link, playing],
         )?;
         let build_id = tx.last_insert_rowid();
         {
@@ -470,7 +484,7 @@ impl Database {
     /// `roster()` plus each build's link (None when it has none).
     pub fn roster_with_links(&self) -> Result<Vec<RosterRow>> {
         let mut stmt = self.conn.prepare(
-            "SELECT owner_id, name, class_name, ascendancy, link, added_at FROM builds WHERE source != ? ORDER BY lower(name)",
+            "SELECT owner_id, name, class_name, ascendancy, link, added_at, playing, id FROM builds WHERE source != ? ORDER BY lower(name)",
         )?;
         let rows = stmt.query_map([WISHLIST_SOURCE], |r| {
             Ok(RosterRow {
@@ -480,9 +494,28 @@ impl Database {
                 ascendancy: r.get(3)?,
                 link: r.get(4)?,
                 added_at: r.get(5)?,
+                playing: r.get(6)?,
+                id: r.get(7)?,
             })
         })?;
         rows.collect()
+    }
+
+    /// Make this the one build `owner_id` is playing. False if it isn't a build of theirs.
+    pub fn set_playing(&self, owner_id: i64, build_id: i64) -> Result<bool> {
+        let tx = self.conn.unchecked_transaction()?;
+        let theirs = tx.execute(
+            "UPDATE builds SET playing = 1 WHERE id = ? AND owner_id = ? AND source != ?",
+            params![build_id, owner_id, WISHLIST_SOURCE],
+        )? > 0;
+        if theirs {
+            tx.execute(
+                "UPDATE builds SET playing = 0 WHERE owner_id = ? AND id != ?",
+                params![owner_id, build_id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(theirs)
     }
 
     /// Everyone with builds or farms.

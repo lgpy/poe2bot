@@ -230,7 +230,7 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 
 ### Sign in with Discord
 The bot can serve the website itself, so server members can sign in and see **My page**: their
-own wishlist and showcase. There they can add uniques, change priority, mark them found and
+own wishlist, showcase and builds. There they can add uniques, change priority, mark them found and
 remove them, with the Discord list updating to match. They can also paste an item to showcase
 it, edit its note and remove it. The Cloudflare copy of the site has no sign-in unless
 `BACKEND_URL` is set (see below). The steps here try it on your own computer.
@@ -239,6 +239,12 @@ it, edit its note and remove it. The Cloudflare copy of the site has no sign-in 
 mark it found. "Also post it in #showcase" posts the usual card, without pinging anyone.
 Removing an item deletes its post. Editing a note changes the website only. Each player can add
 10 items an hour.
+
+**Builds on My page:** add a build from a link or PoB code (like `/build add`; files stay
+Discord-only), tick its build-enabling uniques, or remove it. **Set as playing** picks the build
+that gives you your class colour, icon and label across the site, including your home page entry
+even if you're on the ladder. Without a pick, your newest build counts. Each player can add 20
+builds an hour.
 
 **Remove** on My page takes a unique off your wishlist even if your builds want it, and updating
 a build doesn't bring it back. Add it again (on My page or with `/want`) to restore it.
