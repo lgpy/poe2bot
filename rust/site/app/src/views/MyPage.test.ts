@@ -34,6 +34,7 @@ async function open(hash: string, me: unknown) {
       if (change?.action === 'remove') showcased = [];
       return new Response(JSON.stringify({ items: showcased, note: change ? `did ${change.action}` : '' }));
     }
+    if (url.startsWith('api/data')) return new Response(null, { status: 204 });
     if (url === 'api/farms') {
       const change = init?.method === 'POST' ? JSON.parse(String(init.body)) : null;
       if (change) farms = change.farming ? [...farms, change.mechanic] : farms.filter((m) => m !== change.mechanic);

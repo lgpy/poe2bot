@@ -542,6 +542,12 @@ impl Database {
         Ok(n)
     }
 
+    /// Rows changed since the database was opened: when it moves, the website may need updating.
+    pub fn change_count(&self) -> Result<i64> {
+        self.conn
+            .query_row("SELECT total_changes()", [], |r| r.get(0))
+    }
+
     // --- website sign-ins -------------------------------------------------
     /// Save a sign-in until `expires` (Unix seconds). Expired ones go, and so do this user's
     /// oldest, so they have at most `most`.

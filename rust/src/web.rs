@@ -706,6 +706,43 @@ async fn change_farms(
     }
 }
 
+#[derive(Deserialize)]
+struct Since {
+    /// When the data the page has was made, in milliseconds.
+    since: Option<i64>,
+}
+
+/// The bot's own copy of data.json, which is newer than Cloudflare's until the next upload
+/// lands. Only for members, as every ask counts towards Cloudflare's daily limit.
+async fn live_data(
+    State(web): State<Arc<Web>>,
+    headers: HeaderMap,
+    Query(have): Query<Since>,
+) -> Response {
+    if web.signed_in(&headers).is_none() {
+        return signed_out();
+    }
+    let Ok(bytes) = tokio::fs::read(web.site_dir.join("data.json")).await else {
+        return problem(StatusCode::SERVICE_UNAVAILABLE, "The data isn't ready yet.");
+    };
+    let no_store = (header::CACHE_CONTROL, "no-store");
+    if have.since.is_some_and(|since| made_at(&bytes) == Some(since)) {
+        return (StatusCode::NO_CONTENT, [no_store]).into_response();
+    }
+    ([no_store, (header::CONTENT_TYPE, "application/json")], bytes).into_response()
+}
+
+/// A data.json's `generated_at`, in milliseconds.
+fn made_at(bytes: &[u8]) -> Option<i64> {
+    #[derive(Deserialize)]
+    struct Stamp {
+        generated_at: String,
+    }
+    let stamp: Stamp = serde_json::from_slice(bytes).ok()?;
+    let at = chrono::DateTime::parse_from_rfc3339(&stamp.generated_at).ok()?;
+    Some(at.timestamp_millis())
+}
+
 /// The site folder, serving only the files publishing would upload.
 async fn site_file(State(web): State<Arc<Web>>, uri: Uri) -> Response {
     let path = match uri.path() {
@@ -764,6 +801,7 @@ pub fn router(web: Arc<Web>) -> Router {
         .route("/api/me", get(me))
         .route("/api/wishlist", get(wishlist).post(change_wishlist))
         .route("/api/uniques", get(uniques))
+        .route("/api/data", get(live_data))
         .route("/api/farms", get(farms).post(change_farms))
         .route(
             "/api/builds",
@@ -1010,6 +1048,13 @@ mod tests {
             SECRET_KEY => Some(secret.to_string()),
             _ => None,
         })
+    }
+
+    #[test]
+    fn the_data_stamp_is_read_in_milliseconds() {
+        let data = br#"{"generated_at":"1970-01-01T00:00:02Z","items":[]}"#;
+        assert_eq!(made_at(data), Some(2000));
+        assert_eq!(made_at(b"data.json"), None);
     }
 
     #[test]
@@ -1315,6 +1360,21 @@ mod tests {
         .unwrap();
         assert_eq!(gone.status(), 200);
         assert_eq!(s.get("/api/showcase", "").await.status(), 401);
+    }
+
+    #[tokio::test]
+    async fn only_members_get_the_live_data() {
+        let s = server().await;
+        assert_eq!(s.get("/api/data", "").await.status(), 401);
+        let cookie = s.sign_in("good").await.1.unwrap();
+        let stamped = r#"{"generated_at":"1970-01-01T00:00:02Z"}"#;
+        std::fs::write(s.dir.join("data.json"), stamped).unwrap();
+        for path in ["/api/data", "/api/data?since=1000"] {
+            let got = s.get(path, &cookie).await;
+            assert_eq!(header_of(&got, "cache-control"), "no-store");
+            assert_eq!(got.text().await.unwrap(), stamped, "{path}");
+        }
+        assert_eq!(s.get("/api/data?since=2000", &cookie).await.status(), 204);
     }
 
     #[tokio::test]

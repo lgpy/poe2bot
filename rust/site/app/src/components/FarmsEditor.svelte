@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '../lib/api';
   import { useApp } from '../lib/app-state.svelte';
+  import { onNewData } from '../lib/follow.svelte';
   import type { IconEntry } from '../lib/data';
   import { changeFarm, getFarms } from '../lib/farms';
   import Thumb from './Thumb.svelte';
@@ -43,6 +44,7 @@
       const answer = await changeFarm(mechanic, farming);
       farms = answer.farms;
       message = answer.note;
+      app.changed();
     } catch (error) {
       // Not saved, so put the tick back.
       box.checked = !farming;
@@ -51,6 +53,15 @@
       busy = false;
     }
   }
+
+  // New data means something changed, perhaps in Discord.
+  onNewData(app, async () => {
+    if (busy || !farms) return;
+    const before = farms;
+    const answer = await getFarms().catch(() => null);
+    // A change made while waiting is newer than this answer.
+    if (answer && !busy && farms === before) farms = answer.farms;
+  });
 
   onMount(() => void load());
 </script>

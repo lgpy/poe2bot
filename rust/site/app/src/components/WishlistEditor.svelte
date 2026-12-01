@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '../lib/api';
   import { useApp } from '../lib/app-state.svelte';
+  import { onNewData } from '../lib/follow.svelte';
   import { waitForPictures } from '../lib/pictures';
   import { slotLabel, slotRank } from '../lib/slots';
   import { changeWishlist, getWishlist, suggest, type Action, type Answer, type Wish } from '../lib/wishlist';
@@ -66,6 +67,7 @@
       pictures.reset();
       show(answer);
       message = answer.note;
+      app.changed();
       undo = back ? { action: back, name } : null;
       return true;
     } catch (error) {
@@ -110,6 +112,15 @@
       else items = before && [...before];
     }),
   );
+
+  // New data means something changed, perhaps in Discord.
+  onNewData(app, async () => {
+    if (busy || !items) return;
+    const before = items;
+    const answer = await getWishlist().catch(() => null);
+    // A change made while waiting is newer than this answer.
+    if (answer && !busy && items === before) show(answer);
+  });
 
   onMount(() => {
     void load();

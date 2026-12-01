@@ -165,6 +165,60 @@ pub const FOUND_LIMIT: usize = 2000;
 /// Most item showcases on the site.
 pub const SHOWCASE_LIMIT: usize = 300;
 
+/// A change is written out once nothing else has changed for this long, so a run of quick
+/// edits makes one upload.
+pub const QUIET_FOR: Duration = Duration::from_secs(3);
+/// The longest a change waits while others keep coming.
+pub const MAX_CHANGE_WAIT: Duration = Duration::from_secs(15);
+
+/// Decides when the next export pass runs: soon after the database changes, and every
+/// `interval` regardless, for what isn't in the database (names and pictures).
+#[derive(Debug)]
+pub struct Pacer {
+    interval: Duration,
+    last_pass: Option<Instant>,
+    /// The change count the last pass started with, and the latest one seen.
+    written: i64,
+    seen: i64,
+    /// When the changes still waiting began, and when the latest arrived.
+    waiting: Option<(Instant, Instant)>,
+}
+
+impl Pacer {
+    pub fn new(interval: Duration) -> Self {
+        Self {
+            interval,
+            last_pass: None,
+            written: 0,
+            seen: 0,
+            waiting: None,
+        }
+    }
+
+    /// Whether to run a pass now, given the database's change count.
+    pub fn due(&mut self, now: Instant, count: i64) -> bool {
+        if count != self.seen {
+            self.seen = count;
+            let first = self.waiting.map_or(now, |(first, _)| first);
+            self.waiting = (count != self.written).then_some((first, now));
+        }
+        let changed = self.waiting.is_some_and(|(first, latest)| {
+            now.saturating_duration_since(latest) >= QUIET_FOR
+                || now.saturating_duration_since(first) >= MAX_CHANGE_WAIT
+        });
+        let scheduled = self
+            .last_pass
+            .is_none_or(|last| now.saturating_duration_since(last) >= self.interval);
+        if changed || scheduled {
+            self.last_pass = Some(now);
+            self.written = count;
+            self.waiting = None;
+            return true;
+        }
+        false
+    }
+}
+
 /// What the export loop remembers between passes.
 #[derive(Debug, Default)]
 pub struct SiteState {
@@ -1226,6 +1280,29 @@ mod tests {
         assert!(gone.is_empty());
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn changes_are_written_soon_and_quick_ones_together() {
+        let start = Instant::now();
+        let at = |secs| start + Duration::from_secs(secs);
+        let mut pacer = Pacer::new(Duration::from_secs(60));
+        assert!(pacer.due(at(0), 0));
+        assert!(!pacer.due(at(1), 0));
+        // Waits for a quiet spell after the latest change.
+        assert!(!pacer.due(at(2), 1));
+        assert!(!pacer.due(at(4), 2));
+        assert!(!pacer.due(at(6), 2));
+        assert!(pacer.due(at(7), 2));
+        assert!(!pacer.due(at(11), 2));
+        // Changes that never stop are still written.
+        for secs in 20..35 {
+            assert!(!pacer.due(at(secs), secs as i64), "{secs}");
+        }
+        assert!(pacer.due(at(35), 35));
+        // And with no changes at all, the usual check still runs.
+        assert!(!pacer.due(at(94), 35));
+        assert!(pacer.due(at(95), 35));
     }
 
     #[test]

@@ -42,7 +42,7 @@
   {:else if !data}
     <ViewStatus loading="Loading your page" />
   {:else}
-    <p class="help">Changes save straight away. The rest of the site catches up in about a minute.</p>
+    <p class="help">Changes save straight away. Others see them within a minute or so.</p>
     <div class="parts"><SegmentSwitch label="What to show" items={parts} value={part} onchange={(v) => { if (v) part = v; }} /></div>
     {#if part === 'wishlist'}
       {#key me.player}<WishlistEditor oncount={(n) => (wishes = n)} />{/key}

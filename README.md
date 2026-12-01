@@ -240,6 +240,11 @@ mark it found. "Also post it in #showcase" posts the usual card, without pinging
 Removing an item deletes its post. Editing a note changes the website only. Each player can add
 10 items an hour.
 
+**Keeping up to date:** the bot updates the website a few seconds after anything changes, and
+open pages check for new data every 30 seconds while visible, and when you return to the tab.
+Signed-in members get the bot's own copy, so their changes show without waiting for the
+Cloudflare upload.
+
 **Farming on My page:** at the bottom, with the same picks as `/farming`. Each tick or untick
 saves straight away.
 

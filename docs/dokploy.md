@@ -126,7 +126,9 @@ such as `poe2.example.org`. Dokploy handles HTTPS for it, so you don't need Cadd
 People stay signed in when the bot restarts or updates.
 
 Signed-in requests count towards Cloudflare's free limit of 100,000 Function requests a day,
-shared with any Workers on the same account. Other pages and pictures don't.
+shared with any Workers on the same account. Other pages and pictures don't. A signed-in tab
+checks for new data every 30 seconds while it's visible: 2,880 requests if left in view all
+day.
 
 **To turn it off,** remove those three settings and deploy. The next upload leaves the Function
 out.

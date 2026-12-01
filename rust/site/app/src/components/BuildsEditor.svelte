@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '../lib/api';
   import { useApp } from '../lib/app-state.svelte';
+  import { onNewData } from '../lib/follow.svelte';
   import { changeBuilds, getBuilds, type BuildChange, type BuildsAnswer, type MyBuild } from '../lib/builds';
   import { ascLabel, ccClass, classIcon } from '../lib/classes';
   import type { LeagueData } from '../lib/data';
@@ -66,6 +67,7 @@
       const answer = await changeBuilds(what);
       show(answer);
       message = answer.note;
+      app.changed();
       picking = null;
       removing = null;
       const added = answer.items.find((b) => b.key === answer.added);
@@ -88,6 +90,15 @@
       name = '';
     }
   }
+
+  // New data means something changed, perhaps in Discord.
+  onNewData(app, async () => {
+    if (busy || !items) return;
+    const before = items;
+    const answer = await getBuilds().catch(() => null);
+    // A change made while waiting is newer than this answer.
+    if (answer && !busy && items === before) show(answer);
+  });
 
   const count = (n: number) => `${n} ${n === 1 ? 'unique' : 'uniques'}`;
 

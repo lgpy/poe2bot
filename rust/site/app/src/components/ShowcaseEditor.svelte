@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { ApiError } from '../lib/api';
   import { useApp } from '../lib/app-state.svelte';
+  import { onNewData } from '../lib/follow.svelte';
   import { waitForPictures } from '../lib/pictures';
   import type { LeagueData, Showcased } from '../lib/data';
   import { changeShowcase, getShowcase, previewItem, type Mine, type ShowcaseAnswer, type ShowcaseChange } from '../lib/showcase';
@@ -70,6 +71,7 @@
       if (what.action === 'add') pictures.reset();
       show(answer);
       message = answer.note;
+      app.changed();
       editing = null;
       removing = null;
       return true;
@@ -127,6 +129,15 @@
       else items = before && [...before];
     }),
   );
+
+  // New data means something changed, perhaps in Discord.
+  onNewData(app, async () => {
+    if (busy || !items) return;
+    const before = items;
+    const answer = await getShowcase().catch(() => null);
+    // A change made while waiting is newer than this answer.
+    if (answer && !busy && items === before) show(answer);
+  });
 
   onMount(() => {
     void loadMine();

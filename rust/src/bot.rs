@@ -332,12 +332,7 @@ fn start_loops(ctx: serenity::all::Context, data: BotData) {
     );
     tokio::spawn(async move {
         tokio::time::sleep(site::FIRST_EXPORT_AFTER).await;
-        every(interval, move || {
-            let ctx = ctx.clone();
-            let data = data.clone();
-            async move { site_pass(&ctx, &data).await }
-        })
-        .await
+        watch_site(ctx, data, interval).await
     });
 }
 
@@ -365,6 +360,29 @@ fn start_web(ctx: &serenity::all::Context, data: &BotData) {
 async fn ladder_pass(data: &Arc<crate::state::Data>) {
     if let Err(e) = ladder::refresh(&data.db, &data.http).await {
         tracing::warn!("Couldn't read the league ladder; keeping the last one: {e}");
+    }
+}
+
+/// Run an export pass soon after anything changes, and every `interval` regardless.
+async fn watch_site(ctx: serenity::all::Context, data: BotData, interval: Duration) {
+    let mut pacer = site::Pacer::new(interval);
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        // Bound first, so the database is free while the pass runs.
+        let count = data.db().change_count();
+        let count = count.unwrap_or_else(|e| {
+            tracing::warn!("Website: couldn't check for changes: {e}");
+            0
+        });
+        if !pacer.due(std::time::Instant::now(), count) {
+            continue;
+        }
+        let (ctx, data) = (ctx.clone(), data.clone());
+        if let Err(e) = tokio::spawn(async move { site_pass(&ctx, &data).await }).await {
+            tracing::error!("Background task crashed: {e}");
+        }
     }
 }
 

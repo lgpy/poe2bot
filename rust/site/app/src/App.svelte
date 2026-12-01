@@ -6,7 +6,7 @@
   import SiteNav from './components/SiteNav.svelte';
   import TopBar from './components/TopBar.svelte';
   import Updated from './components/Updated.svelte';
-  import { AppState, provideApp } from './lib/app-state.svelte';
+  import { AppState, provideApp, REFRESH_MS } from './lib/app-state.svelte';
   import { Router, titleFor, type Route } from './lib/route.svelte';
   import Builds from './views/Builds.svelte';
   import FoundUniques from './views/FoundUniques.svelte';
@@ -62,14 +62,26 @@
   onMount(() => {
     const unlisten = router.listen();
     const timer = setInterval(() => (app.now = Date.now()), 60 * 1000);
-    void app.fetchData().then(() => {
+    const first = app.fetchData().then(() => {
       if (app.status === 'ready') void arrive(router.current, false);
     });
     void arrive(router.current, false);
-    void app.fetchMe();
+    // A member's page then moves on to the bot's own, newer copy.
+    void Promise.all([first, app.fetchMe()]).then(() => {
+      if (app.me?.signedIn) void app.refresh();
+    });
+    // Hidden tabs don't ask; they catch up as soon as they're looked at again.
+    const look = () => {
+      if (document.visibilityState === 'visible') void app.refresh();
+    };
+    const checking = setInterval(look, REFRESH_MS);
+    document.addEventListener('visibilitychange', look);
     return () => {
       unlisten();
       clearInterval(timer);
+      clearInterval(checking);
+      document.removeEventListener('visibilitychange', look);
+      app.stopLooking();
     };
   });
 </script>

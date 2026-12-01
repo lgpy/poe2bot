@@ -2,6 +2,11 @@ import { getContext, setContext } from 'svelte';
 import { load, type LeagueData } from './data';
 import { readMe, type Me } from './me';
 
+/** How often an open, visible page checks for newer data. */
+export const REFRESH_MS = 30_000;
+/** After a change on My page, when to look: the bot writes it out a few seconds later. */
+export const AFTER_CHANGE_MS = [5_000, 12_000];
+
 export class AppState {
   status = $state<'loading' | 'ready' | 'error'>('loading');
   data = $state.raw<LeagueData | null>(null);
@@ -60,6 +65,66 @@ export class AppState {
     if (this.openItem === null) return;
     this.returnFocus = returnFocus;
     this.openItem = null;
+  }
+
+  #refreshing = false;
+  #soon: ReturnType<typeof setTimeout>[] = [];
+
+  /** Quietly swap in newer data, keeping what's showing if there is none or it can't be had. */
+  async refresh(): Promise<void> {
+    if (this.#refreshing || this.status === 'loading') return;
+    this.#refreshing = true;
+    try {
+      const fresh = await this.#newer();
+      if (fresh) this.#show(fresh);
+    } catch {
+      // Try again at the next check.
+    } finally {
+      this.#refreshing = false;
+    }
+  }
+
+  async #newer(): Promise<LeagueData | null> {
+    const have = this.data?.generatedAt ?? null;
+    let r: Response | null = null;
+    // Members get the bot's own copy, which is ahead of the published one.
+    if (this.me?.signedIn) {
+      r = await fetch(have === null ? 'api/data' : `api/data?since=${have}`, { cache: 'no-store' }).catch(() => null);
+      if (r?.status === 204) return null;
+      // The sign-in has ended, so let the page say so.
+      if (r?.status === 401) await this.fetchMe();
+    }
+    // 'no-cache' asks whether the published file changed, without downloading it again.
+    if (!r?.ok) r = await fetch('data.json', { cache: 'no-cache' });
+    if (!r.ok) return null;
+    const fresh = load(await r.json());
+    if (fresh.generatedAt === null) return null;
+    // The published copy can be behind what the bot has already sent.
+    return have === null || fresh.generatedAt > have ? fresh : null;
+  }
+
+  #show(fresh: LeagueData): void {
+    // The drawer knows its item by place, which may have moved.
+    if (this.openItem !== null) {
+      const name = this.data?.items[this.openItem]?.item;
+      const at = fresh.items.findIndex((i) => i.item === name);
+      if (at < 0) this.closeDetails(false);
+      else this.openItem = at;
+    }
+    this.data = fresh;
+    this.now = Date.now();
+    this.status = 'ready';
+  }
+
+  /** Something was changed here, so look for it as soon as the bot has written it out. */
+  changed(): void {
+    this.stopLooking();
+    this.#soon = AFTER_CHANGE_MS.map((ms) => setTimeout(() => void this.refresh(), ms));
+  }
+
+  stopLooking(): void {
+    this.#soon.forEach(clearTimeout);
+    this.#soon = [];
   }
 
   async fetchData(): Promise<void> {
