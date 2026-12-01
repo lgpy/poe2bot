@@ -1,5 +1,6 @@
 <script lang="ts">
   import BuildsEditor from '../components/BuildsEditor.svelte';
+  import FarmsEditor from '../components/FarmsEditor.svelte';
   import SegmentSwitch from '../components/SegmentSwitch.svelte';
   import ShowcaseEditor from '../components/ShowcaseEditor.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
@@ -53,6 +54,7 @@
     {#if data.everyone.some((p) => p.id === me.player)}
       <p><a href={playerHref(me.player)}>See your public player page</a></p>
     {/if}
+    <div class="farming">{#key me.player}<FarmsEditor mechanics={data.mechanics} />{/key}</div>
   {/if}
 </section>
 
@@ -60,4 +62,5 @@
   h1 { margin-bottom: 14px; }
   .help { margin: 0 0 14px; color: var(--muted); }
   .parts { display: flex; margin-bottom: 20px; }
+  .farming { margin-top: 32px; }
 </style>

@@ -230,7 +230,7 @@ site changes. Then anyone can see it at `https://<project>.pages.dev`. Publishin
 
 ### Sign in with Discord
 The bot can serve the website itself, so server members can sign in and see **My page**: their
-own wishlist, showcase and builds. There they can add uniques, change priority, mark them found and
+own wishlist, showcase, builds and farms. There they can add uniques, change priority, mark them found and
 remove them, with the Discord list updating to match. They can also paste an item to showcase
 it, edit its note and remove it. The Cloudflare copy of the site has no sign-in unless
 `BACKEND_URL` is set (see below). The steps here try it on your own computer.
@@ -239,6 +239,9 @@ it, edit its note and remove it. The Cloudflare copy of the site has no sign-in 
 mark it found. "Also post it in #showcase" posts the usual card, without pinging anyone.
 Removing an item deletes its post. Editing a note changes the website only. Each player can add
 10 items an hour.
+
+**Farming on My page:** at the bottom, with the same picks as `/farming`. Each tick or untick
+saves straight away.
 
 **Builds on My page:** add a build from a link or PoB code (like `/build add`; files stay
 Discord-only), tick its build-enabling uniques, or remove it. **Set as playing** picks the build

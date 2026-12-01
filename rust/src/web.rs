@@ -28,6 +28,7 @@ use crate::pob::PobError;
 use crate::showcase::Item;
 use crate::state::lock_db;
 use crate::web_builds;
+use crate::web_farms;
 use crate::web_showcase;
 use crate::web_wishlist::{self, Change};
 
@@ -671,6 +672,40 @@ async fn change_builds(
     }
 }
 
+fn farms_reply(web: &Web, user_id: i64, note: &str) -> Response {
+    match web_farms::mine(web.backend.database(), user_id) {
+        Ok(farms) => (
+            [(header::CACHE_CONTROL, "no-store")],
+            axum::Json(json!({ "farms": farms, "note": note })),
+        )
+            .into_response(),
+        Err(e) => broke(e),
+    }
+}
+
+async fn farms(State(web): State<Arc<Web>>, headers: HeaderMap) -> Response {
+    match web.signed_in(&headers) {
+        Some((user_id, _)) => farms_reply(&web, user_id, ""),
+        None => signed_out(),
+    }
+}
+
+async fn change_farms(
+    State(web): State<Arc<Web>>,
+    headers: HeaderMap,
+    body: Result<axum::Json<web_farms::Change>, JsonRejection>,
+) -> Response {
+    let (user_id, change) = match accept(&web, &headers, body) {
+        Ok(accepted) => accepted,
+        Err(response) => return *response,
+    };
+    match web_farms::apply(web.backend.database(), user_id, &change) {
+        Ok(Ok(note)) => farms_reply(&web, user_id, &note),
+        Ok(Err(refused)) => problem(StatusCode::CONFLICT, refused.0),
+        Err(e) => broke(e),
+    }
+}
+
 /// The site folder, serving only the files publishing would upload.
 async fn site_file(State(web): State<Arc<Web>>, uri: Uri) -> Response {
     let path = match uri.path() {
@@ -729,6 +764,7 @@ pub fn router(web: Arc<Web>) -> Router {
         .route("/api/me", get(me))
         .route("/api/wishlist", get(wishlist).post(change_wishlist))
         .route("/api/uniques", get(uniques))
+        .route("/api/farms", get(farms).post(change_farms))
         .route(
             "/api/builds",
             get(builds)

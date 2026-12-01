@@ -21,6 +21,7 @@ async function open(hash: string, me: unknown) {
   let current = me;
   let items = [wish];
   let showcased: unknown[] = [];
+  let farms: string[] = [];
   const fetch = vi.fn(async (url: string, init?: RequestInit) => {
     if (url === 'api/showcase/preview') {
       return String(init?.body).includes('Rarity')
@@ -32,6 +33,11 @@ async function open(hash: string, me: unknown) {
       if (change?.action === 'add') showcased = [{ ...belt, id: 5, note: change.note }];
       if (change?.action === 'remove') showcased = [];
       return new Response(JSON.stringify({ items: showcased, note: change ? `did ${change.action}` : '' }));
+    }
+    if (url === 'api/farms') {
+      const change = init?.method === 'POST' ? JSON.parse(String(init.body)) : null;
+      if (change) farms = change.farming ? [...farms, change.mechanic] : farms.filter((m) => m !== change.mechanic);
+      return new Response(JSON.stringify({ farms, note: change ? `did ${change.mechanic}` : '' }));
     }
     if (url === 'auth/logout') current = { signedIn: false };
     if (url === 'api/wishlist') {
@@ -181,4 +187,18 @@ test('builds can be added, picked as playing, and removed only after confirming'
     { action: 'playing', id: 1 },
     { action: 'remove', id: 2 },
   ]);
+});
+
+test('farms are ticked and unticked one at a time', async () => {
+  const fetch = await open('#me', signedIn);
+  const user = userEvent.setup();
+  const { name: farm } = fixture.mechanics[0]!;
+  const box = await screen.findByRole('checkbox', { name: farm });
+  expect(screen.getAllByRole('checkbox')).toHaveLength(fixture.mechanics.length);
+  for (const farming of [true, false]) {
+    await user.click(box);
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('api/farms', expect.objectContaining({ body: JSON.stringify({ mechanic: farm, farming }) })));
+    await waitFor(() => expect(box).toHaveProperty('disabled', false));
+    expect(box).toHaveProperty('checked', farming);
+  }
 });
