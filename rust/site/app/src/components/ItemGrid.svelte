@@ -17,11 +17,8 @@
 </div>
 
 <style>
-  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  @media (min-width: 768px) and (max-width: 1299px) {
-    .grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
-  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; }
   @media (max-width: 767px) {
-    .grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: 10px; }
   }
 </style>
