@@ -46,9 +46,9 @@ jobs:
       - name: Rust tests on Linux
         run: docker run --rm poe2bot-test
 
-  # Uploads each kind's image without a tag. The publish job then puts them under one name.
+  # Uploads each kind's image without a tag. The publish job then puts them under one name. It runs
+  # alongside the tests: an untagged image never reaches the server, and publish waits for both.
   build:
-    needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     strategy:
       matrix:
@@ -80,7 +80,8 @@ jobs:
           target: runtime
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=${{ matrix.arch }}
+          cache-from: type=gha,scope=${{ matrix.arch }}-release
+          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}-release
       # Passes this image's digest to the publish job, as the name of an empty file.
       - name: Save the digest
         env:
@@ -96,7 +97,7 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     permissions:
       packages: write
