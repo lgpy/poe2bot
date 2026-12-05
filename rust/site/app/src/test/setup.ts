@@ -21,6 +21,10 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 window.scrollTo = () => {};
+// jsdom keeps a [popover] display:none, so an open dialog would read as hidden.
+document.head.append(
+  Object.assign(document.createElement('style'), { textContent: '[popover] { display: block !important }' }),
+);
 
 afterEach(() => {
   cleanup();

@@ -28,8 +28,9 @@ export default defineConfig(({ command }) => ({
     port: 5183,
     strictPort: true,
     // security.test.ts reads site.rs, which is outside this folder. Vite checks a ?raw import both
-    // with and without the query, so a single-file entry needs both spellings.
-    fs: { allow: ['.', '../../src/site.rs', '../../src/site.rs?raw'] },
+    // with and without the query, so a single-file entry needs both spellings. The font and logo are for the
+    // dev-only design page (design.html).
+    fs: { allow: ['.', '../../src/site.rs', '../../src/site.rs?raw', '../fontin-smallcaps.ttf', '../logo.png'] },
   },
   build: {
     outDir: '../dist',

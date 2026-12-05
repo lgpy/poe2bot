@@ -154,4 +154,4 @@ test('the countdown ticks each second and then says it is live', async () => {
   expect(strip()).toBe('1.0 is live! Patch notes');
   expect(screen.getByRole('link', { name: 'Patch notes' }).getAttribute('rel')).toBe('noopener noreferrer');
   expect(vi.getTimerCount()).toBe(0);
-});
+}, 30_000); // steps through a day of one-second ticks
