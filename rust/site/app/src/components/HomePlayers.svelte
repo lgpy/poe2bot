@@ -1,6 +1,5 @@
 <script lang="ts">
   import { useApp } from '../lib/app-state.svelte';
-  import { ccClass } from '../lib/classes';
   import { playerHref } from '../lib/data';
   import { homePlayers } from '../lib/home';
   import PlayerAvatar from './PlayerAvatar.svelte';
@@ -15,16 +14,16 @@
   {:else if app.data}
     {#each players as player (player.id)}
       <li>
-        <a class={['person', ccClass(player.cls)]} href={playerHref(player.id) ?? '#players'}>
+        <a class={['person', player.rank !== null && player.rank <= 3 && 'top']} href={playerHref(player.id) ?? '#players'}>
           <span class="rank">{player.rank ?? '\u{2013}'}</span>
           {#if app.data.avatars.has(player.id)}
-            <PlayerAvatar src={app.data.avatars.get(player.id)} size={36} />
+            <PlayerAvatar src={app.data.avatars.get(player.id)} size={30} />
           {:else}
             <span class="letter" aria-hidden="true">{player.name.charAt(0).toUpperCase()}</span>
           {/if}
           <span class="who"><b>{player.name}</b><span class="cls">{player.label}</span></span>
           {#if player.level !== null}
-            <span class="level"><span>Lv</span> <b>{player.level}</b></span>
+            <span class="level"><span class="said">Lv</span> {player.level}</span>
           {/if}
         </a>
       </li>
@@ -35,18 +34,21 @@
 </ul>
 
 <style>
-  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  /* A light wash of the class colour (--cc, from global.css). */
-  .person { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 10px; border-radius: 8px; color: var(--fg); text-decoration: none; background: color-mix(in srgb, var(--cc, var(--faint)) 10%, transparent); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cc, var(--faint)) 70%, transparent); }
-  .person:hover { background: color-mix(in srgb, var(--cc, var(--faint)) 18%, transparent); }
-  .person :global(.avatar) { border: 2px solid color-mix(in srgb, var(--cc, var(--faint)) 60%, transparent); }
-  .letter { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--well); border: 2px solid color-mix(in srgb, var(--cc, var(--faint)) 60%, transparent); font-weight: 600; }
-  .rank { flex: none; width: 16px; text-align: center; color: var(--muted); font-size: 13px; }
-  .who { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
-  .who b { display: block; }
-  .level { flex: none; display: grid; justify-items: end; line-height: 1.15; }
-  .level span { color: var(--muted); font-size: 11px; }
-  .level b { font-size: 18px; }
-  .cls { display: block; font-size: 13px; color: color-mix(in srgb, var(--cc, var(--muted)) 75%, var(--fg)); }
-  .none { color: var(--muted); font-size: 13px; }
+  /* Styled like an in-game panel: warm text, thin dividers, gold for the top three. */
+  ul { list-style: none; margin: 0; padding: 0; }
+  li + li { border-top: 1px solid #1a1814; }
+  .person { display: flex; align-items: center; gap: 10px; padding: 7px 4px; color: #e8dcc4; text-decoration: none; }
+  .person:hover { background: #15130f; }
+  .person :global(.avatar), .letter { border: 1px solid #3a3226; }
+  .top :global(.avatar), .top .letter { border-color: #8a7347; }
+  .letter { display: grid; place-items: center; flex: none; width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: #1a1814; color: #8f8676; font-size: 13px; font-weight: 600; }
+  .rank { flex: none; width: 18px; text-align: right; color: #6f6a60; font: 16px 'Fontin SmallCaps', var(--font-display), sans-serif; font-variant-numeric: tabular-nums; }
+  .top .rank { color: #c8a96a; }
+  .who { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+  .who b { display: block; font-weight: 500; }
+  .cls { display: block; font-size: 12px; color: #8f8676; }
+  .level { flex: none; font: 17px 'Fontin SmallCaps', var(--font-display), sans-serif; font-variant-numeric: tabular-nums; }
+  /* Read aloud, not shown: the number alone says it on screen. */
+  .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .none { padding: 7px 4px; color: #8f8676; font-size: 13px; }
 </style>

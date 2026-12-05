@@ -31,7 +31,7 @@ test('the links lead where they say', async () => {
   );
 });
 
-test('each player links to their page, tinted by their newest build, with no farms', async () => {
+test('each player links to their page, labelled by their newest build, with no farms', async () => {
   const id = 'p0123456789';
   const build = (name: string, cls: string, ascendancy: string, day: number) => ({ player: id, name, class: cls, ascendancy, link: null, added: `2026-01-0${day}T00:00:00+00:00` });
   await start('#home', {
@@ -44,7 +44,6 @@ test('each player links to their page, tinted by their newest build, with no far
   expect(rows.map(text)).toEqual(['\u{2013} N NewbieNo build yet', '\u{2013} Z ZedBlood Mage']);
   const zed = rows[1]!.querySelector('a')!;
   expect(zed.getAttribute('href')).toBe(`#player-${id}`);
-  expect(zed.classList.contains('cc-witch')).toBe(true);
   expect(rows[1]!.textContent).not.toContain('Breach');
 });
 

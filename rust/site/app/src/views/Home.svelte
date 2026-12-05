@@ -45,8 +45,10 @@
   </div>
 
   <aside class="rail players" aria-labelledby="home-players">
-    <h2 id="home-players">Leaderboard</h2>
-    <HomePlayers />
+    <div class="ladder">
+      <h2 id="home-players">Leaderboard</h2>
+      <HomePlayers />
+    </div>
     <a class="all" href="#leaderboard">Full leaderboard</a>
   </aside>
 
@@ -83,7 +85,10 @@
   .steps { margin: 14px 0 0; padding-left: 22px; color: var(--muted); }
 
   .rail { min-width: 0; padding: 28px 16px; }
-  .players h2 { margin: 0 0 14px; font: 700 17px var(--font-display); }
+  /* The leaderboard sits in a dark panel with a gold title, like the game's own. */
+  .ladder { padding: 12px 10px 4px; background: var(--well); border: 1px solid #3a3226; }
+  .ladder h2 { margin: 0; padding-bottom: 7px; border-bottom: 1px solid; border-image: linear-gradient(90deg, transparent, #6b5a3a, transparent) 1; color: #c8a96a; font: 22px 'Fontin SmallCaps', var(--font-display), sans-serif; letter-spacing: .04em; text-align: center; }
+  .players .all { color: #c8a96a; }
   .finds h2.sec { margin: 0 0 14px; }
   .players { grid-area: players; border-right: 1px solid var(--line); }
   .finds { grid-area: finds; padding: 28px 24px; border-left: 1px solid var(--line); }
