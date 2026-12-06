@@ -50,10 +50,10 @@ h2.sec .ct { color: var(--faint); font-weight: 500; font-variant-numeric: tabula
   background: repeating-linear-gradient(45deg, transparent 0 6px, rgba(230, 232, 235, .05) 6px 12px);
 }
 
-/* Class colours: --cc is the class accent on meters, sigils and ascendancy names */
-.cc-warrior { --cc: #d0533f; } .cc-mercenary { --cc: #e08b3c; } .cc-huntress { --cc: #d9b54a; } .cc-ranger { --cc: #7cb84f; }
-.cc-druid { --cc: #3fae93; } .cc-monk { --cc: #4fa3d9; } .cc-sorceress { --cc: #6f86f0; } .cc-witch { --cc: #a978de; }
-.cc-duelist { --cc: #b8c0cc; } .cc-shadow { --cc: #d0679a; }
+/* Class colours (the same as CLASS_COLORS in src/ui/colors.ts): --cc is the class accent on meters and sigils */
+.cc-warrior { --cc: #a0574a; } .cc-mercenary { --cc: #a87a4c; } .cc-huntress { --cc: #a8955a; } .cc-ranger { --cc: #7d9160; }
+.cc-druid { --cc: #5d8a7b; } .cc-monk { --cc: #5f85a3; } .cc-sorceress { --cc: #6f7cb0; } .cc-witch { --cc: #8a72a6; }
+.cc-duelist { --cc: #9a9a9a; } .cc-shadow { --cc: #9a6a80; }
 
 /* A filter box: its label, then a dropdown or a text field. */
 .field { display: flex; align-items: center; min-width: 0; height: 36px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; }
