@@ -21,7 +21,13 @@ const league = {
 
 const main = () => screen.getByRole('main');
 const rows = () => [...main().querySelectorAll<HTMLElement>('tbody tr')];
-const column = (n: number) => rows().map((r) => r.querySelectorAll('td')[n]!.textContent!.trim());
+// What a cell says aloud: a picture's stand-in letter is hidden from screen readers.
+const spoken = (el: Element) => {
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+  return copy.textContent!.trim();
+};
+const column = (n: number) => rows().map((r) => spoken(r.querySelectorAll('td')[n]!));
 const search = () => screen.getByRole('searchbox', { name: 'Search' });
 const filter = () => screen.getByRole('combobox', { name: 'Player' });
 const options = () => screen.getAllByRole('option', { hidden: true });
@@ -44,8 +50,8 @@ test('a row shows its finder’s picture and the class they were on at the time'
     avatars: { [A]: 'img/avatars/zed.png' },
     builds: [build(A, 'Monk', '2026-11-25T00:00:00Z'), build(A, 'Witch', '2026-11-01T00:00:00Z'), build(B, 'Warrior', '2026-11-25T00:00:00Z')],
   });
-  expect(rows()[0]!.querySelector('img.avatar')!.getAttribute('src')).toBe('img/avatars/zed.png');
-  expect(rows()[1]!.querySelector('img.avatar')).toBeNull();
+  expect(rows()[0]!.querySelector('.ui-av img')!.getAttribute('src')).toBe('img/avatars/zed.png');
+  expect(rows()[1]!.querySelector('.ui-av img')).toBeNull();
   // Zed's find predates the Monk; Amy's has no readable time; the last finder has no builds.
   expect(rows().map((r) => r.className.match(/cc-[a-z]+/)?.[0] ?? '')).toEqual(['cc-witch', 'cc-warrior', 'cc-witch', '']);
 });

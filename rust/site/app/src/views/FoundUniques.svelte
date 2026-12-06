@@ -1,13 +1,16 @@
 <script lang="ts">
-  import DataTable from '../components/DataTable.svelte';
-  import FilterSelect from '../components/FilterSelect.svelte';
-  import FoundName from '../components/FoundName.svelte';
-  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import PlayerLink from '../components/PlayerLink.svelte';
-  import SearchField from '../components/SearchField.svelte';
-  import Thumb from '../components/Thumb.svelte';
-  import ViewHead from '../components/ViewHead.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
+  import Avatar from '../ui/Avatar.svelte';
+  import Code from '../ui/Code.svelte';
+  import { classColor } from '../ui/colors';
+  import DataTable from '../ui/DataTable.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import ItemName from '../ui/ItemName.svelte';
+  import ItemThumb from '../ui/ItemThumb.svelte';
+  import PageHeader from '../ui/PageHeader.svelte';
+  import Select from '../ui/Select.svelte';
+  import TextField from '../ui/TextField.svelte';
   import { useApp } from '../lib/app-state.svelte';
   import { classAt, ccClass } from '../lib/classes';
   import { nameOf } from '../lib/data';
@@ -46,47 +49,56 @@
 </script>
 
 <section>
-  <ViewHead title="Found uniques">
-    {#snippet help()}Paste in <code>#found-uniques</code>.{/snippet}
-    {#snippet filters()}
-      <SearchField label="Search" placeholder="Unique or player" value={app.foundQuery} disabled={!data} onchange={(v) => (app.foundQuery = v)} />
-      <FilterSelect label="Player" items={options} value={app.foundPlayer} disabled={!data} onchange={(v) => (app.foundPlayer = v)} />
+  <PageHeader title="Found uniques">
+    {#snippet help()}Paste in <Code>#found-uniques</Code>.{/snippet}
+    {#snippet actions()}
+      <div class="find"><TextField type="search" label="Search" placeholder="Unique or player" value={app.foundQuery} disabled={!data} onchange={(v) => (app.foundQuery = v)} /></div>
+      <Select label="Player" items={options} value={app.foundPlayer} disabled={!data} onchange={(v) => (app.foundPlayer = v ?? '')} />
     {/snippet}
-  </ViewHead>
+  </PageHeader>
 
   {#if !data}
     <ViewStatus loading="Loading found uniques" />
   {:else if !data.found.length}
-    <div class="empty">None yet. Paste in #found-uniques.</div>
+    <EmptyState text="None yet. Paste in #found-uniques." />
   {:else if !rows.length}
-    <div class="empty">No matches.</div>
+    <EmptyState text="No matches." />
   {:else}
-    <DataTable kind="ftable" heads={['Unique', 'Found by', 'When']}>
-      {#each rows as { key, row } (key)}
-        {@const cls = classAt(data, row.id, row.at)}
-        <tr class={ccClass(cls)} title={cls || undefined}>
-          <td><span class="cell"><Thumb src={row.img} /><FoundName found={row} /></span></td>
-          <td><span class="finder"><PlayerAvatar src={data.avatars.get(row.id)} /><PlayerLink id={row.id} name={nameOf(data, row.id)} /></span></td>
-          <td>
-            {#if row.at !== null}
-              <time datetime={new Date(row.at).toISOString()} title={new Date(row.at).toLocaleString()}>{when(row.at)}</time>
-            {/if}
-          </td>
-        </tr>
-      {/each}
-    </DataTable>
+    <div class="ftable">
+      <DataTable heads={[{ key: 'unique', label: 'Unique' }, { key: 'who', label: 'Found by' }, { key: 'when', label: 'When' }]}>
+        {#each rows as { key, row } (key)}
+          {@const cls = classAt(data, row.id, row.at)}
+          <tr class={ccClass(cls)} title={cls || undefined}>
+            <td><span class="item"><ItemThumb src={row.img} size="sm" />{#if row.wiki}<ItemName name={row.name} href={row.wiki} />{:else}<ItemName name={row.name} />{/if}</span></td>
+            <td><span class="finder"><Avatar src={data.avatars.get(row.id) ?? null} name={nameOf(data, row.id)} size={26} color={classColor(cls)} decorative /><PlayerLink id={row.id} name={nameOf(data, row.id)} /></span></td>
+            <td>
+              {#if row.at !== null}
+                <time datetime={new Date(row.at).toISOString()} title={new Date(row.at).toLocaleString()}>{when(row.at)}</time>
+              {/if}
+            </td>
+          </tr>
+        {/each}
+      </DataTable>
+    </div>
   {/if}
 </section>
 
 <style>
-  .finder { display: flex; align-items: center; gap: 10px; }
-  /* A row takes the colour of the class its finder was playing. */
-  /* It fades out across the first cell: some browsers repeat a gradient set on the whole row. */
-  section :global(tr[class*="cc-"] > td:first-child) {
-    background: linear-gradient(to right, color-mix(in srgb, var(--cc) 28%, transparent), transparent);
-    box-shadow: inset 3px 0 0 var(--cc);
+  .find { display: flex; flex: 1 1 220px; }
+  .find :global(.ui-field) { flex: 1; }
+  .item, .finder { display: flex; align-items: center; gap: var(--s-3); min-width: 0; }
+  .finder :global(a) { color: var(--fg); text-decoration: none; }
+  .finder :global(a:hover) { color: var(--gold-hi); text-decoration: underline; text-underline-offset: 3px; }
+  time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* A row takes the colour of the class its finder was playing: a cast bar down its first cell. */
+  .ftable :global(tr[class*="cc-"] > td:first-child) {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 70%, #fff), var(--cc) 35%, color-mix(in srgb, var(--cc) 55%, #000)) 0 0 / 3px 100% no-repeat, radial-gradient(ellipse 50% 120% at 0% 50%, color-mix(in srgb, var(--cc) 14%, transparent), transparent 75%);
   }
   @media (max-width: 767px) {
     .finder { gap: 6px; }
+    .ftable :global(td) { padding: 4px 8px; height: 52px; }
+    .ftable :global(th) { padding-inline: 8px; }
+    .ftable :global(td a) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+    time { white-space: normal; font-size: var(--t-xs); }
   }
 </style>
