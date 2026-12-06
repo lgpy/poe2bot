@@ -35,5 +35,5 @@ test('icons are embedded, and the one without gets letters', async () => {
   expect(images).toHaveLength(11);
   for (const img of images) expect(img.getAttribute('src')).toMatch(/^data:image\//);
   expect(main().querySelectorAll('.rlinks img.light')).toHaveLength(1);
-  expect(links()[11]!.querySelector('.mono')!.textContent).toBe('RE');
+  expect(links()[11]!.querySelector('.ic')!.textContent).toBe('RE');
 });
