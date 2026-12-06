@@ -6,7 +6,7 @@
 //!
 //! Safety:
 //! - wrangler never sees `SITE_DIR` itself: each deploy copies an allowlist of files (the page,
-//!   its script, `data.json`, `_headers`, the card font and `img/{items,mech,classes,site,avatars,guide}/<slug>.png`, plus the GIFs in `img/guide/`) into a
+//!   its script, `data.json`, `_headers`, the fonts and `img/{items,mech,classes,site,avatars,guide}/<slug>.png`, plus the GIFs in `img/guide/`) into a
 //!   freshly wiped staging folder and deploys that. With `BACKEND_URL` set it also writes the
 //!   Pages Function (`_worker.js` and `_routes.json`) there, never copying either from
 //!   `SITE_DIR`.
@@ -60,13 +60,18 @@ pub const CHILD_ENV: [&str; 10] = [
 ];
 
 /// Top-level files copied to the staging folder.
-pub const STAGED_FILES: [&str; 6] = [
+pub const STAGED_FILES: [&str; 11] = [
     "index.html",
     "app.js",
     "app.css",
     "data.json",
     "_headers",
-    crate::site::FONT_FILE,
+    crate::site::FONTS[0].0,
+    crate::site::FONTS[1].0,
+    crate::site::FONTS[2].0,
+    crate::site::FONTS[3].0,
+    crate::site::FONTS[4].0,
+    crate::site::FONTS[5].0,
 ];
 /// Picture folders (under `img/`) copied to the staging folder.
 pub const STAGED_IMAGE_DIRS: [&str; 6] = ["items", "mech", "classes", "site", "avatars", "guide"];
@@ -878,7 +883,9 @@ mod tests {
             ("data.json", "{}"),
             ("_headers", "/*"),
             ("fontin-smallcaps.ttf", "font"),
+            ("spectral-400.woff2", "font"),
             ("other.ttf", "x"),
+            ("other.woff2", "x"),
             (".env", "DISCORD_TOKEN=x"),
             ("poe2bot.db", "db"),
             ("notes.txt", "x"),
@@ -921,6 +928,7 @@ mod tests {
             "img/items/headhunter.png",
             "img/mech/breach.png",
             "index.html",
+            "spectral-400.woff2",
         ];
         assert_eq!(files_under(&out), want);
         assert_eq!(n, want.len());

@@ -18,9 +18,27 @@ const fontCredit: Plugin = {
   },
 };
 
+// The fonts live in rust/site/, next to where app.css is published. In dev, a request for one at
+// any path is handed to Vite's own file serving (fs.allow lists them).
+const fontNames = ['fontin-smallcaps.ttf', ...['400', '400i', '500', '600', '700'].map((w) => `spectral-${w}.woff2`)];
+const fontDir = new URL('../', import.meta.url).pathname;
+const devFonts: Plugin = {
+  name: 'dev-fonts',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      // Typed loosely: the project has no Node type definitions.
+      const r = req as { url?: string };
+      const name = r.url?.split('?')[0].split('/').pop();
+      if (name && fontNames.includes(name)) r.url = `/@fs${fontDir}${name}`;
+      next();
+    });
+  },
+};
+
 export default defineConfig(({ command }) => ({
   base: './',
-  plugins: [svelte(), svelteTesting(), fontCredit],
+  plugins: [svelte(), svelteTesting(), fontCredit, devFonts],
   // In dev, serve the bot's generated site/ folder so data.json and img/ are its real output.
   publicDir: command === 'serve' ? '../../../site' : false,
   server: {
@@ -28,9 +46,9 @@ export default defineConfig(({ command }) => ({
     port: 5183,
     strictPort: true,
     // security.test.ts reads site.rs, which is outside this folder. Vite checks a ?raw import both
-    // with and without the query, so a single-file entry needs both spellings. The font and logo are for the
-    // dev-only design page (design.html).
-    fs: { allow: ['.', '../../src/site.rs', '../../src/site.rs?raw', '../fontin-smallcaps.ttf', '../logo.png'] },
+    // with and without the query, so a single-file entry needs both spellings. The logo is for the
+    // dev-only design page (design.html); the fonts are for devFonts.
+    fs: { allow: ['.', '../../src/site.rs', '../../src/site.rs?raw', '../logo.png', ...fontNames.map((f) => `../${f}`)] },
   },
   build: {
     outDir: '../dist',

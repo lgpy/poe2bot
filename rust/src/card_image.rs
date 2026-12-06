@@ -114,7 +114,10 @@ async fn page_files(
         "data.json".into(),
         ("application/json", serde_json::to_vec(&snapshot)?),
     );
-    files.insert(site::FONT_FILE.into(), ("font/ttf", site::FONT_TTF.to_vec()));
+    for (name, bytes) in site::FONTS {
+        let kind = if name.ends_with(".ttf") { "font/ttf" } else { "font/woff2" };
+        files.insert(name.into(), (kind, bytes.to_vec()));
+    }
     for (name, kind, text) in [
         ("index.html", "text/html; charset=utf-8", include_str!("../site/dist/index.html")),
         ("app.js", "text/javascript", include_str!("../site/dist/app.js")),

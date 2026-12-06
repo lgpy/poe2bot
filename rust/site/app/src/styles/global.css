@@ -1,43 +1,12 @@
-@layer ui-sdk;
-
-/* The build puts the font's credit above this rule in app.css (vite.config.ts). */
-@font-face { font-family: "Fontin SmallCaps"; src: url("fontin-smallcaps.ttf") format("truetype"); font-display: swap; }
-
-/* "Ledger" layout: a top bar with the nav, the view in the middle and Recently found on the
-   right. Under 768px the nav becomes a strip that scrolls sideways and everything stacks.
-   Neutral, data-first dark look by choice; orange means unique items. */
+/* Site layout and the old components' shared classes. The tokens and base styles come from
+   src/ui/tokens.css, loaded first (main.ts). */
 :root {
-  --bg: #111317;
-  --panel: #171a1f;
-  --panel-2: #1a1d22;     /* inputs and filter buttons */
-  --raised: #1f232a;      /* selected nav item */
-  --well: #0c0d10;        /* square behind item pictures */
-  --line: #262a31;
-  --line-2: #2c3139;      /* control borders */
-  --fg: #e6e8eb;
-  --muted: #9aa1ab;
-  --faint: #8a919b;       /* table headers, nav group labels, counts */
-  --unique: #e8813a;      /* unique-item orange */
-  --core: #e8813a;        /* build-enabling */
-  --nice: #9db5c9;        /* nice to have */
-  --ok: #5fbf7a;
-  --bad: #d06a5a;
-  --blue: #5cc3ff;
-  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
-  --font-title: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
-  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-mono: ui-monospace, Consolas, monospace;
-  color-scheme: dark;
+  --font-title: var(--font-display);
+  --blue: var(--mana-hi);
 }
-* { box-sizing: border-box; }
-html, body { background: var(--bg); color: var(--fg); }
-body { margin: 0; font: 14px/1.5 var(--font-body); caret-color: transparent; } /* no blinking caret on page text */
+body { caret-color: transparent; } /* no blinking caret on page text */
 input, textarea { caret-color: auto; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
-a { color: var(--unique); }
-:focus-visible { outline: 2px solid var(--unique); outline-offset: 2px; }
-[hidden] { display: none !important; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- Shell: main column, Recently found ---------- */
 .shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "found"; grid-template-rows: auto 1fr; align-items: stretch; min-height: calc(100vh - var(--head, 67px)); }
@@ -92,13 +61,6 @@ h2.sec .ct { color: var(--faint); font-weight: 500; font-variant-numeric: tabula
 .field input { flex: 1; min-width: 0; height: 100%; padding: 0 14px 0 6px; background: transparent; border: 0; outline: none; color: var(--fg); font: inherit; text-overflow: ellipsis; }
 .field.grow { flex: 1 1 220px; }
 
-/* The open list of a dropdown, with or without typing. */
-[data-slot="select-content"], [data-slot="combobox-content"] { min-width: var(--anchor-width); max-width: min(360px, calc(100vw - 16px)); max-height: min(var(--available-height), 520px); margin: 0; padding: 4px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); color: var(--fg); font: 14px/1.5 var(--font-body); }
-[data-slot="select-item"], [data-slot="combobox-item"] { display: flex; align-items: center; min-height: 32px; padding: 4px 24px 4px 10px; border-radius: 5px; outline: none; overflow-wrap: anywhere; cursor: pointer; }
-[data-slot="select-item"][data-selected], [data-slot="combobox-item"][data-selected] { color: var(--unique); font-weight: 600; }
-[data-slot="select-item"][data-highlighted], [data-slot="combobox-item"][data-highlighted] { background: var(--raised); }
-[data-slot="combobox-empty"][data-empty] { padding: 6px 10px; color: var(--muted); }
-
 /* Player links (names everywhere link to the player's page) and unique names */
 a.plink { color: inherit; text-decoration: none; }
 a.plink:hover { text-decoration: underline; }
@@ -117,7 +79,6 @@ a.fn:hover { text-decoration: underline; }
   .field { height: 46px; }
   .field input { font-size: 16px; } /* stops iOS zooming on focus */
   .field.grow { grid-column: 1 / -1; }
-  [data-slot="select-item"], [data-slot="combobox-item"] { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

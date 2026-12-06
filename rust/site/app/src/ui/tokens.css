@@ -1,9 +1,17 @@
-/* Design system tokens and base styles; only the dev design page loads this until pages move to
-   src/ui. Flat near-black panels, bronze edges, square corners, small-caps serif labels. */
+/* Design system tokens and base styles: near-black panels, bronze edges, square corners,
+   small-caps serif labels. */
 
 @layer ui-sdk;
 
-@font-face { font-family: "Fontin SmallCaps"; src: url("/fontin-smallcaps.ttf") format("truetype"); font-display: swap; }
+/* Fontin's face must stay the first @font-face: the build puts the font's credit above it in
+   app.css (vite.config.ts). Spectral is under the SIL Open Font License 1.1 (Production Type); the
+   licence travels in each file's metadata. The files sit next to app.css on the live site. */
+@font-face { font-family: "Fontin SmallCaps"; src: url("fontin-smallcaps.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Spectral"; font-style: normal; font-weight: 400; font-display: swap; src: url("spectral-400.woff2") format("woff2"); }
+@font-face { font-family: "Spectral"; font-style: italic; font-weight: 400; font-display: swap; src: url("spectral-400i.woff2") format("woff2"); }
+@font-face { font-family: "Spectral"; font-style: normal; font-weight: 500; font-display: swap; src: url("spectral-500.woff2") format("woff2"); }
+@font-face { font-family: "Spectral"; font-style: normal; font-weight: 600; font-display: swap; src: url("spectral-600.woff2") format("woff2"); }
+@font-face { font-family: "Spectral"; font-style: normal; font-weight: 700; font-display: swap; src: url("spectral-700.woff2") format("woff2"); }
 
 :root {
   /* Surfaces: charcoal and black */
@@ -97,7 +105,7 @@ a { color: var(--gold-hi); }
 [data-slot="select-content"], [data-slot="combobox-content"], [data-slot="menu-content"], [data-slot="tooltip-content"] {
   margin: 0; padding: var(--s-1); max-height: min(var(--available-height, 520px), 520px); overflow-y: auto;
   background: var(--grain), rgba(10, 9, 8, .97); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: 0 0 0 1px #050403, var(--bevel), var(--shadow-pop);
-  color: var(--fg); font: var(--t-md)/1.5 var(--font-body); min-width: var(--anchor-width);
+  color: var(--fg); font: var(--t-md)/1.5 var(--font-body); min-width: var(--anchor-width); max-width: min(360px, calc(100vw - 16px)); scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
 }
 [data-slot="tooltip-content"] { min-width: 0; padding: var(--s-1) var(--s-2); font-size: var(--t-sm); }
 [data-slot="select-item"], [data-slot="combobox-item"], [data-slot="menu-item"] {
@@ -125,5 +133,6 @@ a { color: var(--gold-hi); }
 @media (max-width: 767px) {
   .ui-field { height: 44px; }
   .ui-field input { font-size: 16px; } /* stops iOS zooming on focus */
+  [data-slot="select-item"], [data-slot="combobox-item"], [data-slot="menu-item"] { min-height: 44px; }
 }
 .ui-field[data-disabled], .ui-field:has([data-disabled]) { opacity: .45; }

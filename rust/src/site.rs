@@ -7,7 +7,8 @@
 //! index.html            the page (embedded in the binary from rust/site/dist, built from
 //! app.js                its script  rust/site/app by `npm run build`)
 //! app.css               its styles
-//! fontin-smallcaps.ttf  the item cards' font (embedded, rust/site/fontin-smallcaps.ttf)
+//! fontin-smallcaps.ttf  the page's fonts (embedded from rust/site/): Fontin SmallCaps for
+//! spectral-*.woff2      headings and labels, Spectral for body text
 //! _headers              security headers for Cloudflare Pages (embedded, rust/site/_headers)
 //! data.json             the snapshot below
 //! img/items/<slug>.png  unique pictures, downloaded from the wiki a few per pass
@@ -89,9 +90,16 @@ pub const APP_CSS: &str = include_str!("../site/dist/app.css");
 pub const HEADERS: &str = include_str!("../site/_headers");
 /// Site logo (Discord link preview picture), published as img/site/logo.png.
 pub const LOGO_PNG: &[u8] = include_bytes!("../site/logo.png");
-/// The item cards' font, Fontin SmallCaps by exljbris (credited in global.css).
-pub const FONT_FILE: &str = "fontin-smallcaps.ttf";
-pub const FONT_TTF: &[u8] = include_bytes!("../site/fontin-smallcaps.ttf");
+/// The page's fonts, published next to `app.css`: Fontin SmallCaps by exljbris (headings and
+/// labels, credited in app.css) and Spectral (body text, SIL Open Font License).
+pub const FONTS: [(&str, &[u8]); 6] = [
+    ("fontin-smallcaps.ttf", include_bytes!("../site/fontin-smallcaps.ttf")),
+    ("spectral-400.woff2", include_bytes!("../site/spectral-400.woff2")),
+    ("spectral-400i.woff2", include_bytes!("../site/spectral-400i.woff2")),
+    ("spectral-500.woff2", include_bytes!("../site/spectral-500.woff2")),
+    ("spectral-600.woff2", include_bytes!("../site/spectral-600.woff2")),
+    ("spectral-700.woff2", include_bytes!("../site/spectral-700.woff2")),
+];
 
 macro_rules! guide_files {
     ($($name:literal),+) => {
@@ -989,9 +997,11 @@ where
         tracing::warn!("Website: couldn't write {}: {e}", logo.display());
     }
 
-    let font = site_dir.join(FONT_FILE);
-    if let Err(e) = write_if_changed(&font, FONT_TTF) {
-        tracing::warn!("Website: couldn't write {}: {e}", font.display());
+    for (name, bytes) in FONTS {
+        let font = site_dir.join(name);
+        if let Err(e) = write_if_changed(&font, bytes) {
+            tracing::warn!("Website: couldn't write {}: {e}", font.display());
+        }
     }
 
     for (name, bytes) in GUIDE_FILES {

@@ -763,6 +763,7 @@ async fn site_file(State(web): State<Arc<Web>>, uri: Uri) -> Response {
         Some("png") => "image/png",
         Some("gif") => "image/gif",
         Some("ttf") => "font/ttf",
+        Some("woff2") => "font/woff2",
         _ => "application/octet-stream",
     };
     let mut response = ([(header::CONTENT_TYPE, kind)], bytes).into_response();
