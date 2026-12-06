@@ -7,9 +7,9 @@
   import { useApp } from '../lib/app-state.svelte';
   import { singular } from '../lib/text';
   import { whisperTarget, whisperText } from '../lib/whisper';
+  import CopyButton from '../ui/CopyButton.svelte';
+  import ItemThumb from '../ui/ItemThumb.svelte';
   import ClassSigil from './ClassSigil.svelte';
-  import CopyButton from './CopyButton.svelte';
-  import Thumb from './Thumb.svelte';
 
   interface Props {
     data: LeagueData;
@@ -71,7 +71,7 @@
     </div>
     {#if target}
       <span class="whisper" title="Copies a whisper to {target} to paste in game">
-        <CopyButton text={whisperText(target)} what="whisper to {target}" label="Whisper" />
+        <CopyButton text={whisperText(target)} what="to {target}" label="Whisper" />
       </span>
     {/if}
   </div>
@@ -80,7 +80,7 @@
       <div class="nm">{entry.name}</div>
       {#if entry.base && entry.base !== entry.name}<div class="bs">{entry.base}</div>{/if}
     </div>
-    <div class="art"><Thumb src={entry.img} /></div>
+    <div class="art"><ItemThumb src={entry.img} size="lg" /></div>
     <!-- As in game: close lines, with a small gap around the skill, modifiers and footer text. -->
     <div class="bd">
       <div class="block">
@@ -130,31 +130,29 @@
 </article>
 
 <style>
-  .tip { --rc: #c8c8c8; min-width: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .tip.rare { --rc: #e2c060; }
+  /* The item tooltip's frame (see the ui ItemTooltip): a rarity-coloured edge with a black
+     hairline outside. The poster sits above the item on a glass plate tinted with their class. */
+  .tip { --rc: var(--normal); min-width: 0; overflow: hidden; background: var(--grain), linear-gradient(180deg, #0a0908, #050505); border: 1px solid color-mix(in srgb, var(--rc) 60%, #000); border-radius: var(--radius); box-shadow: 0 0 0 1px #050403, inset 0 0 0 1px rgba(0, 0, 0, .8); }
+  .tip.rare { --rc: var(--rare); }
   .tip.unique { --rc: var(--unique); }
-  .tip.magic { --rc: #8888ff; }
-  .poster { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-  /* A soft wash of the poster's class colour (--cc, from global.css). */
-  .poster.tinted { background: color-mix(in srgb, var(--cc) 22%, var(--panel)); border-bottom-color: color-mix(in srgb, var(--cc) 45%, var(--line)); }
-  .poster.tinted .psub { color: color-mix(in srgb, var(--cc) 45%, var(--fg)); }
-  .poster.tinted :global(.sigil) { box-shadow: 0 0 0 1px var(--cc); }
-  .pwho { display: flex; flex-direction: column; min-width: 0; }
-  .pnm { color: var(--fg); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
-  .pnm:hover { text-decoration: underline; }
-  .psub { color: var(--muted); font-size: 12px; }
+  .tip.magic { --rc: var(--magic); }
+  .poster { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); background: var(--grain), var(--glass-2); border-bottom: 1px solid #3a2a18; box-shadow: inset 0 1px 0 rgba(236, 217, 166, .06); }
+  .poster.tinted { background: radial-gradient(ellipse 50% 140% at 0% 50%, color-mix(in srgb, var(--cc) 18%, transparent), transparent 75%), var(--grain), var(--glass-2); }
+  .poster.tinted .psub { color: color-mix(in srgb, var(--cc) 40%, var(--muted)); }
+  .pwho { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+  .pnm { color: var(--fg); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; text-shadow: 0 1px 0 #000; }
+  .pnm:hover { color: var(--gold-hi); text-decoration: underline; text-underline-offset: 3px; }
+  .psub { color: var(--muted); font-size: var(--t-xs); }
   .whisper { margin-left: auto; display: flex; }
-  .whisper :global(button) { min-height: 30px; padding: 0 10px; font-size: 13px; }
-  /* The item itself keeps the game's look: black box, rarity name, mod colours. */
-  .item { background: var(--well); font-family: 'Fontin SmallCaps', var(--font-display), sans-serif; font-synthesis: style; letter-spacing: 0.2px; }
-  .hd { padding: 10px 14px 8px; text-align: center; border-bottom: 1px solid var(--line); }
-  .nm { font-size: 20px; line-height: 1.2; color: var(--rc); overflow-wrap: anywhere; }
-  .bs { font-size: 20px; line-height: 1.2; color: var(--rc); }
-  .art { display: grid; place-items: center; padding: 12px 0 2px; }
-  .art :global(img) { max-height: 110px; max-width: 120px; }
-  .art :global(.ph) { width: 64px; height: 64px; }
-  .bd { padding: 4px 14px 12px; text-align: center; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
-  .sep { height: 5px; }
+  /* The item itself keeps the game's look: the rarity header, mod colours, Fontin. */
+  .item { font-family: 'Fontin SmallCaps', var(--font-display), serif; font-synthesis: style; letter-spacing: 0.2px; }
+  .hd { padding: var(--s-2) var(--s-4); text-align: center; border-bottom: 1px solid color-mix(in srgb, var(--rc) 50%, #000); background: radial-gradient(ellipse 70% 120% at 50% 0%, color-mix(in srgb, var(--rc) 22%, transparent), transparent 75%), linear-gradient(180deg, color-mix(in srgb, var(--rc) 16%, #0a0908), color-mix(in srgb, var(--rc) 6%, #050505)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--rc) 30%, transparent), 0 1px 0 #000; }
+  .nm, .bs { font-size: 20px; line-height: 1.2; color: var(--rc); overflow-wrap: anywhere; text-shadow: 0 1px 0 #000; }
+  .art { display: grid; place-items: center; padding: var(--s-3) 0 var(--s-1); }
+  .bd { padding: var(--s-1) var(--s-4) var(--s-3); text-align: center; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+  /* The game's separator, with a small diamond in the rarity colour as on the ui tooltip. */
+  .sep { position: relative; width: 70%; height: 1px; margin: var(--s-2) auto; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--rc) 50%, #000), transparent); }
+  .sep::after { content: ""; position: absolute; left: calc(50% - 3px); top: -3px; width: 5px; height: 5px; transform: rotate(45deg); background: color-mix(in srgb, var(--rc) 80%, #000); box-shadow: 0 0 0 1px #050403; }
   .p, .grant { color: #7f7f7f; }
   .p b, .grant b { color: #fff; font-weight: 400; }
   .p b.aug { color: #8888ff; }
@@ -167,7 +165,7 @@
   /* The game's underline: thin, a little below the text and dimmer than it. */
   .kw { text-decoration: underline 1px color-mix(in srgb, currentColor 55%, transparent); text-underline-offset: 3px; text-decoration-skip-ink: none; }
   .fl { color: #a38d6d; font-style: italic; white-space: pre-line; }
-  .note { padding: 10px 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+  .note { padding: var(--s-2) var(--s-3); border-top: 1px solid #3a2a18; background: var(--grain), var(--glass-2); color: var(--muted); font-size: var(--t-sm); font-style: italic; overflow-wrap: anywhere; }
   @media (max-width: 767px) {
     .pnm { display: inline-flex; align-items: center; min-height: 44px; }
   }

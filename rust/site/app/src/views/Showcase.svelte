@@ -1,10 +1,12 @@
 <script lang="ts">
-  import FilterSelect from '../components/FilterSelect.svelte';
-  import SearchField from '../components/SearchField.svelte';
-  import SegmentSwitch from '../components/SegmentSwitch.svelte';
   import ShowcaseCard from '../components/ShowcaseCard.svelte';
-  import ViewHead from '../components/ViewHead.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
+  import Code from '../ui/Code.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import PageHeader from '../ui/PageHeader.svelte';
+  import SegmentedControl from '../ui/SegmentedControl.svelte';
+  import Select from '../ui/Select.svelte';
+  import TextField from '../ui/TextField.svelte';
   import { useApp } from '../lib/app-state.svelte';
   import { nameOf } from '../lib/data';
   import { keyed } from '../lib/keys';
@@ -56,16 +58,16 @@
 </script>
 
 <section>
-  <ViewHead title="Showcase">
-    {#snippet help()}Paste items in <code>#showcase</code>.{/snippet}
-    {#snippet filters()}
-      <SearchField label="Search" placeholder="Item or mod" value={app.showcaseQuery} disabled={!data} onchange={(v) => (app.showcaseQuery = v)} />
-      <SegmentSwitch label="How it was got" items={sources} value={app.showcaseSource} disabled={!data} onchange={(v) => (app.showcaseSource = v)} />
-      <SegmentSwitch label="Rarity" items={rarities} value={app.showcaseRarity} disabled={!data} onchange={(v) => (app.showcaseRarity = v)} />
-      <FilterSelect label="Slot" items={slotOptions} value={app.showcaseSlot} disabled={!data} onchange={(v) => (app.showcaseSlot = v)} />
-      <FilterSelect label="Player" items={playerOptions} value={app.showcasePlayer} disabled={!data} onchange={(v) => (app.showcasePlayer = v)} />
+  <PageHeader title="Showcase">
+    {#snippet help()}Paste items in <Code>#showcase</Code>.{/snippet}
+    {#snippet actions()}
+      <div class="find"><TextField type="search" label="Search" placeholder="Item or mod" value={app.showcaseQuery} disabled={!data} onchange={(v) => (app.showcaseQuery = v)} /></div>
+      <SegmentedControl label="How it was got" items={sources} value={app.showcaseSource} disabled={!data} onchange={(v) => (app.showcaseSource = v ?? '')} />
+      <SegmentedControl label="Rarity" items={rarities} value={app.showcaseRarity} disabled={!data} onchange={(v) => (app.showcaseRarity = v ?? '')} />
+      <Select label="Slot" items={slotOptions} value={app.showcaseSlot} disabled={!data} onchange={(v) => (app.showcaseSlot = v ?? '')} />
+      <Select label="Player" items={playerOptions} value={app.showcasePlayer} disabled={!data} onchange={(v) => (app.showcasePlayer = v ?? '')} />
     {/snippet}
-  </ViewHead>
+  </PageHeader>
 
   {#if !data}
     <ViewStatus loading="Loading the showcase" />
@@ -74,13 +76,15 @@
       {#each shown as { key, row } (key)}
         <ShowcaseCard {data} entry={row} />
       {:else}
-        <div class="empty">{data.showcase.length ? 'No matches.' : 'None yet. Use /showcase add.'}</div>
+        <div class="none"><EmptyState text={data.showcase.length ? 'No matches.' : 'None yet. Use /showcase add.'} /></div>
       {/each}
     </div>
   {/if}
 </section>
 
 <style>
-  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 12px; align-items: start; }
-  .empty { grid-column: 1 / -1; }
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: var(--s-3); align-items: start; }
+  .none { grid-column: 1 / -1; }
+  .find { display: flex; flex: 1 1 220px; }
+  .find :global(.ui-field) { flex: 1; }
 </style>

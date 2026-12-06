@@ -106,7 +106,7 @@ test('an item with little to show has no empty blocks', async () => {
   const card = cards()[1]!;
   expect(card.querySelector('.bs')).toBeNull();
   expect(card.querySelectorAll('.sep, .note, .fl, .cr')).toHaveLength(0);
-  expect(card.querySelector('.art .ph')).toBeTruthy();
+  expect(card.querySelector('.art .blank')).toBeTruthy();
 });
 
 test('the switches narrow by how it was got and by rarity', async () => {
