@@ -13,4 +13,7 @@ export const CLASS_COLORS: Record<string, string> = {
   shadow: '#9a6a80',
 };
 
+// A class's colour by its name in any case, or undefined for none or an unknown one.
+export const classColor = (cls: string): string | undefined => CLASS_COLORS[cls.toLowerCase()];
+
 export type Rarity = 'unique' | 'rare' | 'magic' | 'normal';

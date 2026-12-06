@@ -10,14 +10,14 @@ test('a panel is a plain div holding its content', () => {
   const panel = container.querySelector('.panel')!;
   expect(panel.tagName).toBe('DIV');
   expect(panel.querySelector('.pb p')!.textContent).toBe('Everyday content.');
-  expect(panel.querySelector('.ph')).toBeNull();
+  expect(panel.querySelector('.pt')).toBeNull();
   expect(screen.queryByRole('heading')).toBeNull();
 });
 
 test('a title is a heading, a section one by default', () => {
   const { container } = render(Panel, { title: 'Weapon', padding: 'sm', children: raw('<p>Gear.</p>') });
   expect(screen.getByRole('heading', { level: 2, name: 'Weapon' }).tagName).toBe('H2');
-  expect(container.querySelector('.ph')!.textContent).toBe('Weapon');
+  expect(container.querySelector('.pt')!.textContent).toBe('Weapon');
   expect(container.querySelector('.panel')!.classList.contains('p-sm')).toBe(true);
 });
 
@@ -38,12 +38,12 @@ test('a centred title is sized by its level, which the tag carries', () => {
   const title = screen.getByRole('heading', { level: 3, name: 'Leaderboard' });
   expect(title.tagName).toBe('H3');
   expect(title.classList.contains('ta-center')).toBe(true);
-  expect(title.classList.contains('ph')).toBe(true);
+  expect(title.classList.contains('pt')).toBe(true);
 });
 
 test('a title starts left unless told otherwise', () => {
   const { container } = render(Panel, { title: 'Weapon', children: raw('<p>Gear.</p>') });
-  expect(container.querySelector('.ph')!.classList.contains('ta-center')).toBe(false);
+  expect(container.querySelector('.pt')!.classList.contains('ta-center')).toBe(false);
 });
 
 test('a focal panel says so in its classes', () => {

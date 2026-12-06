@@ -18,7 +18,7 @@ test('the rank is read as a word, and hidden as a bare number', () => {
   expect(container.querySelector('.rk')!.getAttribute('aria-hidden')).toBe('true');
   expect(container.querySelector('.rk')!.textContent).toBe('1');
   expect(container.querySelector('.sr')!.textContent).toBe('Rank 1 ');
-  expect(container.textContent).toContain('Level92');
+  expect(container.textContent).toContain('Level 92');
 });
 
 test('the hidden rank leaves a space before the name', () => {

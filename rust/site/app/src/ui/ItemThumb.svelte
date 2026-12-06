@@ -11,7 +11,7 @@
 
 <Avatar class="ui-th {size}" aria-hidden="true">
   {#if src}<AvatarImage {src} alt="" loading={lazy ? 'lazy' : undefined} />{/if}
-  <AvatarFallback><span class="ph"></span></AvatarFallback>
+  <AvatarFallback><span class="blank"></span></AvatarFallback>
 </Avatar>
 
 <style>
@@ -23,6 +23,6 @@
   :global(.ui-th.lg) { width: 112px; height: 112px; }
   :global(.ui-th img) { width: 85%; height: 90%; object-fit: contain; }
   :global(.ui-th [data-slot="avatar-fallback"]) { display: grid; place-items: center; width: 100%; height: 100%; }
-  .ph { width: 60%; height: 60%; border: 1px dashed var(--line-2); background: repeating-linear-gradient(45deg, transparent 0 5px, rgba(184, 151, 90, .05) 5px 10px); }
-  :global(.ui-th.sm) .ph { width: 100%; height: 100%; }
+  .blank { width: 60%; height: 60%; border: 1px dashed var(--line-2); background: repeating-linear-gradient(45deg, transparent 0 5px, rgba(184, 151, 90, .05) 5px 10px); }
+  :global(.ui-th.sm) .blank { width: 100%; height: 100%; }
 </style>

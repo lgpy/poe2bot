@@ -7,13 +7,13 @@ const fallback = (container: HTMLElement) => container.querySelector('[data-slot
 test('a thumb with no picture yet shows the dashed placeholder', () => {
   const { container } = render(ItemThumb, { src: null });
   expect(container.querySelector('img')).toBeNull();
-  expect(fallback(container)!.querySelector('.ph')).not.toBeNull();
+  expect(fallback(container)!.querySelector('.blank')).not.toBeNull();
 });
 
 test('a picture that fails to load leaves the placeholder in place', async () => {
   const { container } = render(ItemThumb, { src: 'img/items/new.png' });
   await fireEvent.error(container.querySelector('img')!);
-  expect(fallback(container)!.querySelector('.ph')).not.toBeNull();
+  expect(fallback(container)!.querySelector('.blank')).not.toBeNull();
 });
 
 test('a picture that loads replaces the placeholder', async () => {

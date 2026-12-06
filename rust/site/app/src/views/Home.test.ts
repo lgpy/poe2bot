@@ -15,7 +15,7 @@ afterEach(() => void vi.useRealTimers());
 test('found uniques shows the newest eight, each linking its finder', async () => {
   const found = Array.from({ length: 10 }, (_, i) => ({ ...fixture.found[0]!, name: `Find ${i}` }));
   await start('#home', { ...fixture, found });
-  expect(finds().map((li) => li.querySelector('.fn')!.textContent)).toEqual(Array.from({ length: 8 }, (_, i) => `Find ${i}`));
+  expect(finds().map((li) => li.querySelector('.ui-name')!.textContent)).toEqual(Array.from({ length: 8 }, (_, i) => `Find ${i}`));
   expect(finds()[0]!.querySelector('a.plink')!.getAttribute('href')).toBe(`#player-${found[0]!.player}`);
 });
 
@@ -41,7 +41,7 @@ test('each player links to their page, labelled by their newest build, with no f
     farms: { Breach: [id] },
   });
   const rows = within(screen.getByRole('complementary', { name: 'Leaderboard' })).getAllByRole('listitem');
-  expect(rows.map(text)).toEqual(['\u{2013} N NewbieNo build yet', '\u{2013} Z ZedBlood Mage']);
+  expect(rows.map(text)).toEqual(['\u{2013} Unranked N NewbieNo build yet', '\u{2013} Unranked Z ZedBlood Mage']);
   const zed = rows[1]!.querySelector('a')!;
   expect(zed.getAttribute('href')).toBe(`#player-${id}`);
   expect(rows[1]!.textContent).not.toContain('Breach');
@@ -68,7 +68,7 @@ test('ranked players come first, by their best character, and unlinked ones are 
     },
   });
   const rows = within(screen.getByRole('complementary', { name: 'Leaderboard' })).getAllByRole('listitem');
-  expect(rows.map(text)).toEqual(['1 C CyInvoker Lv 90', '2 B BoMonk Lv 80', '\u{2013} A AnnNo build yet']);
+  expect(rows.map(text)).toEqual(['1 Rank 1 C CyInvoker Level 90', '2 Rank 2 B BoMonk Level 80', '\u{2013} Unranked A AnnNo build yet']);
 });
 
 test('the league invite and a command can be copied', async () => {

@@ -1,46 +1,40 @@
 <script lang="ts">
-  import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/svelte/tabs';
   import { DEMOS } from '../lib/home';
-  import CopyButton from './CopyButton.svelte';
+  import Button from '../ui/Button.svelte';
+  import CopyField from '../ui/CopyField.svelte';
+  import Tabs from '../ui/Tabs.svelte';
 
   let shown = $state(DEMOS[0]!.id);
   // People who ask for less motion start on the still picture.
   let playing = $state(!(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches));
+  const tabs = DEMOS.map((demo) => ({ value: demo.id, label: demo.tab }));
 </script>
 
-<Tabs class="boxtabs" value={shown} onValueChange={(next) => (shown = String(next))}>
-  <TabsList aria-label="Bot commands">
-    {#each DEMOS as demo (demo.id)}
-      <TabsTab value={demo.id}>{demo.tab}</TabsTab>
-    {/each}
-  </TabsList>
-  {#each DEMOS as demo (demo.id)}
-    <TabsPanel value={demo.id}>
-      <div class="about">
-        <div class="line"><code>{demo.command}</code><CopyButton text={demo.command} what={demo.command} /></div>
-        <p>{demo.text}</p>
-      </div>
-      <!-- Only the open tab has a picture, so its animation starts from the first step. -->
-      {#if shown === demo.id}
-        <div class="screen">
-          <img src="img/guide/{demo.id}.{playing ? 'gif' : 'png'}" alt="{playing ? 'Animation' : 'Picture'} of {demo.command} in Discord" width="760" height="480">
-          <button type="button" class="motion" onclick={() => (playing = !playing)}>{playing ? 'Pause' : 'Play'}</button>
-        </div>
-      {/if}
-    </TabsPanel>
-  {/each}
-</Tabs>
+{#snippet panel(id: string)}
+  {@const demo = DEMOS.find((d) => d.id === id)!}
+  <div class="about">
+    <CopyField text={demo.command} what={demo.command} />
+    <p>{demo.text}</p>
+  </div>
+  <!-- Only the open tab has a picture, so its animation starts from the first step. -->
+  {#if shown === demo.id}
+    <div class="screen">
+      <img src="img/guide/{demo.id}.{playing ? 'gif' : 'png'}" alt="{playing ? 'Animation' : 'Picture'} of {demo.command} in Discord" width="760" height="480" />
+      <span class="motion"><Button variant="secondary" size="sm" onclick={() => (playing = !playing)}>{playing ? 'Pause' : 'Play'}</Button></span>
+    </div>
+  {/if}
+{/snippet}
+
+<Tabs label="Bot commands" {tabs} value={shown} onchange={(next) => (shown = next)} {panel} />
 
 <style>
-  .about { padding: 14px 20px; }
-  .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  code { color: #ff7fbc; font: 15px var(--font-mono); }
-  p { margin: 6px 0 0; color: var(--muted); }
-  .screen { position: relative; background: #313338; }
+  .about { display: grid; gap: var(--s-2); }
+  p { margin: 0; color: var(--muted); }
+  .screen { position: relative; margin-top: var(--s-4); border: 1px solid var(--line-2); box-shadow: 0 0 0 1px #050403; background: #313338; }
   img { display: block; width: 100%; height: auto; }
-  .motion { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); min-height: 28px; padding: 0 14px; background: var(--well); border: 1px solid var(--line-2); border-radius: 20px; color: var(--fg); font: 12px var(--font-body); cursor: pointer; }
+  .motion { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); }
   @media (max-width: 767px) {
     /* The step label sits at the right of the picture, so the button goes to its foot. */
-    .motion { top: auto; bottom: 2px; }
+    .motion { top: auto; bottom: 4px; }
   }
 </style>

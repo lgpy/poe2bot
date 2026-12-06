@@ -1,8 +1,6 @@
 <script lang="ts">
   import { useApp } from '../lib/app-state.svelte';
-  import { LEFT, playerHref } from '../lib/data';
-  import { relTime } from '../lib/text';
-  import FeedEntry from '../ui/FeedEntry.svelte';
+  import FoundEntry from './FoundEntry.svelte';
   import FeedList from '../ui/FeedList.svelte';
   import SectionHeading from '../ui/SectionHeading.svelte';
   import TextLink from '../ui/TextLink.svelte';
@@ -30,12 +28,7 @@
       <li class="fempty">Loading&hellip;</li>
     {:else if app.status === 'ready'}
       {#each recent as { key, found } (key)}
-        {@const who = app.data?.names.get(found.id) ?? LEFT}
-        {@const href = playerHref(found.id)}
-        {#snippet meta()}
-          {#if href}<a class="plink" {href}>{who}</a>{:else}{who}{/if}{#if found.at !== null}{' \u{b7} '}<time datetime={new Date(found.at).toISOString()} title={new Date(found.at).toLocaleString()}>{relTime(found.at, app.now)}</time>{/if}
-        {/snippet}
-        <FeedEntry name={found.name} img={found.img} href={found.wiki ?? undefined} {meta} />
+        <FoundEntry {found} />
       {:else}
         <li class="fempty">None yet. Paste in #found-uniques.</li>
       {/each}
@@ -51,14 +44,11 @@
   :global(body[data-page="home"]) aside.found { display: none; }
   aside.found :global(.sh) { margin-top: 0; }
   .fempty { color: var(--muted); font-size: var(--t-sm); }
-  .plink { color: var(--muted); }
-  .plink:hover { color: var(--parchment); }
   @media (min-width: 1100px) {
     aside.found { padding: var(--s-6) var(--s-5); border-top: 0; border-left: 1px solid var(--line); background: linear-gradient(90deg, rgba(0, 0, 0, .25), transparent 40%); }
   }
   @media (max-width: 767px) {
     aside.found { padding: var(--s-5) max(16px, env(safe-area-inset-right, 0px)) var(--s-6) max(16px, env(safe-area-inset-left, 0px)); }
-    .plink { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
     .all :global(a) { min-height: 44px; }
   }
 </style>

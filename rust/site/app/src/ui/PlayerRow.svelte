@@ -31,7 +31,7 @@
   <span class="sr">{rank === null ? 'Unranked ' : `Rank ${rank} `}</span>
   <Avatar src={avatar} {name} color={top ? 'var(--gold)' : color} decorative />
   <span class="who"><b>{name}</b>{#if subtitle}<span>{subtitle}</span>{/if}</span>
-  {#if level !== null}<span class="lv"><small>Level</small><b>{level}</b></span>{/if}
+  {#if level !== null}<span class="lv"><small>Level</small> <b>{level}</b></span>{/if}
 {/snippet}
 
 {#if href}
@@ -51,6 +51,8 @@
   a.list:hover { border-color: transparent; border-top-color: #2a1f14; background: radial-gradient(ellipse 45% 120% at 0% 50%, color-mix(in srgb, var(--cc) 14%, transparent), transparent 75%); }
   a.list:first-child:hover { border-top-color: transparent; }
   .list .who span { color: var(--muted); }
+  /* Compact rows show the bare number; the word is still read aloud. */
+  .list .lv small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .rk { flex: none; width: 2ch; color: var(--muted); font: var(--t-sm) var(--font-display); text-align: center; font-variant-numeric: tabular-nums; text-shadow: 0 1px 0 #000; }
   .top .rk { color: var(--gold-hi); text-shadow: 0 1px 0 #000, 0 0 8px rgba(220, 194, 138, .45); }
   .who { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
