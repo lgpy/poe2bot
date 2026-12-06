@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test } from 'vitest';
 import fixture from '../test/fixtures/data.json';
 import { start } from '../test/start';
+import { CLASS_COLORS } from '../ui/colors';
 
 const A = 'p0000000001';
 const B = 'p0000000002';
@@ -34,9 +35,9 @@ test('the header names the player, their classes and counts', async () => {
   const header = main().querySelector('header')!;
   expect(within(header).getByRole('heading', { level: 1 }).textContent).toBe('Zed');
   expect(header.querySelector('.pcls')!.textContent).toBe('Warrior, Witch \u{b7} Lich');
-  expect(text(header.querySelector('.counts')!)).toBe('2 builds 2 build-enabling 2 nice to have 2 farms');
-  expect(header.querySelector('.sigil img')!.getAttribute('src')).toBe('img/classes/warrior.png');
-  expect(within(main()).getByRole('link', { name: '\u{2190} All players' }).getAttribute('href')).toBe('#players');
+  expect([...header.querySelectorAll('.st li')].map(text).join(' ')).toBe('2 builds 2 build-enabling 2 nice to have 2 farms');
+  expect(main().querySelector('.pic .ui-av')).not.toBeNull();
+  expect(within(main()).getByRole('link', { name: 'All players' }).getAttribute('href')).toBe('#players');
 });
 
 test('the sections carry their counts', async () => {
@@ -52,7 +53,7 @@ test('the sections carry their counts', async () => {
 test('builds are listed by name and keep their class colour', async () => {
   await start(`#player-${A}`, league);
   expect(rows('ptable').map((r) => r.querySelector('td')!.textContent)).toEqual(['Bonk', 'Zap']);
-  expect(rows('ptable')[1]!.querySelector('.cell')!.classList.contains('cc-witch')).toBe(true);
+  expect(rows('ptable')[1]!.querySelector<HTMLElement>('.ct')!.style.getPropertyValue('--cc')).toBe(CLASS_COLORS.witch);
   expect(rows('ptable')[1]!.querySelector('a')!.getAttribute('href')).toBe('https://pobb.in/abc');
 });
 
@@ -86,8 +87,8 @@ test('farms are listed in the bot order with their pictures', async () => {
 
 test('a player with nothing yet gets a line under each heading', async () => {
   await start(`#player-${B}`, { ...league, items: [] });
-  expect([...main().querySelectorAll('.empty')].map(text)).toEqual(['None yet.', 'None.', 'None.', 'None.']);
-  expect(main().querySelector('header .sigil')).toBeNull();
+  expect([...main().querySelectorAll('.es')].map(text)).toEqual(['None yet.', 'None.', 'None.', 'None.']);
+  expect(main().querySelector('.pic')).toBeNull();
 });
 
 test('following a wanter moves to their page and its heading', async () => {
@@ -99,7 +100,7 @@ test('following a wanter moves to their page and its heading', async () => {
 test('an unknown key says the player is not found, with a way back', async () => {
   await start('#player-p9999999999', league);
   const alert = within(main()).getByRole('alert');
-  expect(text(alert)).toBe('Player not foundSee all players');
+  expect(text(alert)).toBe('Player not found See all players');
   expect(within(alert).getByRole('link', { name: 'See all players' }).getAttribute('href')).toBe('#players');
   await waitFor(() => expect(document.title).toBe('Player not found \u{b7} Fat Ark League Board'));
 });

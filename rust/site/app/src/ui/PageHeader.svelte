@@ -15,7 +15,7 @@
   <div class="tx">
     {#if back}<div class="back">{@render back()}</div>{/if}
     {#if level === 1}<h1 class="hd">{title}</h1>{:else}<h2 class="hd">{title}</h2>{/if}
-    {#if help}<p class="help">{@render help()}</p>{/if}
+    {#if help}<div class="help">{@render help()}</div>{/if}
   </div>
   {#if actions}<div class="act">{@render actions()}</div>{/if}
 </header>

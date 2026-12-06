@@ -14,10 +14,10 @@
 {/if}
 
 <style>
-  .blink { display: inline-flex; align-items: center; gap: 4px; color: var(--unique); text-decoration: none; white-space: nowrap; }
-  .blink:hover { text-decoration: underline; }
+  .blink { display: inline-flex; align-items: center; gap: 4px; color: var(--gold); font: var(--t-sm) var(--font-display); letter-spacing: var(--track); text-decoration: none; white-space: nowrap; }
+  .blink:hover { color: var(--gold-hi); text-decoration: underline; text-underline-offset: 3px; }
   .blink::after { content: "\2197"; }
-  .none { color: var(--muted); }
+  .none { color: var(--faint); font-style: italic; }
   @media (max-width: 767px) {
     .blink { min-height: 44px; }
   }

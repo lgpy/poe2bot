@@ -1,20 +1,24 @@
 <script lang="ts">
-  import AscCell from '../components/AscCell.svelte';
   import BuildLink from '../components/BuildLink.svelte';
-  import ClassSigil from '../components/ClassSigil.svelte';
-  import DataTable from '../components/DataTable.svelte';
+  import ClassTag from '../components/ClassTag.svelte';
   import ItemGrid from '../components/ItemGrid.svelte';
   import ItemTable from '../components/ItemTable.svelte';
-  import PlayerAvatar from '../components/PlayerAvatar.svelte';
-  import PlayerCounts from '../components/PlayerCounts.svelte';
-  import SectionLabel from '../components/SectionLabel.svelte';
-  import Thumb from '../components/Thumb.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
   import { useApp } from '../lib/app-state.svelte';
-  import { classIcon } from '../lib/classes';
+  import { ascLabel, classIcon } from '../lib/classes';
+  import Avatar from '../ui/Avatar.svelte';
+  import { classColor } from '../ui/colors';
+  import DataTable from '../ui/DataTable.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import ErrorState from '../ui/ErrorState.svelte';
+  import ItemThumb from '../ui/ItemThumb.svelte';
+  import PageHeader from '../ui/PageHeader.svelte';
+  import SectionHeading from '../ui/SectionHeading.svelte';
+  import StatLine from '../ui/StatLine.svelte';
+  import TextLink from '../ui/TextLink.svelte';
   import type { Item } from '../lib/data';
   import { keyed } from '../lib/keys';
-  import { playerInfo } from '../lib/players';
+  import { playerInfo, statsOf } from '../lib/players';
   import { playerKnown } from '../lib/route.svelte';
   import { bySlot } from '../lib/slots';
 
@@ -38,77 +42,81 @@
   {#if !data}
     <ViewStatus loading="Loading player" />
   {:else if !info}
-    <a class="back" href="#players">&larr; All players</a>
-    <div class="empty state error" role="alert"><b>Player not found</b><span><a href="#players">See all players</a></span></div>
+    <div class="back"><TextLink href="#players" kind="back">All players</TextLink></div>
+    {#snippet seeAll()}<TextLink href="#players">See all players</TextLink>{/snippet}
+    <ErrorState title="Player not found" action={seeAll} live />
   {:else}
-    <a class="back" href="#players">&larr; All players</a>
-    <header class="phead">
-      {#if data.avatars.has(info.id)}
-        <PlayerAvatar src={data.avatars.get(info.id)} size={56} />
-      {:else if info.mainClass}
-        {#key info.id}<ClassSigil icon={classIcon(data, info.mainClass)} letter={info.mainClass.charAt(0).toUpperCase()} />{/key}
+    <div class="phead" style:--cc={classColor(info.mainClass) ?? 'var(--edge)'}>
+      <PageHeader title={info.name}>
+        {#snippet back()}<TextLink href="#players" kind="back">All players</TextLink>{/snippet}
+        {#snippet help()}
+          {#if info.classes.length}<span class="pcls">{info.classes.join(', ')}</span>{/if}
+          <StatLine stats={statsOf(info)} />
+        {/snippet}
+      </PageHeader>
+      {#if data.avatars.has(info.id) || info.mainClass}
+        <span class="pic"><Avatar src={data.avatars.get(info.id) ?? null} name={info.name} size={64} color={classColor(info.mainClass)} decorative /></span>
       {/if}
-      <div>
-        <h1>{info.name}</h1>
-        {#if info.classes.length}<div class="pcls">{info.classes.join(', ')}</div>{/if}
-        <PlayerCounts {info} />
-      </div>
-    </header>
+    </div>
 
-    <SectionLabel text="Builds" count={info.builds.length} />
+    <SectionHeading text="Builds" count={info.builds.length} />
     {#if info.builds.length}
-      <DataTable kind="ptable" heads={['Build', 'Ascendancy', 'Guide']}>
-        {#each keyed(info.builds, (b) => b.name) as { key, row } (key)}
-          <tr>
-            <td class="strong">{row.name}</td>
-            <td><AscCell {data} build={row} /></td>
-            <td><BuildLink build={row} /></td>
-          </tr>
-        {/each}
-      </DataTable>
+      <div class="ptable">
+        <DataTable heads={[{ key: 'build', label: 'Build' }, { key: 'asc', label: 'Ascendancy' }, { key: 'guide', label: 'Guide' }]}>
+          {#each keyed(info.builds, (b) => b.name) as { key, row } (key)}
+            <tr>
+              <td class="strong">{row.name}</td>
+              <td><ClassTag cls={row.cls} text={ascLabel(row)} icon={classIcon(data, row.cls)} /></td>
+              <td><BuildLink build={row} /></td>
+            </tr>
+          {/each}
+        </DataTable>
+      </div>
     {:else}
-      <div class="empty">None yet.</div>
+      <EmptyState text="None yet." />
     {/if}
 
-    <SectionLabel text="Still needs: build-enabling" count={info.core.length} tier="core" />
+    <SectionHeading text="Still needs: build-enabling" count={info.core.length} tone="core" />
     {#if info.core.length}
       <ItemGrid items={inOrder(info.core)} />
     {:else}
-      <div class="empty">None.</div>
+      <EmptyState text="None." />
     {/if}
 
-    <SectionLabel text="Still needs: nice to have" count={info.nice.length} tier="nice" />
+    <SectionHeading text="Still needs: nice to have" count={info.nice.length} tone="nice" />
     {#if info.nice.length}
       <ItemTable items={inOrder(info.nice)} />
     {:else}
-      <div class="empty">None.</div>
+      <EmptyState text="None." />
     {/if}
 
-    <SectionLabel text="Farming" count={info.farms.length} />
+    <SectionHeading text="Farming" count={info.farms.length} />
     {#if info.farms.length}
-      <div class="mechs">
+      <ul class="mechs" role="list">
         {#each info.farms as mech (mech.name)}
-          <span class="mech"><Thumb src={mech.icon} />{mech.name}</span>
+          <li class="mech"><ItemThumb src={mech.icon} size="sm" />{mech.name}</li>
         {/each}
-      </div>
+      </ul>
     {:else}
-      <div class="empty">None.</div>
+      <EmptyState text="None." />
     {/if}
   {/if}
 </section>
 
 <style>
-  .back { display: inline-block; margin-bottom: 14px; color: var(--muted); text-decoration: none; }
-  .back:hover { color: var(--fg); text-decoration: underline; }
-  .phead { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
-  .phead > :global(.sigil) { width: 56px; height: 56px; font-size: 22px; }
-  .phead > :global(.sigil img) { width: 46px; height: 46px; }
-  .phead > div { min-width: 0; }
-  .pcls { margin-top: 4px; color: var(--muted); overflow-wrap: anywhere; }
-  .mechs { display: flex; flex-wrap: wrap; gap: 8px; }
-  .mech { display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .mech :global(img), .mech :global(.ph) { width: 28px; height: 28px; object-fit: contain; }
+  .back { margin-bottom: var(--s-3); }
+  /* The player's picture sits at the header's end, ringed in their class colour. */
+  .phead { position: relative; }
+  .phead :global(.phd) { padding-right: 88px; }
+  .pic { position: absolute; right: 0; bottom: var(--s-4); }
+  .pcls { display: block; margin-bottom: var(--s-1); color: color-mix(in srgb, var(--cc) 40%, var(--muted)); font-style: normal; overflow-wrap: anywhere; }
+  .phead :global(.st) { font-style: normal; }
+  .ptable :global(td.strong) { font-weight: 600; }
+  .mechs { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
+  /* Small glass plates, as for the item rows. */
+  .mech { display: inline-flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-4) var(--s-1) var(--s-2); background: var(--grain), var(--glass); border: 1px solid; border-color: #6e5434 #4e3a24 #3a2a18 #4e3a24; box-shadow: 0 0 0 1px #050403, var(--bevel); font: var(--t-md) var(--font-display); letter-spacing: var(--track); color: var(--parchment); }
   @media (max-width: 767px) {
-    .back { display: inline-flex; align-items: center; min-height: 44px; }
+    .phead :global(.phd) { padding-right: 0; }
+    .pic { display: none; }
   }
 </style>
