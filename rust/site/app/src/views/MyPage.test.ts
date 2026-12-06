@@ -103,7 +103,7 @@ test('a refused change says why and keeps the list', async () => {
   await open('#me', signedIn);
   const box = await screen.findByRole('combobox', { name: 'Unique to add' });
   await userEvent.type(box, 'Nonsense{Enter}');
-  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Pick a unique from the suggestions.'));
+  await waitFor(() => expect(screen.getByRole('alert').textContent!.trim()).toBe('Pick a unique from the suggestions.'));
   expect(screen.getByRole('button', { name: 'Remove Headhunter' })).toBeTruthy();
 });
 
@@ -171,16 +171,16 @@ test('builds can be added, picked as playing, and removed only after confirming'
 
   await user.type(screen.getByRole('textbox', { name: 'Build link or code' }), 'https://pobb.in/abc{Enter}');
   await user.click(await screen.findByRole('checkbox', { name: 'Headhunter' }));
-  await user.click(screen.getByRole('button', { name: 'Save' }));
+  await user.click(screen.getByRole('button', { name: 'Save: Fresh' }));
   await screen.findByText('did core');
 
-  await user.click(screen.getByRole('button', { name: 'Set Old as playing' }));
+  await user.click(screen.getByRole('button', { name: 'Set as playing: Old' }));
   await screen.findByText('Playing now');
   expect(screen.queryByText('Newest, so it counts for now')).toBeNull();
 
   await user.click(screen.getByRole('button', { name: 'Remove New' }));
   expect(sent).toHaveLength(3);
-  await user.click(screen.getByRole('button', { name: 'Remove build' }));
+  await user.click(screen.getByRole('button', { name: 'Remove build: New' }));
   await screen.findByText('did remove');
   expect(sent).toEqual([
     { action: 'add', link: 'https://pobb.in/abc', name: '' },

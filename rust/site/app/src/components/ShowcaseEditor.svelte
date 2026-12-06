@@ -6,7 +6,12 @@
   import { waitForPictures } from '../lib/pictures';
   import type { LeagueData, Showcased } from '../lib/data';
   import { changeShowcase, getShowcase, previewItem, type Mine, type ShowcaseAnswer, type ShowcaseChange } from '../lib/showcase';
-  import SegmentSwitch from './SegmentSwitch.svelte';
+  import Button from '../ui/Button.svelte';
+  import ConfirmInline from '../ui/ConfirmInline.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import Notice from '../ui/Notice.svelte';
+  import SectionHeading from '../ui/SectionHeading.svelte';
+  import SegmentedControl from '../ui/SegmentedControl.svelte';
   import ShowcaseCard from './ShowcaseCard.svelte';
   import ViewStatus from './ViewStatus.svelte';
 
@@ -146,14 +151,15 @@
 </script>
 
 <div role="status">
-  {#if message}<div class="msg">{message}</div>{/if}
+  {#if message}<div class="msg"><Notice>{message}</Notice></div>{/if}
 </div>
-{#if failed}<div class="msg bad" role="alert">{failed}</div>{/if}
+{#if failed}<div class="msg"><Notice tone="danger" live>{failed}</Notice></div>{/if}
 
-<h2>Add an item</h2>
+<SectionHeading text="Add an item" />
 <div class="adding">
   <div class="fields">
     <textarea
+      class="well"
       aria-label="Item text"
       placeholder="Hover the item in game, press Ctrl+C, then paste it here"
       rows="10"
@@ -161,13 +167,13 @@
       value={text}
       oninput={(e) => paste(e.currentTarget.value)}
     ></textarea>
-    {#if unreadable}<div class="msg bad" role="alert">{unreadable}</div>{/if}
-    <input type="text" aria-label="Note" placeholder="Add a note (optional)" maxlength="200" bind:value={note} />
-    <SegmentSwitch label="How you got it" items={sources} value={source} onchange={(v) => { if (v) { source = v; picked = true; } }} />
-    <label><input type="checkbox" bind:checked={post} /> Also post it in #showcase</label>
+    {#if unreadable}<Notice tone="danger" live>{unreadable}</Notice>{/if}
+    <input class="well" type="text" aria-label="Note" placeholder="Add a note (optional)" maxlength="200" bind:value={note} />
+    <SegmentedControl label="How you got it" items={sources} value={source} onchange={(v) => { if (v) { source = v; picked = true; } }} />
+    <label class="post"><input type="checkbox" bind:checked={post} /> Also post it in #showcase</label>
     <div class="row">
-      <button type="button" class="main" disabled={busy || !preview} onclick={add}>Add to showcase</button>
-      <button type="button" disabled={busy || !text} onclick={clear}>Clear</button>
+      <Button variant="primary" disabled={busy || !preview} onclick={add}>Add to showcase</Button>
+      <Button disabled={busy || !text} onclick={clear}>Clear</Button>
     </div>
   </div>
   {#if preview}
@@ -175,10 +181,10 @@
   {/if}
 </div>
 
-<h2>My items</h2>
+<SectionHeading text="My items" />
 {#if !items}
   {#if failed}
-    <button type="button" onclick={loadMine}>Try again</button>
+    <Button onclick={loadMine}>Try again</Button>
   {:else}
     <ViewStatus loading="Loading your showcase" />
   {/if}
@@ -189,51 +195,58 @@
         <ShowcaseCard {data} {entry} />
         {#if editing === key}
           <div class="row">
-            <input type="text" aria-label={`Note for ${entry.name}`} maxlength="200" bind:value={draft} />
-            <button type="button" class="main" disabled={busy} onclick={() => change({ action: 'note', id: key, note: draft })}>Save</button>
-            <button type="button" onclick={() => (editing = null)}>Cancel</button>
+            <input class="well" type="text" aria-label={`Note for ${entry.name}`} maxlength="200" bind:value={draft} />
+            <Button variant="primary" size="sm" disabled={busy} onclick={() => change({ action: 'note', id: key, note: draft })}>Save</Button>
+            <Button size="sm" onclick={() => (editing = null)}>Cancel</Button>
           </div>
           <small>A post already in Discord keeps its old note.</small>
         {:else if removing === key}
-          <div class="row" role="group" aria-label={`Confirm removing ${entry.name}`}>
-            <span>Remove {entry.name}? Its Discord post is deleted too.</span>
-            <button type="button" onclick={() => (removing = null)}>Keep it</button>
-            <button type="button" class="remove" disabled={busy} onclick={() => change({ action: 'remove', id: key })}>Remove item</button>
-          </div>
+          <ConfirmInline
+            message={`Remove ${entry.name}? Its Discord post is deleted too.`}
+            label={`Confirm removing ${entry.name}`}
+            confirmLabel="Remove item"
+            {busy}
+            onkeep={() => (removing = null)}
+            onconfirm={() => change({ action: 'remove', id: key })}
+          />
         {:else}
           <div class="row">
-            <button type="button" aria-label={`Edit note for ${entry.name}`} onclick={() => { editing = key; draft = entry.note; removing = null; }}>Edit note</button>
-            <button type="button" class="remove" aria-label={`Remove ${entry.name}`} onclick={() => { removing = key; editing = null; }}>Remove</button>
+            <Button size="sm" aria-label={`Edit note for ${entry.name}`} onclick={() => { editing = key; draft = entry.note; removing = null; }}>Edit note</Button>
+            <Button size="sm" variant="ghost" aria-label={`Remove ${entry.name}`} onclick={() => { removing = key; editing = null; }}>Remove</Button>
           </div>
         {/if}
       </div>
     {:else}
-      <div class="empty">None yet.</div>
+      <div class="none"><EmptyState text="None yet." /></div>
     {/each}
   </div>
 {/if}
 
 <style>
-  h2 { margin: 20px 0 10px; font: 700 17px var(--font-display); }
-  .adding { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 16px; align-items: start; }
-  .fields { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
-  textarea, input[type="text"] { min-width: 0; padding: 8px 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; color: var(--fg); font: inherit; }
-  textarea { font: 12px/1.5 var(--font-mono); resize: vertical; }
-  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .row input[type="text"] { flex: 1 1 180px; }
-  button { min-height: 36px; padding: 0 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; color: var(--fg); font: inherit; white-space: nowrap; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: default; }
-  button.main { background: var(--unique); border-color: var(--unique); color: #161008; font-weight: 700; }
-  button.remove { color: var(--bad); }
-  .msg { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--ok); border-radius: 8px; }
-  .msg.bad { margin: 0 0 4px; border-color: var(--bad); }
-  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 12px; align-items: start; }
-  .sgrid .empty { grid-column: 1 / -1; }
-  .mine { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .adding { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: var(--s-4); align-items: start; }
+  .fields { display: flex; flex-direction: column; gap: var(--s-3); align-items: stretch; }
+  /* The sunk well of the ui fields. */
+  .well {
+    min-width: 0; padding: var(--s-2) var(--s-3); color: var(--fg); font: inherit;
+    background: var(--grain), linear-gradient(180deg, #040404, #0a0908); border: 1px solid; border-color: #5a4329 var(--edge) #a5815a var(--edge); border-radius: var(--radius);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, .85), 0 1px 0 rgba(236, 217, 166, .06);
+  }
+  .well::placeholder { color: var(--faint); }
+  .well:focus { outline: 1px solid var(--gold-hi); outline-offset: 1px; border-color: var(--gold) var(--gold) var(--gold-hi) var(--gold); }
+  textarea.well { font: var(--t-xs)/1.5 var(--font-mono); resize: vertical; }
+  .fields > :global(.seg) { align-self: flex-start; }
+  .post { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--muted); }
+  .post input { accent-color: var(--gold); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+  .row .well { flex: 1 1 180px; }
+  .msg { margin-bottom: var(--s-3); }
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: var(--s-3); align-items: start; }
+  .none { grid-column: 1 / -1; }
+  .mine { display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
   small { color: var(--muted); }
   @media (max-width: 767px) {
-    textarea, input[type="text"] { font-size: 16px; }
-    button { min-height: 44px; }
-    .row button { flex: 1; }
+    .well { font-size: 16px; }
+    .post { min-height: 44px; }
+    .row > :global([data-ui="button"]) { flex: 1; }
   }
 </style>

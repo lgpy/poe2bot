@@ -1,15 +1,20 @@
 <script lang="ts">
   import BuildsEditor from '../components/BuildsEditor.svelte';
   import FarmsEditor from '../components/FarmsEditor.svelte';
-  import SegmentSwitch from '../components/SegmentSwitch.svelte';
   import ShowcaseEditor from '../components/ShowcaseEditor.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
   import WishlistEditor from '../components/WishlistEditor.svelte';
   import { useApp } from '../lib/app-state.svelte';
   import { playerHref } from '../lib/data';
+  import Button from '../ui/Button.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import ErrorState from '../ui/ErrorState.svelte';
+  import PageHeader from '../ui/PageHeader.svelte';
+  import SegmentedControl from '../ui/SegmentedControl.svelte';
+  import TextLink from '../ui/TextLink.svelte';
 
   interface Props {
-    /** Where a sign-in that didn't work lands. */
+    // Where a sign-in that didn't work lands.
     problem?: 'signin-failed' | 'signin-not-member';
   }
   let { problem }: Props = $props();
@@ -32,17 +37,23 @@
 </script>
 
 <section>
-  <h1>My page</h1>
+  <PageHeader title="My page" />
+  {#snippet back()}<TextLink href="#home">Back to the board</TextLink>{/snippet}
+  {#snippet signIn()}<Button variant="primary" href="auth/login">Sign in with Discord</Button>{/snippet}
   {#if problem === 'signin-not-member'}
-    <div class="empty state error" role="alert"><b>Not in the Discord server</b><span>Only server members can sign in. You can still browse the board.</span><a href="#home">Back to the board</a></div>
+    <ErrorState title="Not in the Discord server" detail="Only server members can sign in. You can still browse the board." action={back} live />
   {:else if problem}
-    <div class="empty state error" role="alert"><b>Sign-in didn&rsquo;t work</b><span>Please try again in a moment.</span><a href="#home">Back to the board</a></div>
+    <ErrorState title={'Sign-in didn\u{2019}t work'} detail="Please try again in a moment." action={back} live />
   {:else if !me}
-    <div class="empty">{#if app.me}<a href="auth/login">Sign in with Discord</a> to see your page.{:else}Sign-in isn&rsquo;t available here.{/if}</div>
+    {#if app.me}
+      <EmptyState text="Sign in to see your page." action={signIn} />
+    {:else}
+      <EmptyState text={'Sign-in isn\u{2019}t available here.'} />
+    {/if}
   {:else if !data}
     <ViewStatus loading="Loading your page" />
   {:else}
-    <div class="parts"><SegmentSwitch label="What to show" items={parts} value={part} onchange={(v) => { if (v) part = v; }} /></div>
+    <div class="parts"><SegmentedControl label="What to show" items={parts} value={part} onchange={(v) => { if (v) part = v; }} /></div>
     {#if part === 'wishlist'}
       {#key me.player}<WishlistEditor oncount={(n) => (wishes = n)} />{/key}
     {:else if part === 'builds'}
@@ -51,14 +62,14 @@
       {#key me.player}<ShowcaseEditor {data} oncount={(n) => (shown = n)} />{/key}
     {/if}
     {#if data.everyone.some((p) => p.id === me.player)}
-      <p><a href={playerHref(me.player)}>See your public player page</a></p>
+      <p class="public"><TextLink href={playerHref(me.player) ?? '#players'}>See your public player page</TextLink></p>
     {/if}
     <div class="farming">{#key me.player}<FarmsEditor mechanics={data.mechanics} />{/key}</div>
   {/if}
 </section>
 
 <style>
-  h1 { margin-bottom: 14px; }
-  .parts { display: flex; margin-bottom: 20px; }
-  .farming { margin-top: 32px; }
+  .parts { display: flex; margin-bottom: var(--s-5); }
+  .public { margin: var(--s-4) 0 0; }
+  .farming { margin-top: var(--s-6); }
 </style>

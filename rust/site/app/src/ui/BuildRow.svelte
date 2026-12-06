@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Badge from './Badge.svelte';
   import Button from './Button.svelte';
   import CheckboxGroup from './CheckboxGroup.svelte';
@@ -18,6 +19,8 @@
     uniques: { value: string; label: string }[];
     needed: string[];
     busy?: boolean;
+    // Open the build-enabling picker at once, as for a build just added.
+    startPicking?: boolean;
     onsetplaying: () => void;
     onsaveneeded: (values: string[]) => void;
     onremove: () => void;
@@ -34,6 +37,7 @@
     uniques,
     needed,
     busy = false,
+    startPicking = false,
     onsetplaying,
     onsaveneeded,
     onremove,
@@ -49,6 +53,10 @@
   function focusTrigger(trigger: 'needed' | 'remove') {
     acts?.querySelector<HTMLElement>(`[data-trigger="${trigger}"]`)?.focus();
   }
+
+  onMount(() => {
+    if (startPicking && uniques.length) toggleNeeded();
+  });
 
   function toggleNeeded() {
     if (open === 'needed') {

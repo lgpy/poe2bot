@@ -5,7 +5,10 @@
   import { onNewData } from '../lib/follow.svelte';
   import type { IconEntry } from '../lib/data';
   import { changeFarm, getFarms } from '../lib/farms';
-  import Thumb from './Thumb.svelte';
+  import Button from '../ui/Button.svelte';
+  import ItemThumb from '../ui/ItemThumb.svelte';
+  import Notice from '../ui/Notice.svelte';
+  import SectionHeading from '../ui/SectionHeading.svelte';
   import ViewStatus from './ViewStatus.svelte';
 
   interface Props {
@@ -66,12 +69,12 @@
   onMount(() => void load());
 </script>
 
-<h2>Farming</h2>
-{#if failed}<div class="note bad" role="alert">{failed}</div>{/if}
+<SectionHeading text="Farming" />
+{#if failed}<div class="note"><Notice tone="danger" live>{failed}</Notice></div>{/if}
 
 {#if !farms}
   {#if failed}
-    <button type="button" onclick={load}>Try again</button>
+    <Button onclick={load}>Try again</Button>
   {:else}
     <ViewStatus loading="Loading your farms" />
   {/if}
@@ -80,7 +83,7 @@
     {#each mechanics as mech (mech.name)}
       <label>
         <input type="checkbox" checked={farms.includes(mech.name)} disabled={busy} onchange={(e) => change(mech.name, e.currentTarget)} />
-        <Thumb src={mech.icon} />
+        <ItemThumb src={mech.icon} size="sm" />
         <span>{mech.name}</span>
       </label>
     {/each}
@@ -92,14 +95,13 @@
 </div>
 
 <style>
-  h2 { margin: 0 0 10px; font: 700 17px var(--font-display); }
-  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 8px; }
-  label { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 44px; padding: 6px 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; }
-  label:has(input:checked) { border-color: var(--unique); background: color-mix(in srgb, var(--unique) 12%, var(--panel-2)); }
+  .picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--s-2); }
+  /* Glass tiles like the ui CheckboxTile; a ticked one gets a gold edge and a glow. */
+  label { display: flex; align-items: center; gap: var(--s-3); min-width: 0; min-height: 44px; padding: var(--s-1) var(--s-3); background: var(--grain), var(--glass); border: 1px solid; border-color: #6e5434 #4e3a24 #3a2a18 #4e3a24; box-shadow: 0 0 0 1px #050403, var(--bevel); color: var(--muted); font: var(--t-md) var(--font-display); letter-spacing: var(--track); cursor: pointer; }
+  label:hover { color: var(--parchment); }
+  label:has(input:checked) { border-color: var(--gold-hi) var(--gold) #8a6a3e var(--gold); background: radial-gradient(ellipse 60% 120% at 0% 50%, rgba(220, 194, 138, .1), transparent 70%), var(--grain), var(--glass); color: var(--gold-hi); }
   label:has(input:disabled) { cursor: default; }
-  input { accent-color: var(--unique); }
-  label > :global(img), label > :global(.ph) { width: 28px; height: 28px; flex: none; object-fit: contain; }
-  button { min-height: 36px; padding: 0 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; color: var(--fg); font: inherit; cursor: pointer; }
-  .note { margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 8px; }
-  .said { margin-top: 10px; color: var(--muted); }
+  input { accent-color: var(--gold); }
+  .note { margin-bottom: var(--s-3); }
+  .said { margin-top: var(--s-2); color: var(--muted); font-size: var(--t-sm); font-style: italic; }
 </style>

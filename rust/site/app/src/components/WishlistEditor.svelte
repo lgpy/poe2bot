@@ -6,12 +6,16 @@
   import { waitForPictures } from '../lib/pictures';
   import { slotLabel, slotRank } from '../lib/slots';
   import { changeWishlist, getWishlist, suggest, type Action, type Answer, type Wish } from '../lib/wishlist';
-  import SegmentSwitch from './SegmentSwitch.svelte';
-  import Thumb from './Thumb.svelte';
+  import Button from '../ui/Button.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import ItemName from '../ui/ItemName.svelte';
+  import ItemThumb from '../ui/ItemThumb.svelte';
+  import Notice from '../ui/Notice.svelte';
+  import SegmentedControl from '../ui/SegmentedControl.svelte';
   import ViewStatus from './ViewStatus.svelte';
 
   interface Props {
-    /** How many uniques are on the list, once it has loaded. */
+    // How many uniques are on the list, once it has loaded.
     oncount: (count: number) => void;
   }
   let { oncount }: Props = $props();
@@ -131,6 +135,7 @@
 <!-- The page's security policy stops forms being sent; this one is only handled here. -->
 <form class="add" onsubmit={add}>
   <input
+    class="well"
     type="text"
     aria-label="Unique to add"
     placeholder="Search for a unique to add"
@@ -143,76 +148,82 @@
   <datalist id="unique-names">
     {#each names as name (name)}<option value={name}></option>{/each}
   </datalist>
-  <SegmentSwitch label="Priority for the new unique" items={tiers} value={tier} onchange={(v) => { if (v) tier = v; }} />
-  <button type="submit" class="main" disabled={busy || !typed.trim()}>Add</button>
+  <SegmentedControl label="Priority for the new unique" items={tiers} value={tier} onchange={(v) => { if (v) tier = v; }} />
+  <Button variant="primary" type="submit" disabled={busy || !typed.trim()}>Add</Button>
 </form>
 
 <div role="status">
   {#if message}
     <div class="note">
-      <span>{message}</span>
-      {#if undo}
-        {@const back = undo}
-        <button type="button" disabled={busy} onclick={() => change(back.action, back.name)}>Undo</button>
-      {/if}
+      <Notice>
+        <span class="said">
+          <span>{message}</span>
+          {#if undo}
+            {@const back = undo}
+            <Button size="sm" disabled={busy} onclick={() => change(back.action, back.name)}>Undo</Button>
+          {/if}
+        </span>
+      </Notice>
     </div>
   {/if}
 </div>
-{#if failed}<div class="note bad" role="alert">{failed}</div>{/if}
+{#if failed}<div class="note"><Notice tone="danger" live>{failed}</Notice></div>{/if}
 
 {#if !items}
   {#if failed}
-    <button type="button" onclick={load}>Try again</button>
+    <Button onclick={load}>Try again</Button>
   {:else}
     <ViewStatus loading="Loading your wishlist" />
   {/if}
 {:else}
-  <ul>
+  <ul class="wishes" role="list">
     {#each sorted as wish (wish.name)}
       <li>
-        <Thumb src={wish.img} />
+        <ItemThumb src={wish.img} size="sm" />
         <div class="what">
-          <b>{wish.name}{#if wish.remaining > 1}&nbsp;&times;{wish.remaining}{/if}</b>
+          <b><ItemName name={wish.name} />{#if wish.remaining > 1}&nbsp;&times;{wish.remaining}{/if}</b>
           <small>{slotLabel(wish.slot)}{#if from(wish)}, {from(wish)}{/if}</small>
         </div>
-        <SegmentSwitch
+        <SegmentedControl
           label={`Priority for ${wish.name}`}
           items={tiers}
           value={wish.core ? 'core' : 'nice'}
           disabled={busy}
           onchange={(v) => { if (v && v !== (wish.core ? 'core' : 'nice')) void change('priority', wish.name, v === 'core'); }}
         />
-        <button type="button" disabled={busy} aria-label={`Mark ${wish.name} found`} onclick={() => change('found', wish.name, false, 'unfound')}>Mark found</button>
-        <button type="button" class="remove" disabled={busy} aria-label={`Remove ${wish.name}`} onclick={() => change('remove', wish.name, false, 'restore')}>Remove</button>
+        <Button size="sm" disabled={busy} aria-label={`Mark ${wish.name} found`} onclick={() => change('found', wish.name, false, 'unfound')}>Mark found</Button>
+        <Button size="sm" variant="ghost" disabled={busy} aria-label={`Remove ${wish.name}`} onclick={() => change('remove', wish.name, false, 'restore')}>Remove</Button>
       </li>
     {:else}
-      <li class="none">Your wishlist is empty.</li>
+      <li class="none"><EmptyState text="Your wishlist is empty." /></li>
     {/each}
   </ul>
 {/if}
 
 <style>
-  .add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
-  input { flex: 1 1 220px; min-width: 0; height: 36px; padding: 0 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; color: var(--fg); font: inherit; }
-  button { min-height: 36px; padding: 0 12px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; color: var(--fg); font: inherit; white-space: nowrap; cursor: pointer; }
-  button:disabled { opacity: .5; cursor: default; }
-  button.main { background: var(--unique); border-color: var(--unique); color: #161008; font-weight: 700; }
-  button.remove { color: var(--bad); }
-  .note { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 8px 12px; border: 1px solid var(--ok); border-radius: 8px; }
-  .note.bad { border-color: var(--bad); }
-  ul { margin: 0; padding: 0; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; }
-  li + li { border-top: 1px solid var(--line); }
-  li > :global(img), li > :global(.ph) { width: 36px; height: 36px; object-fit: contain; }
+  .add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
+  /* The sunk well of the ui fields. */
+  .well {
+    flex: 1 1 220px; min-width: 0; height: var(--control-h); padding: 0 var(--s-3); color: var(--fg); font: inherit;
+    background: var(--grain), linear-gradient(180deg, #040404, #0a0908); border: 1px solid; border-color: #5a4329 var(--edge) #a5815a var(--edge); border-radius: var(--radius);
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, .85), 0 1px 0 rgba(236, 217, 166, .06);
+  }
+  .well::placeholder { color: var(--faint); }
+  .well:focus { outline: 1px solid var(--gold-hi); outline-offset: 1px; border-color: var(--gold) var(--gold) var(--gold-hi) var(--gold); }
+  .note { margin-bottom: var(--s-3); }
+  .said { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); }
+  /* A glass panel with engraved dividers, like a table. */
+  .wishes { margin: 0; padding: 0; list-style: none; background: var(--grain), var(--glass); border: 1px solid; border-color: #6e5434 #4e3a24 #3a2a18 #4e3a24; box-shadow: 0 0 0 1px #050403, var(--bevel); }
+  li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); padding: var(--s-2) var(--s-3); }
+  li + li { border-top: 1px solid #2a1f14; box-shadow: inset 0 1px 0 rgba(236, 217, 166, .04); }
   .what { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
-  .what b { display: block; color: var(--unique); }
+  .what b { display: block; font-weight: 400; color: var(--unique); }
   .what small { color: var(--muted); }
-  .none { justify-content: center; color: var(--muted); }
+  .none { display: block; padding: 0; }
+  .none :global(.es) { border: 0; }
   @media (max-width: 767px) {
-    input { height: 46px; font-size: 16px; }
-    button { min-height: 44px; }
+    .well { height: 46px; font-size: 16px; }
     .add > :global(.seg), li > :global(.seg) { flex: 1 0 100%; }
-    .add .main { flex: 1; }
-    li > button { flex: 1; }
+    .add > :global([data-ui="button"]), li > :global([data-ui="button"]) { flex: 1; }
   }
 </style>
