@@ -1,17 +1,21 @@
 <script lang="ts">
-  import AscCell from '../components/AscCell.svelte';
   import BuildLink from '../components/BuildLink.svelte';
   import ClassSigil from '../components/ClassSigil.svelte';
-  import DataTable from '../components/DataTable.svelte';
-  import FilterSelect from '../components/FilterSelect.svelte';
+  import ClassTag from '../components/ClassTag.svelte';
   import MeterPanel from '../components/MeterPanel.svelte';
   import MeterRow from '../components/MeterRow.svelte';
-  import PlayerAvatar from '../components/PlayerAvatar.svelte';
   import PlayerLink from '../components/PlayerLink.svelte';
-  import ViewHead from '../components/ViewHead.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
   import { useApp } from '../lib/app-state.svelte';
-  import { ccClass, NO_ASC, UNKNOWN_CLASS } from '../lib/classes';
+  import { ascLabel, ccClass, classIcon, NO_ASC, UNKNOWN_CLASS } from '../lib/classes';
+  import Avatar from '../ui/Avatar.svelte';
+  import Code from '../ui/Code.svelte';
+  import { classColor } from '../ui/colors';
+  import DataTable from '../ui/DataTable.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import PageHeader from '../ui/PageHeader.svelte';
+  import SectionHeading from '../ui/SectionHeading.svelte';
+  import Select from '../ui/Select.svelte';
   import { keyed } from '../lib/keys';
 
   const app = useApp();
@@ -56,14 +60,14 @@
 </script>
 
 <section>
-  <ViewHead title="Builds">
-    {#snippet help()}Add with <code>/build add</code>.{/snippet}
-    {#snippet filters()}
-      <FilterSelect label="Class" items={options} value={app.buildsClass} disabled={!data} onchange={(v) => (app.buildsClass = v)} />
+  <PageHeader title="Builds">
+    {#snippet help()}Add with <Code>/build add</Code>.{/snippet}
+    {#snippet actions()}
+      <Select label="Class" items={options} value={app.buildsClass} disabled={!data} onchange={(v) => (app.buildsClass = v ?? '')} />
     {/snippet}
-  </ViewHead>
+  </PageHeader>
 
-  <h2 class="sec">Classes</h2>
+  <SectionHeading text="Classes" />
   {#if data}
     <MeterPanel {nobody}>
       {#each used as group (group.name)}
@@ -75,31 +79,38 @@
     </MeterPanel>
   {/if}
 
-  <h2 class="sec">Builds</h2>
+  <SectionHeading text="Builds" />
   {#if !data}
     <ViewStatus loading="Loading builds" />
   {:else if shown.length}
-    <DataTable kind="btable" heads={['Player', 'Build', 'Ascendancy', 'Guide']}>
-      {#each shown as { key, row } (key)}
-        <tr>
-          <td class="strong">
-            <span class="who"><PlayerAvatar src={data.avatars.get(row.id)} /><PlayerLink id={row.id} name={row.p} /></span>
-          </td>
-          <td>{row.name}</td>
-          <td><AscCell {data} build={row} /></td>
-          <td><BuildLink build={row} /></td>
-        </tr>
-      {/each}
-    </DataTable>
+    <div class="btable">
+      <DataTable heads={[{ key: 'player', label: 'Player' }, { key: 'build', label: 'Build' }, { key: 'asc', label: 'Ascendancy' }, { key: 'guide', label: 'Guide' }]} minWidth={620}>
+        {#each shown as { key, row } (key)}
+          <tr>
+            <td>
+              <span class="who"><Avatar src={data.avatars.get(row.id) ?? null} name={row.p} size={26} color={classColor(row.cls)} decorative /><b><PlayerLink id={row.id} name={row.p} /></b></span>
+            </td>
+            <td>{row.name}</td>
+            <td><ClassTag cls={row.cls} text={ascLabel(row)} icon={classIcon(data, row.cls)} /></td>
+            <td><BuildLink build={row} /></td>
+          </tr>
+        {/each}
+      </DataTable>
+    </div>
   {:else if data.builds.length}
-    <div class="empty">No {app.buildsClass} builds yet.</div>
+    <EmptyState text="No {app.buildsClass} builds yet." />
   {:else}
-    <div class="empty">None yet. Use /build add.</div>
+    <EmptyState text="None yet. Use /build add." />
   {/if}
 </section>
 
 <style>
-  .who { display: flex; align-items: center; gap: 10px; }
-  /* The class colour rings the sigil too. */
-  section :global([class*=" cc-"] > .sigil) { box-shadow: 0 0 0 1px var(--cc); }
+  .who { display: flex; align-items: center; gap: var(--s-3); }
+  .who b { font-weight: 600; }
+  .who :global(a) { color: var(--fg); text-decoration: none; }
+  .who :global(a:hover) { color: var(--gold-hi); text-decoration: underline; text-underline-offset: 3px; }
+  @media (max-width: 767px) {
+    .btable :global(td) { padding-block: 4px; height: 52px; }
+    .btable :global(td a) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  }
 </style>

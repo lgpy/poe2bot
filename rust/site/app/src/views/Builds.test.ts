@@ -2,11 +2,18 @@ import { screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test } from 'vitest';
 import fixture from '../test/fixtures/data.json';
 import { start, navTo } from '../test/start';
+import { CLASS_COLORS } from '../ui/colors';
 
 const main = () => screen.getByRole('main');
 const meterRows = () => [...main().querySelectorAll<HTMLElement>('.mrow')];
 const tableRows = () => [...main().querySelectorAll<HTMLElement>('tbody tr')];
-const cells = () => tableRows().map((r) => [...r.querySelectorAll('td')].map((td) => td.textContent!.trim()));
+// What each cell says aloud: a picture's stand-in letter is hidden from screen readers.
+const spoken = (el: Element) => {
+  const copy = el.cloneNode(true) as Element;
+  copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+  return copy.textContent!.trim();
+};
+const cells = () => tableRows().map((r) => [...r.querySelectorAll('td')].map(spoken));
 const filter = () => screen.getByRole('combobox', { name: 'Class' });
 
 const A = 'p0000000001';
@@ -58,7 +65,7 @@ test('who plays what: by player then build, with ascendancy colours and safe lin
     ['Zed', 'Bonk', 'Titan', 'Open build Bonk'],
     ['Zed', 'Hex', 'Witch \u{b7} No ascendancy yet', 'None'],
   ]);
-  expect(tableRows()[1]!.querySelector('.cell')!.classList.contains('cc-witch')).toBe(true);
+  expect(tableRows()[1]!.querySelector<HTMLElement>('.ct')!.style.getPropertyValue('--cc')).toBe(CLASS_COLORS.witch);
   expect(within(tableRows()[0]!).getByRole('link', { name: 'Amy' }).getAttribute('href')).toBe(`#player-${B}`);
   const link = within(main()).getByRole('link', { name: /^Open ?build Bonk$/ });
   expect(link.getAttribute('href')).toBe('https://pobb.in/abc');
