@@ -27,10 +27,10 @@ const main = () => screen.getByRole('main');
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 const sections = () => [...main().querySelectorAll('h2')].map(text);
 const subheads = () => [...main().querySelectorAll('h3')].map(text);
-const cards = () => [...main().querySelectorAll('article .iname')].map(text);
-const rows = () => [...main().querySelectorAll<HTMLElement>('.ntable tbody tr:not(.slotrow)')];
+const cards = () => [...main().querySelectorAll('article .ui-name')].map(text);
+const rows = () => [...main().querySelectorAll<HTMLElement>('.ntable tbody tr.item')];
 const rowNames = () => rows().map((r) => text(r.querySelector('button')!));
-const slotRows = () => [...main().querySelectorAll('.slotrow th')].map(text);
+const slotRows = () => [...main().querySelectorAll('.ntable tr.group th')].map(text);
 const search = () => screen.getByRole('searchbox', { name: 'Search uniques or players' }) as HTMLInputElement;
 const tier = (name: string) => screen.getByRole('radio', { name });
 const slot = () => screen.getByRole('combobox', { name: 'Slot' });
@@ -48,7 +48,7 @@ test('build-enabling cards sit above nice-to-have rows, with a section per slot 
   expect(subheads()).toEqual(['Ring', 'Belt']);
   expect(cards()).toEqual(['Ring of Testing', 'Mageblood', 'Headhunter']);
   // The slot heading already says it, so the cards leave it out.
-  expect(main().querySelector('article .islot')).toBeNull();
+  expect(main().querySelector('article .slot')).toBeNull();
   expect(slotRows()).toEqual(['Flask', 'Charm']);
   expect(rowNames()).toEqual([flask!.name, charm!.name]);
   expect([...main().querySelectorAll('.ntable thead th')].map(text)).toEqual(['Unique', 'Wanted by']);
@@ -159,7 +159,7 @@ test('a card opens its details: who wants it, how many and how much', async () =
     ['Amy', '1', 'Nice to have'],
   ]);
   expect(drawer.querySelector('img')!.getAttribute('alt')).toBe('Mageblood');
-  const wiki = within(drawer).getByRole('link', { name: 'Open on poe2wiki.net', hidden: true });
+  const wiki = within(drawer).getByRole('link', { name: /^Open on poe2wiki\.net/, hidden: true });
   expect(wiki.getAttribute('rel')).toBe('noopener noreferrer');
   await waitFor(() => expect(document.activeElement).toBe(within(drawer).getByRole('button', { name: 'Close', hidden: true })));
 });
@@ -167,8 +167,8 @@ test('a card opens its details: who wants it, how many and how much', async () =
 test('an item with no picture or wiki page still opens', async () => {
   const { user } = await start('#wanted', league);
   const drawer = await openCard(user, 'Ring of Testing');
-  expect(drawer.querySelector('.hero .ph')).toBeTruthy();
-  expect(within(drawer).queryByRole('link', { name: 'Open on poe2wiki.net', hidden: true })).toBeNull();
+  expect(drawer.querySelector('.hero .blank')).toBeTruthy();
+  expect(within(drawer).queryByRole('link', { name: /^Open on poe2wiki\.net/, hidden: true })).toBeNull();
 });
 
 test('Escape and Close shut the drawer, and focus goes back to the card', async () => {

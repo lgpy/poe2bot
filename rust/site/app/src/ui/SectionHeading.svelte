@@ -10,9 +10,9 @@
 </script>
 
 {#if level === 2}
-  <h2 class={['sh', tone]} {id}>{text}{#if count !== undefined}<span class="ct">&middot; {count}</span>{/if}</h2>
+  <h2 class={['sh', tone]} {id}>{text}{#if count !== undefined}{' '}<span class="ct">&middot; {count}</span>{/if}</h2>
 {:else}
-  <h3 class={['sh', tone, 'l3']} {id}>{text}{#if count !== undefined}<span class="ct">&middot; {count}</span>{/if}</h3>
+  <h3 class={['sh', tone, 'l3']} {id}>{text}{#if count !== undefined}{' '}<span class="ct">&middot; {count}</span>{/if}</h3>
 {/if}
 
 <style>

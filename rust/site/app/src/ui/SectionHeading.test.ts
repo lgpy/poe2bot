@@ -6,7 +6,7 @@ test('a section heading is an h2 with its text and count', () => {
   render(SectionHeading, { text: 'Build-enabling', count: 4 });
   const heading = screen.getByRole('heading', { level: 2, name: /Build-enabling/ });
   expect(heading.tagName).toBe('H2');
-  expect(heading.textContent).toBe('Build-enabling\u{b7} 4');
+  expect(heading.textContent).toBe('Build-enabling \u{b7} 4');
 });
 
 test('level 3 groups what sits inside a section', () => {

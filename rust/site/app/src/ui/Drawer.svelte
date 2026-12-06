@@ -1,7 +1,9 @@
 <script lang="ts">
   import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerDescription, DrawerTitle } from '@ui-sdk/svelte/drawer';
-  import type { Snippet } from 'svelte';
+  import type { ComponentProps, Snippet } from 'svelte';
   import Button from './Button.svelte';
+
+  type Focus = ComponentProps<typeof DrawerContent>;
 
   interface Props {
     open: boolean;
@@ -9,16 +11,18 @@
     title: string;
     titleTone?: 'default' | 'unique';
     description?: string;
+    initialFocus?: Focus['initialFocus'];
+    finalFocus?: Focus['finalFocus'];
     children: Snippet;
   }
-  let { open, onclose, title, titleTone = 'default', description, children }: Props = $props();
+  let { open, onclose, title, titleTone = 'default', description, initialFocus = 'content', finalFocus, children }: Props = $props();
 </script>
 
 <!-- A function binding: in ui-sdk beta.17, a controlled `open` computed from other state opens
      the drawer only once. -->
 <Drawer side="right" bind:open={() => open, (next) => { if (!next) onclose(); }}>
   <DrawerBackdrop class="ui-drw-back" />
-  <DrawerContent class="ui-drw" initialFocus="content">
+  <DrawerContent class="ui-drw" {initialFocus} {finalFocus}>
     <div class="hd">
       <DrawerTitle data-tone={titleTone}>{title}</DrawerTitle>
       <DrawerClose>

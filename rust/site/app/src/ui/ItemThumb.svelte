@@ -1,16 +1,31 @@
 <script lang="ts">
   import { Avatar, AvatarFallback, AvatarImage } from '@ui-sdk/svelte/avatar';
+  import { ASK_AGAIN_MS, MOST_ASKS } from '../lib/pictures';
 
   interface Props {
     src: string | null;
     size?: 'sm' | 'md' | 'lg';
     lazy?: boolean;
+    alt?: string;
   }
-  let { src, size = 'md', lazy = true }: Props = $props();
+  let { src, size = 'md', lazy = true, alt }: Props = $props();
+
+  // The bot can have a new picture before the published site does, so a failed one is asked for
+  // again for a while. Each try mounts a fresh image.
+  let tries = $state({ src: '', n: 0 });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const attempt = $derived(tries.src === src ? tries.n : 0);
+  function failed() {
+    if (!src || attempt >= MOST_ASKS) return;
+    const at = src;
+    clearTimeout(timer);
+    timer = setTimeout(() => (tries = { src: at, n: attempt + 1 }), ASK_AGAIN_MS);
+  }
+  $effect(() => () => clearTimeout(timer));
 </script>
 
-<Avatar class="ui-th {size}" aria-hidden="true">
-  {#if src}<AvatarImage {src} alt="" loading={lazy ? 'lazy' : undefined} />{/if}
+<Avatar class="ui-th {size}" aria-hidden={alt ? undefined : 'true'} onLoadingStatusChange={(status) => status === 'error' && failed()}>
+  {#if src}{#key attempt}<AvatarImage {src} alt={alt ?? ''} loading={lazy ? 'lazy' : undefined} />{/key}{/if}
   <AvatarFallback><span class="blank"></span></AvatarFallback>
 </Avatar>
 

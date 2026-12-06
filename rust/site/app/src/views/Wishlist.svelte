@@ -1,12 +1,14 @@
 <script lang="ts">
-  import FilterCombobox from '../components/FilterCombobox.svelte';
-  import FilterSelect from '../components/FilterSelect.svelte';
   import ItemGrid from '../components/ItemGrid.svelte';
   import ItemTable from '../components/ItemTable.svelte';
-  import SectionLabel from '../components/SectionLabel.svelte';
-  import SegmentSwitch from '../components/SegmentSwitch.svelte';
-  import ViewHead from '../components/ViewHead.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
+  import Code from '../ui/Code.svelte';
+  import Combobox from '../ui/Combobox.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
+  import PageHeader from '../ui/PageHeader.svelte';
+  import SectionHeading from '../ui/SectionHeading.svelte';
+  import SegmentedControl from '../ui/SegmentedControl.svelte';
+  import Select from '../ui/Select.svelte';
   import { useApp } from '../lib/app-state.svelte';
   import type { Item } from '../lib/data';
   import { bySlot, slotLabel, slotRank } from '../lib/slots';
@@ -55,38 +57,34 @@
 </script>
 
 <section>
-  <ViewHead title="Wishlist">
-    {#snippet help()}Found one? Paste in <code>#found-uniques</code>.{/snippet}
-    {#snippet filters()}
-      <SegmentSwitch label="Tier" items={tiers} value={app.wishlistTier} disabled={!data} onchange={(v) => (app.wishlistTier = v)} />
-      <FilterSelect label="Slot" items={slotOptions} value={app.wishlistSlot} disabled={!data} onchange={(v) => (app.wishlistSlot = v)} />
-      <FilterCombobox label="Player" items={playerOptions} value={app.wishlistPlayer} disabled={!data} onchange={(v) => (app.wishlistPlayer = v)} />
+  <PageHeader title="Wishlist">
+    {#snippet help()}Found one? Paste in <Code>#found-uniques</Code>.{/snippet}
+    {#snippet actions()}
+      <SegmentedControl label="Tier" items={tiers} value={app.wishlistTier} disabled={!data} onchange={(v) => (app.wishlistTier = v ?? 'all')} />
+      <Select label="Slot" items={slotOptions} value={app.wishlistSlot} disabled={!data} onchange={(v) => (app.wishlistSlot = v ?? '')} />
+      <Combobox label="Player" items={playerOptions} value={app.wishlistPlayer} disabled={!data} empty="No player matches that." onchange={(v) => (app.wishlistPlayer = v ?? '')} />
     {/snippet}
-  </ViewHead>
+  </PageHeader>
 
   {#if !data}
     <ViewStatus loading="Loading the league board" />
   {:else}
     {#if app.wishlistTier !== 'nice'}
-      <SectionLabel text="Build-enabling" count={core.length} tier="core" />
+      <SectionHeading text="Build-enabling" count={core.length} tone="core" />
       {#each coreSlots as group (group.slot)}
-        <h3 class="sub">{slotLabel(group.slot)}</h3>
+        <SectionHeading text={slotLabel(group.slot)} level={3} />
         <ItemGrid items={group.items} showSlot={false} />
       {:else}
-        <div class="empty">{data.items.length ? 'No matches.' : 'None yet.'}</div>
+        <EmptyState text={data.items.length ? 'No matches.' : 'None yet.'} />
       {/each}
     {/if}
     {#if app.wishlistTier !== 'core'}
-      <SectionLabel text="Nice to have" count={nice.length} tier="nice" />
+      <SectionHeading text="Nice to have" count={nice.length} tone="nice" />
       {#if nice.length}
         <ItemTable items={nice} grouped />
       {:else}
-        <div class="empty">{data.items.length ? 'No matches.' : 'None yet. Use /build add.'}</div>
+        <EmptyState text={data.items.length ? 'No matches.' : 'None yet. Use /build add.'} />
       {/if}
     {/if}
   {/if}
 </section>
-
-<style>
-  .sub { margin: 18px 0 10px; font: 600 12px var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
-</style>

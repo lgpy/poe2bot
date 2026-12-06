@@ -58,10 +58,10 @@ test('builds are listed by name and keep their class colour', async () => {
 
 test('build-enabling items are cards in slot order, with every wanter linked', async () => {
   await start(`#player-${A}`, league);
-  expect(itemCards().map((c) => c.querySelector('.iname')!.textContent)).toEqual(['Headhunter', 'Mageblood']);
+  expect(itemCards().map((c) => c.querySelector('.ui-name')!.textContent)).toEqual(['Headhunter', 'Mageblood']);
   const card = itemCards()[1]!;
-  expect(card.querySelector('.ibase')!.textContent).toBe('Utility Belt');
-  expect(card.querySelector('.islot')!.textContent).toBe('Belt');
+  expect(card.querySelector('.base')!.textContent).toBe('Utility Belt');
+  expect(card.querySelector('.slot')!.textContent).toBe('Belt');
   expect(text(card.querySelector('.who')!)).toBe('Wanted by Amy Zed \u{d7}2');
   expect(within(card).getByRole('link', { name: 'Amy' }).getAttribute('href')).toBe(`#player-${B}`);
   expect(within(card).getByRole('button', { name: 'Mageblood' }).closest('a')).toBeNull();

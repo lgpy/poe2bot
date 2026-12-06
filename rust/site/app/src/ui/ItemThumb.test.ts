@@ -1,5 +1,6 @@
 import { fireEvent, render } from '@testing-library/svelte';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { ASK_AGAIN_MS, MOST_ASKS } from '../lib/pictures';
 import ItemThumb from './ItemThumb.svelte';
 
 const fallback = (container: HTMLElement) => container.querySelector('[data-slot="avatar-fallback"]');
@@ -35,4 +36,21 @@ test('a thumb loads lazily by default and stays out of the reading order', () =>
   const root = container.querySelector('[data-slot="avatar"]')!;
   expect(root.getAttribute('aria-hidden')).toBe('true');
   expect(root.querySelector('[data-slot="avatar-fallback"]')!.hasAttribute('aria-hidden')).toBe(false);
+});
+
+test('a picture that fails to load is tried again, then given up on', async () => {
+  vi.useFakeTimers();
+  const { container } = render(ItemThumb, { src: 'img/items/new.png' });
+  const img = () => container.querySelector('img');
+  for (let n = 0; n < MOST_ASKS; n++) {
+    const before = img()!;
+    await fireEvent.error(before);
+    await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
+    expect(img()).not.toBe(before);
+  }
+  const last = img()!;
+  await fireEvent.error(last);
+  await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS * 3);
+  expect(img()).toBe(last);
+  vi.useRealTimers();
 });
