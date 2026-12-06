@@ -27,10 +27,12 @@ one shared Wishlist of the uniques they need, a showcase of items, and a found-u
   - `web_wishlist.rs`, `web_showcase.rs`: the changes players can make on "My page"
   - `db.rs`: SQLite (`poe2bot.db` next to `.env`)
   - `main.rs`: startup and `--wipe-player-data`
-- Design system (in progress): `rust/site/app/src/ui/` holds the new components and
-  `src/ui/tokens.css`; pages don't use them yet. With `npm run dev`, `/design.html` lists every
-  component (`design/DesignSystem.svelte`). The build only includes `index.html`, so that page
-  never ships.
+- Design system: `rust/site/app/src/ui/` holds the components and `src/ui/tokens.css` (colours,
+  type, materials); the pages in `src/views/` and the site parts in `src/components/` are built
+  from them, and `src/styles/global.css` keeps only the layout. Build new UI from `src/ui`. With
+  `npm run dev`, `/design.html` lists every component (`design/DesignSystem.svelte`). The build
+  only includes `index.html`, so that page never ships. The plan and record are in
+  `docs/superpowers/plans/2026-12-05-design-system.md`.
 - `docs/`: old design notes. `README.md`: user-facing command docs.
 
 ## Where the live bot runs

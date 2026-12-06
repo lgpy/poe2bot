@@ -619,23 +619,45 @@ Open questions for Eric (ask when the step comes up):
 - Anything else that mana blue should mark?
 - Grain strength: settled, the default `--grain`.
 
-## Phase 4: move the pages over `[ ]`
+## Phase 4: move the pages over `[x]`
 
 Preview first: screenshots of each page on the new components, and Eric's okay before shipping.
 
-1. [ ] Swap `src/styles/global.css` tokens for `src/ui/tokens.css` (keep the Fontin
-       `@font-face` and its exljbris credit; update the `theme-color` meta).
-2. [ ] Pages, one commit each: shell (TopBar, nav, Strip, Recently found), Home, Wishlist,
-       Leaderboard, Players, Player, Builds, Farms, Showcase, Found uniques, My page, New player
-       guide, Resources.
-3. [ ] Delete old components in `src/components/` as they fall out of use; keep their tests'
-       intent in the new tests.
-4. [ ] Redo the `rust/site/guide/` stills and GIFs if the command replies look different (they
-       are Discord screenshots, so probably not).
-5. [ ] Ship: `npm run check`, `npm test`, `npm run build`, `cargo test --lib`, then ask Eric
-       before stopping the bot, `cargo build --release`, and restarting it.
+1. [x] Tokens swapped in: `main.ts` loads `src/ui/tokens.css` before `global.css`, which now
+       keeps only the layout, the class colours and player links. The Fontin face stays first in
+       app.css so the build's exljbris credit sits above it. `theme-color` is `#0b0b0c`.
+       Spectral is served by us: its woff2 files sit in `rust/site/` beside the Fontin font, and
+       the bot embeds, writes, serves (`web.rs`, `card_image.rs`) and publishes all six
+       (`site::FONTS`, `publish::STAGED_FILES`). Google Fonts is gone from the page and the CSP.
+       In dev a Vite middleware serves the fonts from `rust/site/`.
+2. [x] Pages, one commit each: shell (TopBar, nav, Strip, Recently found), Home, Wishlist (with
+       the item drawer), Leaderboard, Players, Player, Builds, Farms, Showcase, Found uniques,
+       Resources, New player guide, My page.
+   - The site nav is a click-only NavBar whose dropdowns open in the top layer, so they work
+     in the phone's sideways strip; the phone menu button is gone.
+   - Kept in `src/components/`, rebuilt on ui parts: site pieces with logic (SiteHeader,
+     SiteNav, ItemDrawer, the My page editors, ShowcaseCard, MeterRow and the rest).
+     ShowcaseCard keeps `article.tip`, which the Discord card pictures (`card_image.rs`) wait
+     for. MeterRow stays (the ui Meter has no icon or player links) but takes the Meter's look.
+   - Small additions to ui parts on the way: ItemThumb retries a missing picture and takes an
+     `alt`; FeedEntry takes `href` and a snippet `meta`; ItemName opens outside links in a new
+     tab; SectionHeading takes an `id`; TopBar takes a `search` slot; NavBar `openOnHover`;
+     Drawer `initialFocus`/`finalFocus`; PageHeader's help is a div; LinkTile `light` and
+     `letters`; BuildRow `startPicking`; `classColor()` in colors.ts.
+   - Fixed: Panel's `.ph` and ItemThumb's `.ph` clashed with the old global placeholder class.
+   - Mechanic colours on Farms are muted to the class palette.
+3. [x] Old components deleted as they fell out of use (12); the old Thumb's retry test lives on
+       in ItemThumb's.
+4. [x] Guide stills and GIFs: they are Discord screenshots, unchanged, so nothing to redo.
+5. [~] Ship. Done: `npm run check` (0 errors, 0 warnings), `npm test` (478), `npm run build`
+       (no design-page code in dist), `cargo test --lib` (327). The real card picture test
+       needs Chrome or Edge, which this PC lacks; a 440px shot of `article.tip` from the built
+       styles stands in. Waiting for Eric: push to `main`, let the Actions run pass, then Deploy
+       in Dokploy.
 
 ## Log
 
+- 2026-12-06: Phase 4 done up to shipping: every page on the design system, Spectral served
+  locally. Waiting for Eric's okay to push and deploy.
 - 2026-12-05: Phase 0 and Phase 1 done. Phase 2 review started, stopped, restarted; all three
   reports in. Tokens fixed. Four fix children running.
