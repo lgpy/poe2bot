@@ -1,15 +1,14 @@
-/* Site layout and the old components' shared classes. The tokens and base styles come from
-   src/ui/tokens.css, loaded first (main.ts). */
-:root {
-  --font-title: var(--font-display);
-  --blue: var(--mana-hi);
-}
+/* The site's layout. The tokens, base styles and components' looks come from src/ui (tokens.css
+   loads first, in main.ts). A top bar with the nav, the view in the middle and Recently found
+   on the right; under 1100px Recently found drops below, and under 768px the nav strip scrolls
+   sideways. */
 body { caret-color: transparent; } /* no blinking caret on page text */
 input, textarea { caret-color: auto; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
 [hidden] { display: none !important; }
+/* A view's heading takes focus on arrival, so screen readers start there; it needs no ring. */
+h1:focus:not(:focus-visible), h2:focus:not(:focus-visible) { outline: none; }
 
-/* ---------- Shell: main column, Recently found ---------- */
 .shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "found"; grid-template-rows: auto 1fr; align-items: stretch; min-height: calc(100vh - var(--head, 67px)); }
 main { grid-area: main; min-width: 0; position: relative; padding: 28px 32px 48px; }
 body[data-page="home"] .shell { grid-template-areas: "main"; grid-template-rows: auto; }
@@ -22,79 +21,17 @@ body[data-page="home"] footer.note { margin: 0 32px; }
 footer.note { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: var(--t-xs); }
 footer.note a { color: var(--muted); }
 footer.note a:hover { color: var(--parchment); }
-
-/* ---------- Page heads and section labels ---------- */
-.vhead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
-.vhead > div:first-child { flex: 1 1 280px; min-width: 0; }
-h1 { margin: 0; font: 700 30px/1.2 var(--font-title); letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
-h1:focus:not(:focus-visible), h2:focus:not(:focus-visible) { outline: none; }
-.help { margin: 6px 0 0; color: var(--muted); max-width: 70ch; }
-.help code { font: 13px var(--font-mono); color: var(--fg); background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 5px; }
-h2.sec { margin: 28px 0 12px; font: 600 13px/1.4 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-h2.sec:first-child, .vhead + h2.sec { margin-top: 0; }
-h2.sec.core { color: var(--core); }
-h2.sec.nice { color: var(--nice); }
-h2.sec .ct { color: var(--faint); font-weight: 500; font-variant-numeric: tabular-nums; }
-
-/* ---------- Shared boxes ---------- */
-.empty { padding: 18px; border: 1px dashed var(--line-2); border-radius: 10px; color: var(--muted); text-align: center; }
-.state { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 34px 18px; }
-.state.error { flex-direction: column; gap: 4px; border: 1px solid var(--bad); color: var(--fg); }
-.state.error b { color: var(--bad); font: 700 17px var(--font-display); }
-.state.error span { color: var(--muted); font-size: 13px; }
-.ph.sm { width: 32px; height: 32px; }
-.spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-2); border-top-color: var(--unique); }
-/* Neutral stand-in for a picture that isn't downloaded yet */
-.ph {
-  display: inline-block; width: 36px; height: 36px; flex: none; border: 1px dashed var(--line-2); border-radius: 6px;
-  background: repeating-linear-gradient(45deg, transparent 0 6px, rgba(230, 232, 235, .05) 6px 12px);
-}
-
-/* Class colours (the same as CLASS_COLORS in src/ui/colors.ts): --cc is the class accent on meters and sigils */
-.cc-warrior { --cc: #a0574a; } .cc-mercenary { --cc: #a87a4c; } .cc-huntress { --cc: #a8955a; } .cc-ranger { --cc: #7d9160; }
-.cc-druid { --cc: #5d8a7b; } .cc-monk { --cc: #5f85a3; } .cc-sorceress { --cc: #6f7cb0; } .cc-witch { --cc: #8a72a6; }
-.cc-duelist { --cc: #9a9a9a; } .cc-shadow { --cc: #9a6a80; }
-
-/* A filter box: its label, then a dropdown or a text field. */
-.field { display: flex; align-items: center; min-width: 0; height: 36px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 8px; }
-.field:focus-within { outline: 2px solid var(--unique); outline-offset: 1px; }
-.field label, .field [data-slot="select-label"] { flex: none; padding-left: 14px; }
-.field label::after, .field [data-slot="select-label"]::after { content: ":"; }
-.field input { flex: 1; min-width: 0; height: 100%; padding: 0 14px 0 6px; background: transparent; border: 0; outline: none; color: var(--fg); font: inherit; text-overflow: ellipsis; }
-.field.grow { flex: 1 1 220px; }
-
-/* Player links (names everywhere link to the player's page) and unique names */
-a.plink { color: inherit; text-decoration: none; }
-a.plink:hover { text-decoration: underline; }
-.fn { color: var(--unique); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
-a.fn:hover { text-decoration: underline; }
-
-/* ---------- Phone ---------- */
 @media (max-width: 767px) {
   .shell { grid-template-rows: auto auto; min-height: 0; }
   body[data-page="home"] footer.note { margin: 0 16px; }
   body:not([data-page="home"]) main { padding: 20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
-  h1 { font-size: 26px; }
-  .vhead { flex-direction: column; align-items: stretch; gap: 18px; margin-bottom: 24px; }
-  .vhead > div:first-child { flex: none; }
-  .help .more-help { display: none; }
-  .field { height: 46px; }
-  .field input { font-size: 16px; } /* stops iOS zooming on focus */
-  .field.grow { grid-column: 1 / -1; }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .spinner { animation: spin .9s linear infinite; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-}
+/* Class colours (the same as CLASS_COLORS in src/ui/colors.ts): --cc is a row's class accent. */
+.cc-warrior { --cc: #a0574a; } .cc-mercenary { --cc: #a87a4c; } .cc-huntress { --cc: #a8955a; } .cc-ranger { --cc: #7d9160; }
+.cc-druid { --cc: #5d8a7b; } .cc-monk { --cc: #5f85a3; } .cc-sorceress { --cc: #6f7cb0; } .cc-witch { --cc: #8a72a6; }
+.cc-duelist { --cc: #9a9a9a; } .cc-shadow { --cc: #9a6a80; }
 
-/* A boxed set of tabs: the bot commands and the New Player guide. */
-.boxtabs { overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-.boxtabs [data-slot="tabs-list"] { display: flex; overflow-x: auto; background: var(--panel-2); }
-.boxtabs [data-slot="tabs-tab"] { flex: none; min-height: 46px; padding: 0 20px; background: transparent; border: 0; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
-.boxtabs [data-slot="tabs-tab"]:hover { color: var(--fg); }
-.boxtabs [data-slot="tabs-tab"][aria-selected="true"] { background: var(--panel); color: #fff; }
-.boxtabs [data-slot="tabs-tab"]:focus-visible { outline-offset: -2px; }
-@media (max-width: 767px) {
-  .boxtabs [data-slot="tabs-tab"] { flex: 1 0 auto; padding: 0 12px; }
-}
+/* Player names link to the player's page, in the text's own colour. */
+a.plink { color: inherit; text-decoration: none; }
+a.plink:hover { text-decoration: underline; text-underline-offset: 3px; }
