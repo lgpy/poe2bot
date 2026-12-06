@@ -38,3 +38,13 @@ export function playerInfo(data: LeagueData, id: string): PlayerInfo {
     mainClass: mainClass(builds),
   };
 }
+
+/** A player's counts for a stat line: builds, the two wishlist tiers and farms. */
+export function statsOf(info: PlayerInfo): { value: number; label: string }[] {
+  return [
+    { value: info.builds.length, label: info.builds.length === 1 ? 'build' : 'builds' },
+    { value: info.core.length, label: 'build-enabling' },
+    { value: info.nice.length, label: 'nice to have' },
+    { value: info.farms.length, label: info.farms.length === 1 ? 'farm' : 'farms' },
+  ];
+}

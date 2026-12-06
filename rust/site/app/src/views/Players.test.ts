@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test } from 'vitest';
 import fixture from '../test/fixtures/data.json';
 import { start, navTo } from '../test/start';
+import { CLASS_COLORS } from '../ui/colors';
 
 const A = 'p0000000001';
 const B = 'p0000000002';
@@ -23,15 +24,17 @@ const league = {
 
 const main = () => screen.getByRole('main');
 const cards = () => [...main().querySelectorAll<HTMLElement>('.pcard')];
-const names = () => cards().map((c) => c.querySelector('.pname')!.textContent);
+const names = () => cards().map((c) => c.querySelector('.nm')!.textContent);
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
+// A stat line's items, one after another.
+const stats = (el: Element) => [...el.querySelectorAll('.st li')].map(text).join(' ');
 const search = () => screen.getByRole('searchbox', { name: 'Search' });
 
 test('everyone is listed by name, farmers with no builds included', async () => {
   await start('#players', league);
   expect(names()).toEqual(['Amy', 'Fay', 'No Key', 'Zed']);
   expect(text(cards()[1]!)).toContain('No builds yet');
-  expect(text(cards()[1]!.querySelector('.counts')!)).toBe('0 builds 0 build-enabling 0 nice to have 1 farm');
+  expect(stats(cards()[1]!)).toBe('0 builds 0 build-enabling 0 nice to have 1 farm');
 });
 
 test('a card links to the player page, except without a proper key', async () => {
@@ -45,15 +48,13 @@ test('a card links to the player page, except without a proper key', async () =>
   expect(cards()[2]!.tagName).toBe('DIV');
 });
 
-test('a card shows each class once, the counts, and a badge and colour for the newest class', async () => {
+test('a card shows each class once, the counts, and the newest class colour', async () => {
   await start('#players', league);
   const zed = cards()[3]!;
-  expect(zed.querySelector('.pcls')!.textContent).toBe('Warrior \u{b7} Titan, Witch \u{b7} Lich');
-  expect(text(zed.querySelector('.counts')!)).toBe('3 builds 1 build-enabling 1 nice to have 0 farms');
-  expect(zed.classList.contains('cc-witch')).toBe(true);
-  const badge = within(zed).getByRole('img', { name: 'Witch' });
-  expect(badge.querySelector('img')!.getAttribute('src')).toBe('img/classes/witch.png');
-  expect(within(cards()[0]!).queryByRole('img')).toBeNull();
+  expect(zed.querySelector('.who span')!.textContent).toBe('Warrior \u{b7} Titan, Witch \u{b7} Lich');
+  expect(stats(zed)).toBe('3 builds 1 build-enabling 1 nice to have 0 farms');
+  expect(zed.style.getPropertyValue('--cc')).toBe(CLASS_COLORS.witch);
+  expect(cards()[0]!.style.getPropertyValue('--cc')).toBe('var(--edge)');
 });
 
 test('the search narrows by name, and says when nothing matches', async () => {
@@ -81,11 +82,10 @@ test('with nobody at all it says how to join', async () => {
   expect(within(main()).getByText('None yet. Use /build add.')).toBeTruthy();
 });
 
-test('a Discord picture takes the place of the class badge, and only our own paths show', async () => {
+test('a Discord picture shows, and only our own paths do', async () => {
   const picture = `img/avatars/${A}-0123456789.png`;
   await start('#players', { ...league, avatars: { [A]: picture, [B]: 'https://evil.example/a.png' } });
   const zed = cards()[3]!;
-  expect(zed.querySelector('img.avatar')!.getAttribute('src')).toBe(picture);
-  expect(zed.querySelector('.pbadge')).toBeNull();
+  expect(zed.querySelector('.ui-av img')!.getAttribute('src')).toBe(picture);
   expect(cards()[0]!.querySelector('img')).toBeNull();
 });
