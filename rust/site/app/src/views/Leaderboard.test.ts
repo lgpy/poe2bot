@@ -24,14 +24,14 @@ const cells = (r: HTMLElement) => [...r.querySelectorAll('td')].map((c) => c.tex
 test('lists characters in the bot order with rank, Discord name, class and level', async () => {
   await start('#leaderboard', league);
   expect(rows().map(cells)).toEqual([
-    ['1', 'zed_d', 'Hik_Poo', 'Martial Artist', '96'],
+    ['1', 'Z zed_d', 'Hik_Poo', 'Martial Artist', '96'], // Z: the picture's stand-in, hidden from screen readers
     ['2', 'Not linked', '<img src=x>', 'Huntress', '92'],
   ]);
 });
 
 test('a linked player has their picture and a link to their page', async () => {
   await start('#leaderboard', league);
-  expect(rows()[0]!.querySelector('img.avatar')!.getAttribute('src')).toBe('img/avatars/zed.png');
+  expect(rows()[0]!.querySelector('.ui-av img')!.getAttribute('src')).toBe('img/avatars/zed.png');
   expect(within(rows()[0]!).getByRole('link', { name: 'zed_d' }).getAttribute('href')).toBe(`#player-${A}`);
   expect(within(rows()[1]!).queryByRole('link')).toBeNull();
 });
