@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { Tabs, TabsList, TabsPanel, TabsTab } from '@ui-sdk/svelte/tabs';
   import GearGuide from '../components/GearGuide.svelte';
-  import ViewHead from '../components/ViewHead.svelte';
   import { GUIDE_PARTS, type GuidePart } from '../lib/route.svelte';
+  import PageHeader from '../ui/PageHeader.svelte';
+  import SectionHeading from '../ui/SectionHeading.svelte';
+  import Tabs from '../ui/Tabs.svelte';
 
   interface Props {
-    /** The part named in the address, if any. */
+    // The part named in the address, if any.
     part: GuidePart | null;
-    /** The player picked another part's tab. */
+    // The player picked another part's tab.
     onpart: (part: GuidePart) => void;
   }
   let { part, onpart }: Props = $props();
@@ -26,23 +27,19 @@
 </script>
 
 <section class="guide">
-  <ViewHead title="New Player" />
+  <PageHeader title="New Player" />
 
-  <Tabs class="boxtabs" value={shown} onValueChange={(next) => onpart(next as GuidePart)}>
-    <TabsList aria-label="Guide pages">
-      {#each GUIDE_PARTS as p (p)}
-        <TabsTab value={p}>{names[p]}</TabsTab>
-      {/each}
-    </TabsList>
-    <TabsPanel value="builds">
+  <Tabs label="Guide pages" tabs={GUIDE_PARTS.map((p) => ({ value: p, label: names[p] }))} value={shown} onchange={(next) => onpart(next as GuidePart)} {panel} />
+</section>
+
+{#snippet panel(p: string)}
+    {#if p === 'builds'}
       <p class="about">Beginner builds are coming soon.</p>
-    </TabsPanel>
-    <TabsPanel value="gear">
+    {:else if p === 'gear'}
       {#if shown === 'gear'}
         <GearGuide />
       {/if}
-    </TabsPanel>
-    <TabsPanel value="tips">
+    {:else}
       {#if shown === 'tips'}
         <p class="about">Quick habits that save you trouble in the campaign.</p>
         <p class="gkey"><span class="gear">Gear</span><span class="loot">Loot</span><span class="camp">Campaign</span></p>
@@ -102,7 +99,7 @@
             <p>Kill <b class="magic">magic packs</b> first. You can skip normal and <span class="rare">rare</span> monsters.</p>
           </li>
         </ul>
-        <h2 class="vhead">Videos</h2>
+        <SectionHeading text="Videos" />
         <ul class="videos">
           {#each VIDEOS as v (v.id)}
             <li>
@@ -115,63 +112,60 @@
           {/each}
         </ul>
       {/if}
-    </TabsPanel>
-  </Tabs>
-</section>
+    {/if}
+{/snippet}
 
 <style>
   /* The guide's box fills the page: the full column, down to the foot of the window. */
   :global(body[data-page="guide"] main) { display: flex; flex-direction: column; }
   .guide { flex: 1; display: flex; flex-direction: column; }
-  .guide > :global(.boxtabs) { flex: 1; display: flex; flex-direction: column; }
-  .guide > :global(.boxtabs > [data-slot="tabs-panel"]) { flex: 1; display: flex; flex-direction: column; }
-  .about { margin: 0; padding: 14px 20px; border-bottom: 1px solid var(--line); color: var(--muted); }
-  /* The three parts spread across the box; the open one stands up as its heading. */
-  .guide > :global(.boxtabs > [data-slot="tabs-list"]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px; padding: 14px 18px 0; border-bottom: 1px solid var(--line); }
-  .guide > :global(.boxtabs > [data-slot="tabs-list"] > [data-slot="tabs-tab"]) { justify-self: center; min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 700; }
-  .guide > :global(.boxtabs > [data-slot="tabs-list"] > [data-slot="tabs-tab"][aria-selected="true"]) { min-width: min(162px, 100%); min-height: 52px; border: 1px solid var(--line); border-bottom: 2px solid var(--unique); border-radius: 10px 10px 0 0; font: 700 22px/1.4 var(--font-title); }
+  .guide > :global(.ui-tabs) { flex: 1; display: flex; flex-direction: column; }
+  .guide > :global(.ui-tabs > [data-slot="tabs-panel"]) { flex: 1; display: flex; flex-direction: column; }
+  .about { margin: 0 0 var(--s-4); color: var(--muted); font-style: italic; }
   ul { list-style: none; margin: 0; padding: 0; }
-  /* The tips are tiles, coloured by topic as the key shows; a bigger tile is a more important
-     tip. */
-  .gear { --c: var(--unique); } .loot { --c: #d9b56a; } .camp { --c: #8888ff; }
-  .gkey { display: flex; justify-content: center; gap: 20px; margin: 0; padding: 14px 16px 0; }
-  .gkey span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; background: var(--c); }
-  .gtips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 14px 16px 16px; border-bottom: 1px solid var(--line); }
-  .gtips li { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 16px; background: linear-gradient(color-mix(in srgb, var(--c) 13%, var(--panel-2)), var(--panel-2) 75%); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 10px; text-align: center; }
+  /* The tips are glass tiles lit from above in their topic's colour, as the key shows; a
+     bigger tile is a more important tip. */
+  .gear { --c: var(--unique); } .loot { --c: var(--gold-hi); } .camp { --c: var(--mana-hi); }
+  .gkey { display: flex; justify-content: center; gap: var(--s-5); margin: 0 0 var(--s-4); color: var(--muted); font: var(--t-sm) var(--font-display); letter-spacing: var(--track); }
+  .gkey span::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: var(--s-2); transform: rotate(45deg); background: var(--c); box-shadow: 0 0 0 1px #050403; }
+  .gtips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-3); }
+  .gtips li {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: var(--s-4); text-align: center;
+    background: radial-gradient(ellipse 70% 60% at 50% 0%, color-mix(in srgb, var(--c) 12%, transparent), transparent 75%), var(--grain), var(--glass);
+    border: 1px solid; border-color: #6e5434 #4e3a24 #3a2a18 #4e3a24; box-shadow: 0 0 0 1px #050403, var(--bevel);
+  }
+  .gtips li::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--c) 30%, var(--c) 70%, transparent); }
   .gtips .hero { grid-column: span 2; grid-row: span 2; }
   .gtips .wide { grid-column: span 2; }
-  .gtips strong { color: var(--c); font: 700 16px/1.4 var(--font-title); }
-  .gtips .hero > strong { font-size: 22px; }
+  .gtips strong { color: color-mix(in srgb, var(--c) 70%, var(--fg)); font: 400 var(--t-lg)/1.3 var(--font-display); letter-spacing: var(--track); text-shadow: 0 1px 0 #000; }
+  .gtips .hero > strong { font-size: var(--t-xl); }
   .gtips p { margin: 0; color: var(--muted); }
   .art { width: auto; height: 72px; object-fit: contain; }
   .hero .art { height: 150px; }
   .ic { width: auto; max-width: 44px; height: 36px; object-fit: contain; }
   .line { width: 36px; fill: none; stroke: var(--c); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  /* Example item lines, in the showcase cards' font and mod colour. */
-  .gtips .mods { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: 8px 12px; border-radius: 6px; background: var(--well); color: #a7a7b4; font: 16px/1.35 'Fontin SmallCaps', var(--font-display), sans-serif; letter-spacing: 0.2px; }
+  /* Example item lines, in the showcase cards' font and mod colour, in a sunk well. */
+  .gtips .mods { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: var(--s-2) var(--s-3); background: linear-gradient(180deg, #040404, #0a0908); border: 1px solid; border-color: #2a1f14 #3a2a18 #4e3a24 #3a2a18; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .85); color: #a7a7b4; font: 16px/1.35 'Fontin SmallCaps', var(--font-display), serif; letter-spacing: 0.2px; }
   .mods b { color: #8888ff; font-weight: 400; }
   .mods b.fire { color: #e0553f; }
   .gtips p b.magic, .magic { color: #8888ff; }
   .rare { color: #ffff77; }
-  .gtips a { padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--c) 45%, #262a31); border-radius: 8px; color: var(--c); text-decoration: none; }
-  .gtips a:hover { background: color-mix(in srgb, var(--c) 14%, transparent); }
-  .vhead { margin: 0; padding: 20px 20px 12px; font: 700 18px/1.4 var(--font-title); }
-  .videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 20px 20px; }
-  .videos a { display: block; height: 100%; padding-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; color: var(--fg); text-decoration: none; }
-  .videos a:hover { border-color: var(--unique); }
-  .videos strong, .videos .by { display: block; padding: 0 14px; }
-  .videos .by { color: var(--muted); }
+  .gtips a { padding: 4px 12px; border: 1px solid; border-color: #a5815a var(--edge) #5a4329 var(--edge); background: linear-gradient(180deg, #2a241c, #15120f); box-shadow: 0 0 0 1px #050403, var(--bevel); color: var(--parchment); font: var(--t-sm) var(--font-display); letter-spacing: var(--track); text-decoration: none; }
+  .gtips a:hover { border-color: var(--gold-hi) var(--gold) #8a6a3e var(--gold); color: var(--gold-hi); }
+  .videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+  .videos a { display: block; height: 100%; padding-bottom: var(--s-3); overflow: hidden; background: var(--grain), var(--glass); border: 1px solid; border-color: #6e5434 #4e3a24 #3a2a18 #4e3a24; box-shadow: 0 0 0 1px #050403, var(--bevel); color: var(--fg); text-decoration: none; }
+  .videos a:hover { border-color: var(--gold-hi) var(--gold) #8a6a3e var(--gold); }
+  .videos strong, .videos .by { display: block; padding: 0 var(--s-3); }
+  .videos strong { font-weight: 600; }
+  .videos .by { color: var(--muted); font-size: var(--t-sm); }
   /* The play button is drawn in CSS over each video's saved thumbnail. */
-  .thumb { position: relative; display: block; margin-bottom: 10px; }
+  .thumb { position: relative; display: block; margin-bottom: var(--s-3); border-bottom: 1px solid #3a2a18; }
   .thumb img { display: block; width: 100%; height: auto; }
-  .play { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: grid; place-items: center; width: 56px; height: 40px; border-radius: 10px; background: rgb(0 0 0 / .72); }
-  .play::after { content: ''; border-block: 9px solid transparent; border-left: 15px solid var(--unique); }
+  .play { position: absolute; top: 50%; left: 50%; translate: -50% -50%; display: grid; place-items: center; width: 56px; height: 40px; border: 1px solid var(--gold); background: rgb(0 0 0 / .78); box-shadow: 0 0 0 1px #050403; }
+  .play::after { content: ''; border-block: 9px solid transparent; border-left: 15px solid var(--gold-hi); }
   @media (max-width: 767px) {
     .videos { grid-template-columns: minmax(0, 1fr); }
-    .gtips { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; }
-    .gtips li { padding: 12px 8px; }
-    .guide > :global(.boxtabs > [data-slot="tabs-list"]) { grid-template-columns: repeat(3, auto); gap: 4px; padding-inline: 8px; }
-    .guide > :global(.boxtabs > [data-slot="tabs-list"] > [data-slot="tabs-tab"]) { padding: 0 8px; font-size: 14px; }
-    .guide > :global(.boxtabs > [data-slot="tabs-list"] > [data-slot="tabs-tab"][aria-selected="true"]) { min-width: 0; padding-inline: 18px; font-size: 17px; }
+    .gtips { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
+    .gtips li { padding: var(--s-3) var(--s-2); }
   }
 </style>

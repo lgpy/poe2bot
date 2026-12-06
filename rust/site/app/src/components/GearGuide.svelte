@@ -80,41 +80,42 @@
 
 <style>
   button { font: inherit; cursor: pointer; }
-  .campaign { margin: 12px 12px 0; padding: 10px 14px; text-align: center; font-size: 14px; color: var(--muted); border: 1px solid var(--unique); border-radius: 8px; }
-  .campaign b { color: var(--fg); }
-  .styles { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 12px; border-bottom: 1px solid var(--line); }
-  .styles button { min-width: 200px; min-height: 40px; padding: 0 18px; font-size: 15px; font-weight: 700; color: var(--muted); background: transparent; border: 1px solid var(--line-2); border-radius: 8px; }
-  .styles button:hover { color: var(--fg); }
-  .styles button[aria-pressed="true"] { color: #fff; background: var(--raised); border-color: var(--unique); }
+  /* A notice lit from above, like the ui Notice. */
+  .campaign { position: relative; margin: 0 0 var(--s-4); padding: var(--s-3) var(--s-4); text-align: center; color: var(--muted); background: radial-gradient(ellipse 60% 100% at 50% 0%, rgba(220, 194, 138, .08), transparent 70%), var(--grain), var(--glass); border: 1px solid; border-color: transparent #4e3a24 #3a2a18 #4e3a24; box-shadow: 0 0 0 1px #050403; }
+  .campaign::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--rule-gold); }
+  .campaign b { color: var(--parchment); font-weight: 600; }
+  /* Play styles: metal plates like the secondary Button; the picked one gold and glowing. */
+  .styles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); margin-bottom: var(--s-4); }
+  .styles button { min-width: 200px; min-height: var(--control-h); padding: 0 var(--s-4); background: linear-gradient(180deg, #2a241c, #15120f); border: 1px solid; border-color: #a5815a var(--edge) #5a4329 var(--edge); box-shadow: 0 0 0 1px #050403, var(--bevel); color: var(--muted); font: var(--t-md) var(--font-display); letter-spacing: var(--track-wide); text-shadow: 0 1px 0 #000; }
+  .styles button:hover { color: var(--parchment); border-color: var(--gold-hi) var(--gold) #8a6a3e var(--gold); }
+  .styles button[aria-pressed="true"] { color: var(--gold-hi); border-color: var(--gold-hi) var(--gold) #8a6a3e var(--gold); box-shadow: 0 0 0 1px #050403, var(--bevel), 0 0 12px rgba(220, 194, 138, .2); }
   /* The column's own width decides when the panel drops under the inventory. */
   .gear { flex: 1; display: flex; flex-direction: column; container-type: inline-size; }
-  .split { flex: 1; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-  .left { padding: 20px 14px; }
+  .split { flex: 1; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--s-5); }
   .inv { position: relative; width: 100%; max-width: 600px; margin: 0 auto; }
-  .slot { position: absolute; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 3px; background: var(--well); border: 1px solid var(--line-2); border-radius: 8px; }
-  .slot:hover { background: var(--panel-2); border-color: var(--faint); }
-  .slot[aria-pressed="true"] { background: var(--raised); border: 2px solid var(--unique); }
+  /* Each slot is a sunk well; the picked one gets a gold edge and glow. */
+  .slot { position: absolute; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 3px; background: radial-gradient(circle at 50% 45%, rgba(220, 194, 138, .06), transparent 65%), linear-gradient(180deg, #030303, #0a0908); border: 1px solid; border-color: #2a1f14 #3a2a18 #4e3a24 #3a2a18; box-shadow: inset 0 2px 6px rgba(0, 0, 0, .9); }
+  .slot:hover { border-color: #5a4329 var(--edge) #a5815a var(--edge); }
+  .slot[aria-pressed="true"] { border-color: var(--gold-hi) var(--gold) #8a6a3e var(--gold); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .9), 0 0 12px rgba(220, 194, 138, .3); }
   .slot img { width: 100%; height: 100%; object-fit: contain; }
-  .right { padding: 20px; border-left: 1px solid var(--line); }
-  .panel { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; }
-  h2 { margin: 0; padding: 11px 18px; background: var(--panel-2); border-bottom: 1px solid var(--line); font: 700 22px/1.3 var(--font-title); }
-  .body { padding: 0 18px 8px; }
-  h3 { margin: 16px 0 4px; font: 600 13px/1.4 var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  /* The advice: a glass panel with a title band, like the drawer's. */
+  .panel { overflow: hidden; background: var(--grain), var(--glass); border: 1px solid; border-color: #6e5434 #4e3a24 #3a2a18 #4e3a24; box-shadow: 0 0 0 1px #050403, var(--bevel); }
+  h2 { margin: 0; padding: var(--s-2) var(--s-4); background: linear-gradient(180deg, #2a241c, #16130f); border-bottom: 1px solid; border-image: var(--rule-gold) 1; color: var(--gold-hi); font: 400 var(--t-xl)/1.3 var(--font-display); letter-spacing: .08em; text-shadow: 0 1px 0 #000; }
+  .body { padding: 0 var(--s-4) var(--s-2); }
+  h3 { margin: var(--s-4) 0 var(--s-1); color: var(--parchment); font: 400 var(--t-sm)/1.4 var(--font-display); letter-spacing: var(--track-wide); text-shadow: 0 1px 0 #000; }
   ul { margin: 0; padding: 0; list-style: none; }
-  .gmod { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
-  .gline { padding: 11px 0; font-size: 15px; font-weight: 600; }
-  .gline + .gline { border-top: 1px solid var(--line); }
-  .gmod b { display: block; font-size: 15px; font-weight: 600; }
-  .gmod span { display: block; color: var(--muted); font-size: 13px; }
-  .chev { width: 14px; height: 16px; flex: none; margin-top: 3px; color: var(--ok); }
-  .none { margin: 0; padding: 14px 0 6px; color: var(--faint); }
+  .gmod { display: flex; gap: var(--s-3); padding: var(--s-2) 0; border-top: 1px solid #2a1f14; }
+  .gline { padding: var(--s-3) 0; font-weight: 600; }
+  .gline + .gline { border-top: 1px solid #2a1f14; }
+  .gmod b { display: block; font-weight: 600; }
+  .gmod span { display: block; color: var(--muted); font-size: var(--t-sm); }
+  .chev { width: 14px; height: 16px; flex: none; margin-top: 3px; color: var(--gold-hi); }
+  .none { margin: 0; padding: var(--s-4) 0 var(--s-2); color: var(--faint); font-style: italic; }
   @container (max-width: 719px) {
     .split { grid-template-columns: minmax(0, 1fr); align-content: start; }
-    .right { padding: 12px; border-left: 0; border-top: 1px solid var(--line); }
-    .left { padding: 14px 6px; }
   }
   @media (max-width: 767px) {
-    .styles button { flex: 1; min-width: 0; min-height: 44px; padding: 0 6px; font-size: 13px; }
-    .slot { padding: 2px; border-radius: 5px; }
+    .styles button { flex: 1; min-width: 0; min-height: 44px; padding: 0 6px; font-size: var(--t-sm); letter-spacing: var(--track); }
+    .slot { padding: 2px; }
   }
 </style>
