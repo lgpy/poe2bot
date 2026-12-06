@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/svelte/tooltip';
   import { useApp } from '../lib/app-state.svelte';
   import { relTime } from '../lib/text';
+  import StatusDot from '../ui/StatusDot.svelte';
+  import Tooltip from '../ui/Tooltip.svelte';
 
   interface Props {
     /** The phone version drops the word "Updated" and sits above the page title. */
@@ -20,26 +21,18 @@
 </script>
 
 <div class="upd" class:upd-phone={phone}>
-  {#if generated === null}
-    <span class="plain">{plain}</span>
-  {:else}
-    <!-- toggleable: the full time is the only thing a press does, so a tap can show it. -->
-    <Tooltip toggleable>
-      <TooltipTrigger>{phone ? when : `Updated ${when}`}</TooltipTrigger>
-      <TooltipContent side="bottom" align="end" sideOffset={6} collisionPadding={8}>
-        {new Date(generated).toLocaleString()}
-      </TooltipContent>
-    </Tooltip>
-  {/if}
+  <StatusDot tone={app.status === 'ready' ? 'ok' : app.status === 'error' ? 'bad' : 'idle'}>
+    {#if generated === null}
+      <span class="plain">{plain}</span>
+    {:else}
+      <Tooltip text={new Date(generated).toLocaleString()}>{phone ? when : `Updated ${when}`}</Tooltip>
+    {/if}
+  </StatusDot>
 </div>
 
 <style>
-  .upd { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .upd::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
-  :global(body[data-state="ready"]) .upd::before { background: var(--ok); }
-  :global(body[data-state="error"]) .upd::before { background: var(--bad); }
-  .upd :global([data-slot="tooltip-trigger"]) { min-height: 24px; padding: 0; background: none; border: 0; border-radius: 4px; color: inherit; font: inherit; cursor: help; }
-  .upd :global([data-slot="tooltip-content"]) { margin: 0; padding: 6px 10px; background: var(--raised); border: 1px solid var(--line-2); border-radius: 6px; color: var(--fg); font: 12px/1.4 var(--font-body); }
+  .upd { display: flex; align-items: center; font-variant-numeric: tabular-nums; }
+  .upd :global([data-slot="tooltip-trigger"]) { min-height: 24px; text-decoration: none; cursor: help; }
   .upd-phone { display: none; }
   @media (max-width: 767px) {
     .upd-phone { display: flex; justify-content: flex-end; margin: -21px 0 -7px; }

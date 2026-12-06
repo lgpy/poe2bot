@@ -4,14 +4,15 @@
     count?: number;
     tone?: 'default' | 'core' | 'nice';
     level?: 2 | 3;
+    id?: string;
   }
-  let { text, count, tone = 'default', level = 2 }: Props = $props();
+  let { text, count, tone = 'default', level = 2, id }: Props = $props();
 </script>
 
 {#if level === 2}
-  <h2 class={['sh', tone]}>{text}{#if count !== undefined}<span class="ct">&middot; {count}</span>{/if}</h2>
+  <h2 class={['sh', tone]} {id}>{text}{#if count !== undefined}<span class="ct">&middot; {count}</span>{/if}</h2>
 {:else}
-  <h3 class={['sh', tone, 'l3']}>{text}{#if count !== undefined}<span class="ct">&middot; {count}</span>{/if}</h3>
+  <h3 class={['sh', tone, 'l3']} {id}>{text}{#if count !== undefined}<span class="ct">&middot; {count}</span>{/if}</h3>
 {/if}
 
 <style>

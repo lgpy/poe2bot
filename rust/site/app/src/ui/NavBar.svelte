@@ -4,12 +4,13 @@
 
   interface Props {
     label?: string;
+    openOnHover?: boolean;
     children: Snippet;
   }
-  let { label = 'Site', children }: Props = $props();
+  let { label = 'Site', openOnHover = true, children }: Props = $props();
 </script>
 
-<NavigationMenu class="navbar" aria-label={label}>
+<NavigationMenu class="navbar" aria-label={label} {openOnHover}>
   <NavigationMenuList>{@render children()}</NavigationMenuList>
 </NavigationMenu>
 

@@ -139,14 +139,14 @@ test('if the data fails, the page keeps its words and shows no finds', async () 
 
 test('the countdown strip shows on every view', async () => {
   await start('#farms');
-  expect(document.querySelectorAll('.launch')).toHaveLength(1);
+  expect(document.querySelectorAll('.strip')).toHaveLength(1);
 });
 
 test('the countdown ticks each second and then says it is live', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.UTC(2026, 11, 11, 20, 0, 0) - (86_400 + 2 * 3600 + 3 * 60 + 2) * 1000);
   render(LaunchStrip);
-  const strip = () => text(document.querySelector('.launch')!);
+  const strip = () => text(document.querySelector('.strip')!);
   expect(strip()).toBe('1.0 launches in 1d 2h 3m 02s');
   await vi.advanceTimersByTimeAsync(1000);
   expect(strip()).toBe('1.0 launches in 1d 2h 3m 01s');

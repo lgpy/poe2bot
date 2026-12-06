@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test } from 'vitest';
 import fixture from '../test/fixtures/data.json';
-import { start } from '../test/start';
+import { start, navTo } from '../test/start';
 
 const main = () => screen.getByRole('main');
 const meterRows = () => [...main().querySelectorAll<HTMLElement>('.mrow')];
@@ -94,10 +94,9 @@ test('a class nobody plays says so', async () => {
 test('the filter keeps its value across views', async () => {
   const { user } = await start('#builds', league);
   await choose(user, 'Warrior');
-  const nav = within(screen.getByRole('navigation', { name: 'Site' }));
-  await user.click(nav.getByRole('link', { name: 'Farms' }));
+  await navTo(user, 'Farms');
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Farms'));
-  await user.click(nav.getByRole('link', { name: 'Builds' }));
+  await navTo(user, 'Builds');
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Builds'));
   expect(filter().textContent).toContain('Warrior');
   expect(cells().map((c) => c[1])).toEqual(['Bonk']);

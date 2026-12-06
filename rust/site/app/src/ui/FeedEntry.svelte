@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { Rarity } from './colors';
   import ItemName from './ItemName.svelte';
   import ItemThumb from './ItemThumb.svelte';
@@ -7,15 +8,16 @@
     name: string;
     img: string | null;
     rarity?: Rarity;
-    meta: string;
+    meta: string | Snippet;
+    href?: string;
     onopen?: () => void;
   }
-  let { name, img, rarity = 'unique', meta, onopen }: Props = $props();
+  let { name, img, rarity = 'unique', meta, href, onopen }: Props = $props();
 </script>
 
 <li class="fe">
   <ItemThumb src={img} size="sm" />
-  <span class="tx"><ItemName {name} {rarity} onclick={onopen} /><small>{meta}</small></span>
+  <span class="tx">{#if href}<ItemName {name} {rarity} {href} />{:else}<ItemName {name} {rarity} onclick={onopen} />{/if}<small>{#if typeof meta === 'string'}{meta}{:else}{@render meta()}{/if}</small></span>
 </li>
 
 <style>

@@ -9,10 +9,12 @@
   } & ({ href: string; onclick?: undefined } | { onclick?: (() => void) | undefined; href?: undefined });
 
   let { name, rarity = 'unique', size = 'md', onclick, href }: Props = $props();
+  // Wiki links leave the site, so they open in a new tab.
+  const external = $derived(href !== undefined && /^https?:/.test(href));
 </script>
 
 {#if href}
-  <a class="ui-name {rarity} {size}" {href}>{name}</a>
+  <a class="ui-name {rarity} {size}" {href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined}>{name}</a>
 {:else if onclick}
   <Button class="ui-name {rarity} {size}" onclick={() => onclick?.()}>{name}</Button>
 {:else}

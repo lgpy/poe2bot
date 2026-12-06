@@ -7,6 +7,7 @@
 body { caret-color: transparent; } /* no blinking caret on page text */
 input, textarea { caret-color: auto; }
 body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--bg); }
+[hidden] { display: none !important; }
 
 /* ---------- Shell: main column, Recently found ---------- */
 .shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "found"; grid-template-rows: auto 1fr; align-items: stretch; min-height: calc(100vh - var(--head, 67px)); }
@@ -18,8 +19,9 @@ body[data-page="home"] footer.note { margin: 0 32px; }
   .shell { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main found"; grid-template-rows: auto; }
   body[data-page="home"] .shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
 }
-footer.note { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: 12px; }
+footer.note { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: var(--t-xs); }
 footer.note a { color: var(--muted); }
+footer.note a:hover { color: var(--parchment); }
 
 /* ---------- Page heads and section labels ---------- */
 .vhead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 28px; }

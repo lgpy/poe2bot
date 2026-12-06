@@ -35,3 +35,12 @@ test('an entry with nowhere to go carries no button', () => {
   const { container } = render(FeedEntry, { name: 'Blood of the Warrior', img: null, meta: 'Bartholomew' });
   expect(container.querySelector('button')).toBeNull();
 });
+
+test('an entry can link out, with a rich meta line', () => {
+  const meta = createRawSnippet(() => ({ render: () => '<span><a href="#player-p1">Lar Ping</a></span>' }));
+  const { container } = render(FeedEntry, { name: 'Headhunter', img: null, meta, href: 'https://www.poe2wiki.net/wiki/Headhunter' });
+  const link = within(container).getByRole('link', { name: 'Headhunter' });
+  expect(link.getAttribute('target')).toBe('_blank');
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(within(container).getByRole('link', { name: 'Lar Ping' }).getAttribute('href')).toBe('#player-p1');
+});

@@ -32,7 +32,6 @@ export class AppState {
   openItem = $state<number | null>(null);
   /** Whether closing the drawer sends focus back to what opened it. */
   returnFocus = $state(true);
-  menuOpen = $state(false);
   searchOpen = $state(false);
 
   /** Who is signed in. Null where there's no sign-in, as on the Cloudflare copy. */

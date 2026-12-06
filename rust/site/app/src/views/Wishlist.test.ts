@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test } from 'vitest';
 import fixture from '../test/fixtures/data.json';
-import { start } from '../test/start';
+import { start, navTo } from '../test/start';
 
 const A = 'p0000000001';
 const B = 'p0000000002';
@@ -125,10 +125,9 @@ test('every filter keeps its value across views', async () => {
   await user.click(option('Belt'));
   await user.click(player());
   await user.click(option('Zed'));
-  const nav = within(screen.getByRole('navigation', { name: 'Site' }));
-  await user.click(nav.getByRole('link', { name: 'Farms' }));
+  await navTo(user, 'Farms');
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Farms'));
-  await user.click(nav.getByRole('link', { name: /^Wishlist/ }));
+  await navTo(user, 'Wishlist');
   await waitFor(() => expect(cards()).toEqual(['Mageblood', 'Headhunter']));
   expect(tier('Build-enabling').getAttribute('aria-checked')).toBe('true');
   expect(slot().textContent).toContain('Belt');

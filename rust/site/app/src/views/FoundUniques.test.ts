@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/svelte';
 import { expect, test } from 'vitest';
 import fixture from '../test/fixtures/data.json';
-import { start } from '../test/start';
+import { start, navTo } from '../test/start';
 
 const A = 'p0000000001';
 const B = 'p0000000002';
@@ -85,11 +85,10 @@ test('both filters keep their values across views', async () => {
   await user.type(search(), 'head');
   await user.click(filter());
   await user.click(screen.getByRole('option', { name: 'Zed (2)', hidden: true }));
-  const nav = within(screen.getByRole('navigation', { name: 'Site' }));
-  await user.click(nav.getByRole('link', { name: 'Players' }));
+  await navTo(user, 'Players');
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Players'));
   expect((search() as HTMLInputElement).value).toBe('');
-  await user.click(nav.getByRole('link', { name: 'Found uniques' }));
+  await navTo(user, 'Found uniques');
   await waitFor(() => expect(column(0)).toEqual(['Headhunter']));
   expect((search() as HTMLInputElement).value).toBe('head');
   expect(filter().textContent).toContain('Zed (2)');

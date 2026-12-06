@@ -3,8 +3,7 @@
   import LaunchStrip from './components/LaunchStrip.svelte';
   import ItemDrawer from './components/ItemDrawer.svelte';
   import RecentlyFound from './components/RecentlyFound.svelte';
-  import SiteNav from './components/SiteNav.svelte';
-  import TopBar from './components/TopBar.svelte';
+  import SiteHeader from './components/SiteHeader.svelte';
   import Updated from './components/Updated.svelte';
   import { AppState, provideApp, REFRESH_MS } from './lib/app-state.svelte';
   import { Router, titleFor, type Route } from './lib/route.svelte';
@@ -26,7 +25,6 @@
   let main: HTMLElement;
 
   async function arrive(route: Route, moved: boolean) {
-    app.menuOpen = false;
     app.closeDetails(false);
     if (route.tab !== 'wanted') app.searchOpen = false;
     await tick();
@@ -55,7 +53,6 @@
   $effect(() => {
     document.body.dataset.state = app.status;
     document.body.dataset.page = router.current.page;
-    document.body.classList.toggle('menu-open', app.menuOpen);
     document.body.classList.toggle('search-open', app.searchOpen);
   });
 
@@ -86,15 +83,7 @@
   });
 </script>
 
-<svelte:window
-  onkeydown={(e) => {
-    if (e.key === 'Escape') app.menuOpen = false;
-  }}
-/>
-
-<TopBar onsearch={showWishlist}>
-  {#snippet nav()}<SiteNav route={router.current} />{/snippet}
-</TopBar>
+<SiteHeader route={router.current} onsearch={showWishlist} />
 <LaunchStrip />
 
 <div class="shell">

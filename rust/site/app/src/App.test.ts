@@ -5,7 +5,15 @@ import fixture from './test/fixtures/data.json';
 import { serve, start } from './test/start';
 
 const nav = () => screen.getByRole('navigation', { name: 'Site' });
-const current = () => within(nav()).queryAllByRole('link', { current: 'page' }).map((a) => a.getAttribute('href'));
+// The current page's link in the bar, or the name of the dropdown that holds it.
+const current = () => [
+  ...within(nav()).queryAllByRole('link', { current: 'page' }).map((a) => a.getAttribute('href')),
+  ...[...nav().querySelectorAll('[data-slot="navigation-menu-item"][data-current] [data-slot="navigation-menu-trigger"]')].map((b) => b.textContent!.trim()),
+];
+const menuLink = async (user: Awaited<ReturnType<typeof start>>['user'], menu: string, link: string) => {
+  await user.click(within(nav()).getByRole('button', { name: menu }));
+  return within(nav()).findByRole('link', { name: link });
+};
 const title = () => screen.getByRole('heading', { level: 1 }).textContent;
 const search = () => screen.getByRole('searchbox', { name: 'Search uniques or players' });
 
@@ -20,14 +28,14 @@ test('fetches data.json without the cache', async () => {
 test.each([
   ['', '#home', 'Quick start', 'Fat Ark League Board'],
   ['#wanted', '#wanted', 'Wishlist', 'League Board \u{b7} Fat Ark'],
-  ['#builds', '#builds', 'Builds', 'League Board \u{b7} Fat Ark'],
-  ['#farms', '#farms', 'Farms', 'League Board \u{b7} Fat Ark'],
-  ['#players', '#players', 'Players', 'League Board \u{b7} Fat Ark'],
-  ['#showcase', '#showcase', 'Showcase', 'League Board \u{b7} Fat Ark'],
-  ['#found-all', '#found-all', 'Found uniques', 'League Board \u{b7} Fat Ark'],
-  ['#guide', '#guide', 'New Player', 'New Player \u{b7} Fat Ark'],
-  ['#guide-gear', '#guide', 'New Player', 'New Player \u{b7} Fat Ark'],
-  ['#resources', '#resources', 'Resources', 'Resources \u{b7} Fat Ark'],
+  ['#builds', 'League', 'Builds', 'League Board \u{b7} Fat Ark'],
+  ['#farms', 'League', 'Farms', 'League Board \u{b7} Fat Ark'],
+  ['#players', 'League', 'Players', 'League Board \u{b7} Fat Ark'],
+  ['#showcase', 'Loot', 'Showcase', 'League Board \u{b7} Fat Ark'],
+  ['#found-all', 'Loot', 'Found uniques', 'League Board \u{b7} Fat Ark'],
+  ['#guide', 'Help', 'New Player', 'New Player \u{b7} Fat Ark'],
+  ['#guide-gear', 'Help', 'New Player', 'New Player \u{b7} Fat Ark'],
+  ['#resources', 'Help', 'Resources', 'Resources \u{b7} Fat Ark'],
 ])('%o lands on its view', async (hash, link, heading, pageTitle) => {
   await start(hash);
   expect(title()).toBe(heading);
@@ -39,7 +47,7 @@ test('a player page is named, and counts as Players', async () => {
   const [id, name] = Object.entries(fixture.players)[0]!;
   await start(`#player-${id}`);
   expect(title()).toBe(name);
-  expect(current()).toEqual(['#players']);
+  expect(current()).toEqual(['League']);
   await waitFor(() => expect(document.title).toBe(`${name} \u{b7} Fat Ark League Board`));
 });
 
@@ -50,9 +58,9 @@ test('an unknown player key says so', async () => {
 
 test('following a link moves focus to the new heading', async () => {
   const { user } = await start();
-  await user.click(within(nav()).getByRole('link', { name: 'Farms' }));
+  await user.click(await menuLink(user, 'League', 'Farms'));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Farms' })));
-  expect(current()).toEqual(['#farms']);
+  expect(current()).toEqual(['League']);
 });
 
 test('Recently found lists the finds, newest first, and links each finder', async () => {
@@ -139,18 +147,6 @@ test('the phone search button opens the search and focuses it', async () => {
   await waitFor(() => expect(document.activeElement).toBe(search()));
 });
 
-test('the menu button opens the nav; Escape and following a link close it', async () => {
-  const { user } = await start();
-  const button = screen.getByRole('button', { name: 'Menu' });
-  await user.click(button);
-  expect(button.getAttribute('aria-expanded')).toBe('true');
-  await user.keyboard('{Escape}');
-  expect(button.getAttribute('aria-expanded')).toBe('false');
-  await user.click(button);
-  await user.click(within(nav()).getByRole('link', { name: 'Home' }));
-  expect(button.getAttribute('aria-expanded')).toBe('false');
-});
-
 test('a dropdown opens on click; Escape, a click outside and following a link close it', async () => {
   const { user } = await start();
   const league = within(nav()).getByRole('button', { name: 'League' });
@@ -164,10 +160,11 @@ test('a dropdown opens on click; Escape, a click outside and following a link cl
   await user.click(league);
   await user.click(screen.getByRole('heading', { level: 1 }));
   expect(expanded()).toBe('false');
-  await user.click(league);
-  await user.click(within(nav()).getByRole('link', { name: 'Farms' }));
+  await user.click(await menuLink(user, 'League', 'Farms'));
   expect(expanded()).toBe('false');
-  await waitFor(() => expect(league.classList.contains('active')).toBe(true));
+  await waitFor(() => expect(current()).toEqual(['League']));
+  await user.click(league);
+  expect((await within(nav()).findByRole('link', { name: 'Farms' })).getAttribute('aria-current')).toBe('page');
 });
 
 test('only one dropdown is open at a time', async () => {

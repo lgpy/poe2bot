@@ -1,8 +1,13 @@
 <script lang="ts">
   import { useApp } from '../lib/app-state.svelte';
-  import FoundEntry from './FoundEntry.svelte';
+  import { LEFT, playerHref } from '../lib/data';
+  import { relTime } from '../lib/text';
+  import FeedEntry from '../ui/FeedEntry.svelte';
+  import FeedList from '../ui/FeedList.svelte';
+  import SectionHeading from '../ui/SectionHeading.svelte';
+  import TextLink from '../ui/TextLink.svelte';
 
-  /** The column shows this many; the Found uniques view shows them all. */
+  // The column shows this many; the Found uniques view shows them all.
   const RECENT = 20;
 
   const app = useApp();
@@ -19,36 +24,41 @@
 </script>
 
 <aside class="found" aria-labelledby="found-h">
-  <h2 class="sec" id="found-h">Recently found</h2>
-  <ol>
+  <SectionHeading text="Recently found" id="found-h" />
+  <FeedList>
     {#if app.status === 'loading'}
       <li class="fempty">Loading&hellip;</li>
     {:else if app.status === 'ready'}
-      {#each recent as entry (entry.key)}
-        <FoundEntry found={entry.found} />
+      {#each recent as { key, found } (key)}
+        {@const who = app.data?.names.get(found.id) ?? LEFT}
+        {@const href = playerHref(found.id)}
+        {#snippet meta()}
+          {#if href}<a class="plink" {href}>{who}</a>{:else}{who}{/if}{#if found.at !== null}{' \u{b7} '}<time datetime={new Date(found.at).toISOString()} title={new Date(found.at).toLocaleString()}>{relTime(found.at, app.now)}</time>{/if}
+        {/snippet}
+        <FeedEntry name={found.name} img={found.img} href={found.wiki ?? undefined} {meta} />
       {:else}
         <li class="fempty">None yet. Paste in #found-uniques.</li>
       {/each}
       {#if recent.length}
-        <li><a class="all" href="#found-all">All found uniques</a></li>
+        <li class="all"><TextLink href="#found-all">All found uniques</TextLink></li>
       {/if}
     {/if}
-  </ol>
+  </FeedList>
 </aside>
 
 <style>
-  aside.found { grid-area: found; min-width: 0; padding: 20px 32px 32px; border-top: 1px solid var(--line); }
+  aside.found { grid-area: found; min-width: 0; padding: var(--s-5) var(--s-6) var(--s-6); border-top: 1px solid var(--line); }
   :global(body[data-page="home"]) aside.found { display: none; }
-  h2.sec { margin: 0 0 14px; }
-  ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-  .fempty { color: var(--muted); font-size: 13px; }
-  .all { display: inline-flex; align-items: center; min-height: 32px; color: var(--blue); font-size: 13px; text-decoration: none; }
-  .all:hover { text-decoration: underline; }
+  aside.found :global(.sh) { margin-top: 0; }
+  .fempty { color: var(--muted); font-size: var(--t-sm); }
+  .plink { color: var(--muted); }
+  .plink:hover { color: var(--parchment); }
   @media (min-width: 1100px) {
-    aside.found { padding: 28px 24px; border-top: 0; border-left: 1px solid var(--line); }
+    aside.found { padding: var(--s-6) var(--s-5); border-top: 0; border-left: 1px solid var(--line); background: linear-gradient(90deg, rgba(0, 0, 0, .25), transparent 40%); }
   }
   @media (max-width: 767px) {
-    aside.found { padding: 20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
-    .all { min-height: 44px; }
+    aside.found { padding: var(--s-5) max(16px, env(safe-area-inset-right, 0px)) var(--s-6) max(16px, env(safe-area-inset-left, 0px)); }
+    .plink { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+    .all :global(a) { min-height: 44px; }
   }
 </style>
