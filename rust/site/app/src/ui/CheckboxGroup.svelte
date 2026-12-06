@@ -27,6 +27,6 @@
 
 <style>
   .grp { display: grid; gap: var(--s-1); }
-  .legend { margin: 0; color: var(--parchment); font: var(--t-sm) var(--font-display); letter-spacing: var(--track); }
+  .legend { margin: 0; color: var(--parchment); font: var(--t-sm) var(--font-display); letter-spacing: var(--track); text-shadow: 0 1px 0 #000; }
   .row { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); }
 </style>

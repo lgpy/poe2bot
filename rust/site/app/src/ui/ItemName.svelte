@@ -25,8 +25,9 @@
   :global(:is(button, a).ui-name:hover) { text-decoration: underline; text-underline-offset: 3px; }
   :global(.ui-name.sm) { font-size: var(--t-sm); }
   :global(.ui-name.lg) { font-size: var(--t-xl); }
-  :global(.ui-name.unique) { color: var(--unique); }
-  :global(.ui-name.rare) { color: var(--rare); }
-  :global(.ui-name.magic) { color: var(--magic); }
+  /* A faint glow of the name's own colour; normal items stay plain. */
+  :global(.ui-name.unique) { color: var(--unique); text-shadow: 0 1px 0 #000, 0 0 10px rgba(200, 128, 60, .3); }
+  :global(.ui-name.rare) { color: var(--rare); text-shadow: 0 1px 0 #000, 0 0 10px rgba(216, 196, 106, .25); }
+  :global(.ui-name.magic) { color: var(--magic); text-shadow: 0 1px 0 #000, 0 0 10px rgba(138, 140, 240, .3); }
   :global(.ui-name.normal) { color: var(--normal); }
 </style>

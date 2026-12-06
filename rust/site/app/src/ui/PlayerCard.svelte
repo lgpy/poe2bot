@@ -32,10 +32,11 @@
 {/if}
 
 <style>
-  .pcard { display: grid; gap: var(--s-3); min-width: 0; padding: var(--s-4); background: var(--panel); border: 1px solid var(--line); border-left: 2px solid var(--cc); border-radius: var(--radius); color: var(--fg); text-decoration: none; }
-  a.pcard:hover { background: var(--panel-2); border-color: var(--line-2); border-left-color: var(--cc); }
+  /* A glass plate with a cast bar in the class colour down the left, as for PlayerRow. */
+  .pcard { display: grid; gap: var(--s-3); min-width: 0; padding: var(--s-4) var(--s-4) var(--s-4) calc(var(--s-4) + 3px); border-radius: var(--radius); color: var(--fg); text-decoration: none; border: 1px solid; border-color: #4e3a24 #3a2a18 #2a1f14 #050403; background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 70%, #fff), var(--cc) 35%, color-mix(in srgb, var(--cc) 55%, #000)) 0 0 / 3px 100% no-repeat, var(--grain), var(--glass); box-shadow: 0 0 0 1px #050403, var(--bevel); }
+  a.pcard:hover { border-color: var(--gold-hi) var(--gold) #8a6a3e #050403; background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 70%, #fff), var(--cc) 35%, color-mix(in srgb, var(--cc) 55%, #000)) 0 0 / 3px 100% no-repeat, radial-gradient(ellipse 45% 120% at 0% 50%, color-mix(in srgb, var(--cc) 16%, transparent), transparent 75%), var(--grain), var(--glass); }
   .top { display: flex; justify-content: space-between; gap: var(--s-3); }
   .who { display: grid; min-width: 0; }
-  .nm { margin: 0; color: var(--gold-hi); font: 400 var(--t-lg) var(--font-display); letter-spacing: var(--track); overflow-wrap: anywhere; }
+  .nm { margin: 0; color: var(--gold-hi); font: 400 var(--t-lg) var(--font-display); letter-spacing: .07em; overflow-wrap: anywhere; background: var(--metal-gold) 0 0 / 100% 1.2em; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.2; filter: drop-shadow(0 1px 0 #000); }
   span { color: color-mix(in srgb, var(--cc) 40%, var(--muted)); font-size: var(--t-sm); }
 </style>

@@ -20,11 +20,13 @@
 </div>
 
 <style>
-  .panel { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-  .focal { background: var(--panel-2); border-color: var(--bronze); }
-  .ph { margin: 0; padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--line); background: rgba(0, 0, 0, .3); color: var(--gold-hi); font: 400 var(--t-md) var(--font-display); letter-spacing: var(--track-wide); }
-  /* border-image paints only the 1px bottom edge, so the rule fades at both ends without a pseudo-element. */
-  .ta-center { padding: var(--s-1) var(--s-4) var(--s-2); border-bottom: 1px solid; border-image: linear-gradient(90deg, transparent, var(--bronze), transparent) 1; background: none; color: var(--gold-hi); font: 400 var(--t-xl)/1.2 var(--font-display); letter-spacing: var(--track); text-align: center; }
+  /* Plain panels stay flat: see-through and grained, one dark line, no metal. */
+  .panel { position: relative; min-width: 0; background: var(--grain), var(--glass); border: 1px solid var(--line); border-radius: var(--radius); }
+  /* Focal panels get the metal rail and the bevel. */
+  .focal { background: var(--grain), var(--glass-2); border: var(--rail-width) solid; border-color: var(--rail-color); box-shadow: var(--rail-shadow), var(--bevel); }
+  .ph { margin: 0; padding: var(--s-2) var(--s-4); border-bottom: 1px solid var(--line-2); background: linear-gradient(180deg, rgba(236, 217, 166, .05), rgba(0, 0, 0, .35)); box-shadow: inset 0 1px 0 rgba(236, 217, 166, .08); color: var(--gold-hi); font: 400 var(--t-md) var(--font-display); letter-spacing: var(--track-wide); }
+  /* border-image paints only the 1px bottom edge, so the rule fades out at both ends. */
+  .ta-center { padding: var(--s-3) var(--s-4) var(--s-2); border-bottom: 1px solid; border-image: var(--rule-gold) 1; background: none; box-shadow: none; font: 400 var(--t-xl)/1.2 var(--font-display); letter-spacing: var(--track); text-align: center; text-shadow: 0 1px 0 #000, 0 0 12px rgba(220, 194, 138, .18); }
   h3.ta-center { font-size: var(--t-lg); }
   .p-sm .pb { padding: var(--s-3); }
   .p-md .pb { padding: var(--s-4) var(--s-5); }

@@ -11,6 +11,7 @@
 <div class="es"><p>{text}</p>{#if action}{@render action()}{/if}</div>
 
 <style>
-  .es { display: grid; justify-items: center; gap: var(--s-3); padding: var(--s-5); border: 1px dashed var(--line-2); border-radius: var(--radius); text-align: center; }
+  /* A sunk dashed well. */
+  .es { display: grid; justify-items: center; gap: var(--s-3); padding: var(--s-5); background: linear-gradient(180deg, rgba(0, 0, 0, .35), rgba(0, 0, 0, .15)); border: 1px dashed #4e3a24; border-radius: var(--radius); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .6); text-align: center; }
   p { margin: 0; color: var(--muted); font-style: italic; }
 </style>

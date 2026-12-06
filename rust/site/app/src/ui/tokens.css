@@ -60,11 +60,34 @@
   --ease: cubic-bezier(.2, .7, .2, 1);
   --shadow-pop: 0 10px 28px rgba(0, 0, 0, .7);
 
+  /* Materials. Panels are slightly see-through so the backdrop's grain and glow carry under them.
+     The grain is SVG noise with its strength baked into the alpha, since a background layer
+     can't take its own opacity: dark specks from one seed, light specks from another. */
+  --glass: rgba(19, 18, 17, .8);
+  --glass-2: rgba(25, 23, 21, .86);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .7 0 0 0 -.3'/%3E%3C/filter%3E%3Cfilter id='l'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .85 0 0 0 0 .78 0 0 0 0 .62 .35 0 0 0 -.17'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23d)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23l)'/%3E%3C/svg%3E");
+  --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0 0 0 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+  /* Metal: a bright lip at the top, darker body, and a warm return at the bottom edge. */
+  --metal-gold: linear-gradient(180deg, #ecd9a6 0%, #c4a364 30%, #8a6a3e 62%, #b39058 100%);
+  --metal-bronze: linear-gradient(180deg, #a5815a 0%, #7a5c3a 40%, #4e3a24 75%, #6e5434 100%);
+  --rule-gold: linear-gradient(90deg, transparent, var(--gold) 20%, var(--gold-hi) 50%, var(--gold) 80%, transparent);
+  /* Bevel: light catches the top inner edge, the bottom inner edge falls into shadow. */
+  --bevel: inset 0 1px 0 rgba(236, 217, 166, .2), inset 0 2px 6px rgba(236, 217, 166, .04), inset 0 -1px 0 rgba(0, 0, 0, .7), inset 0 -3px 6px rgba(0, 0, 0, .35);
+  --bevel-sunk: inset 0 1px 3px rgba(0, 0, 0, .75), inset 0 -1px 0 rgba(236, 217, 166, .07);
+  /* The focal frame is a metal rail about 6px wide, outside in: a black edge, a bronze lip, the
+     gold body (the border, lit from above), a dark bronze lip and a black inner edge. */
+  --rail-width: 2px;
+  --rail-color: #e2cb93 #b8975a #86683d #b8975a;
+  --rail-shadow: 0 0 0 1px #6b5030, 0 0 0 2px #050403, inset 0 0 0 1px #4a3721, inset 0 0 0 2px rgba(0, 0, 0, .85), 0 10px 26px rgba(0, 0, 0, .6);
+
   color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
 html, body { background: var(--bg); color: var(--fg); }
+/* The backdrop: a dim warm glow from above, stone mottling and grain over near-black. */
+html { background: var(--grain), var(--mottle), radial-gradient(ellipse 90% 60% at 50% 0%, #1d1913, transparent 70%), var(--bg); background-attachment: fixed; }
+body { background: transparent; }
 body { margin: 0; font: var(--t-md)/1.55 var(--font-body); }
 a { color: var(--gold-hi); }
 :focus-visible { outline: 1px solid var(--gold-hi); outline-offset: 2px; }
@@ -73,22 +96,29 @@ a { color: var(--gold-hi); }
 /* Popups from @ui-sdk render outside the components, so their base look lives here. */
 [data-slot="select-content"], [data-slot="combobox-content"], [data-slot="menu-content"], [data-slot="tooltip-content"] {
   margin: 0; padding: var(--s-1); max-height: min(var(--available-height, 520px), 520px); overflow-y: auto;
-  background: var(--well); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow-pop);
+  background: var(--grain), rgba(10, 9, 8, .97); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: 0 0 0 1px #050403, var(--bevel), var(--shadow-pop);
   color: var(--fg); font: var(--t-md)/1.5 var(--font-body); min-width: var(--anchor-width);
 }
 [data-slot="tooltip-content"] { min-width: 0; padding: var(--s-1) var(--s-2); font-size: var(--t-sm); }
 [data-slot="select-item"], [data-slot="combobox-item"], [data-slot="menu-item"] {
   display: flex; align-items: center; gap: var(--s-2); min-height: 32px; padding: var(--s-1) var(--s-3); outline: none; cursor: default;
 }
-:is([data-slot="select-item"], [data-slot="combobox-item"], [data-slot="menu-item"])[data-highlighted] { background: var(--raised); }
+:is([data-slot="select-item"], [data-slot="combobox-item"], [data-slot="menu-item"])[data-highlighted] { background: linear-gradient(90deg, rgba(220, 194, 138, .14), rgba(220, 194, 138, .03)); color: var(--parchment); }
 :is([data-slot="select-item"], [data-slot="combobox-item"])[data-selected] { color: var(--gold-hi); }
 [data-slot="combobox-empty"][data-empty] { padding: var(--s-1) var(--s-3); color: var(--muted); }
 
-/* The box shared by text fields, dropdowns and the combobox: a prefix label, then the value. */
-.ui-field { display: flex; align-items: center; min-width: 0; height: var(--control-h); background: var(--well); border: 1px solid var(--edge); border-radius: var(--radius); color: var(--fg); }
-.ui-field:hover { border-color: var(--gold); }
-.ui-field:focus-within { outline: 1px solid var(--gold-hi); outline-offset: 1px; }
-.ui-field > label, .ui-field > [data-slot$="-label"] { flex: none; padding-left: var(--s-3); color: var(--parchment); font: var(--t-sm) var(--font-display); letter-spacing: var(--track); }
+/* The box shared by text fields, dropdowns and the combobox: a prefix label, then the value.
+   A sunk well cut into the page: shadowed at the top edge, lit at the bottom, and a gold glow
+   rising from the bottom while in use. Textarea and SegmentedControl use the same well. The
+   sides and bottom stay at --edge or brighter for 3:1. */
+.ui-field {
+  display: flex; align-items: center; min-width: 0; height: var(--control-h); color: var(--fg);
+  background: var(--grain), linear-gradient(180deg, #040404, #0a0908); border: 1px solid; border-color: #5a4329 var(--edge) #a5815a var(--edge); border-radius: var(--radius);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .85), 0 1px 0 rgba(236, 217, 166, .06);
+}
+.ui-field:hover { border-color: #5a4329 var(--edge) var(--gold) var(--edge); }
+.ui-field:focus-within { outline: 1px solid var(--gold-hi); outline-offset: 1px; border-color: var(--gold) var(--gold) var(--gold-hi) var(--gold); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .85), inset 0 -10px 16px -10px rgba(220, 194, 138, .22); }
+.ui-field > label, .ui-field > [data-slot$="-label"] { flex: none; padding-left: var(--s-3); color: var(--parchment); font: var(--t-sm) var(--font-display); letter-spacing: var(--track); text-shadow: 0 1px 0 #000; }
 .ui-field input { flex: 1; min-width: 0; height: 100%; padding: 0 var(--s-3) 0 var(--s-2); background: transparent; border: 0; outline: none; color: var(--fg); font: inherit; }
 .ui-field input::placeholder { color: var(--faint); }
 .ui-field .chev { flex: none; color: var(--muted); }

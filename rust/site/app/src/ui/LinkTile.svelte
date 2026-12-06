@@ -14,9 +14,10 @@
 </a>
 
 <style>
-  .lt { display: flex; align-items: center; gap: var(--s-3); min-width: 0; padding: var(--s-3); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius); color: var(--fg); text-decoration: none; }
-  .lt:hover { border-color: var(--gold); background: var(--panel-2); }
-  .ic { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: var(--well); border: 1px solid var(--line); color: var(--parchment); font: var(--t-lg) var(--font-display); }
+  /* A glass plate like the row cards; the icon sits in a sunk well. */
+  .lt { display: flex; align-items: center; gap: var(--s-3); min-width: 0; padding: var(--s-3); background: var(--grain), var(--glass); border: 1px solid; border-color: #a5815a var(--edge) #5a4329 var(--edge); border-radius: var(--radius); box-shadow: 0 0 0 1px #050403, var(--bevel); color: var(--fg); text-decoration: none; }
+  .lt:hover { border-color: var(--gold-hi) var(--gold) #8a6a3e var(--gold); background: radial-gradient(ellipse 60% 120% at 0% 50%, rgba(220, 194, 138, .08), transparent 70%), var(--grain), var(--glass); }
+  .ic { display: grid; place-items: center; flex: none; width: 32px; height: 32px; background: linear-gradient(180deg, #030303, #0a0908); border: 1px solid; border-color: #2a1f14 #3a2a18 #4e3a24 #3a2a18; box-shadow: inset 0 2px 4px rgba(0, 0, 0, .9); color: var(--parchment); font: var(--t-lg) var(--font-display); }
   .ic img { width: 22px; height: 22px; object-fit: contain; }
   .tx { display: grid; min-width: 0; line-height: 1.3; }
   b { font-weight: 600; overflow-wrap: anywhere; }

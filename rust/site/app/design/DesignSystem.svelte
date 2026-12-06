@@ -62,7 +62,7 @@
   import logo from '../../logo.png?url';
 
   const GROUPS: { id: string; name: string; parts: string[] }[] = [
-    { id: 'foundations', name: 'Foundations', parts: ['Colour', 'Type', 'Space'] },
+    { id: 'foundations', name: 'Foundations', parts: ['Colour', 'Type', 'Space', 'Materials'] },
     { id: 'actions', name: 'Actions', parts: ['Button', 'IconButton', 'CopyButton', 'TextLink'] },
     { id: 'inputs', name: 'Inputs', parts: ['TextField', 'Select', 'Combobox', 'SegmentedControl', 'Checkbox', 'CheckboxGroup', 'CheckboxTile', 'Textarea', 'Slider'] },
     { id: 'layout', name: 'Layout', parts: ['PageHeader', 'SectionHeading', 'Panel', 'CardGrid', 'Callout', 'Notice', 'Tabs'] },
@@ -72,6 +72,7 @@
     { id: 'feedback', name: 'Feedback', parts: ['EmptyState', 'ErrorState', 'Spinner', 'StatusDot', 'Badge', 'StatusMessage', 'ConfirmInline', 'Tooltip'] },
     { id: 'shell', name: 'Navigation', parts: ['TopBar', 'Brand', 'NavBar', 'NavLink', 'NavMenu', 'Strip'] },
     { id: 'overlays', name: 'Overlays', parts: ['Dialog', 'Drawer'] },
+    { id: 'pages', name: 'Sample pages', parts: ['HomePage', 'WishlistPage'] },
   ];
 
   const COLOURS: [string, string[]][] = [
@@ -83,6 +84,7 @@
     ['Rarity', ['--unique', '--rare', '--magic', '--normal']],
   ];
   const TYPE = ['--t-2xl', '--t-xl', '--t-lg', '--t-md', '--t-sm', '--t-xs'];
+  const GRAINS: [string, string][] = [['None', 'none'], ['--grain', 'var(--grain)']];
   const SPACE = ['--s-1', '--s-2', '--s-3', '--s-4', '--s-5', '--s-6', '--s-7'];
 
   // Sample state, so every control works on the page.
@@ -143,6 +145,31 @@
   <div class="spaces">{#each SPACE as s (s)}<div class="spc"><code>{s}</code><span style:width="var({s})"></span></div>{/each}</div>
 {/snippet}
 
+{#snippet materials()}
+  <div class="tokrow">
+    <span class="toklabel">Grain</span>
+    <div class="mats">{#each GRAINS as [n, g] (n)}<div class="mat"><span style:background="{g}, var(--glass)"></span><code>{n}</code></div>{/each}</div>
+  </div>
+  <div class="tokrow">
+    <span class="toklabel">Glass</span>
+    <div class="glassdemo"><i></i><div><code>--glass</code> over a lit backdrop</div><div class="solid"><code>--panel</code> (solid)</div></div>
+  </div>
+  <div class="tokrow">
+    <span class="toklabel">Metals</span>
+    <div class="mats">{#each ['--metal-gold', '--metal-bronze', '--rule-gold'] as m (m)}<div class="mat bar"><span style:background="var({m})"></span><code>{m}</code></div>{/each}</div>
+  </div>
+  <div class="tokrow">
+    <span class="toklabel">Bevel</span>
+    <div class="mats"><div class="mat"><span class="plate" style:box-shadow="var(--bevel)"></span><code>--bevel</code></div><div class="mat"><span class="plate sunk" style:box-shadow="var(--bevel-sunk)"></span><code>--bevel-sunk</code></div></div>
+  </div>
+  <div class="tokrow">
+    <span class="toklabel">Frames</span>
+    <div class="frames">
+      <div class="fr gold"><b>Gold frame</b><p>For focal points: the page title, a callout, a dialog.</p></div>
+      <div class="fr bronze"><b>Bronze frame</b><p>For a secondary focal piece. Plain rows stay flat.</p></div>
+    </div>
+  </div>
+{/snippet}
 {#snippet button()}
   <div class="row">
     <Button variant="primary">Get set up</Button>
@@ -205,15 +232,17 @@
   </PageHeader>
 {/snippet}
 {#snippet sectionheading()}
+  <SectionHeading text="Recently found" count={12} />
   <SectionHeading text="Build-enabling" count={4} tone="core" level={3} />
   <SectionHeading text="Body Armour" level={3} />
   <SectionHeading text="Nice to have" count={5} tone="nice" level={3} />
   <SectionHeading text="Recently found" level={3} />
 {/snippet}
 {#snippet panel()}
-  <div class="grid2">
+  <div class="grid2 roomy">
     <Panel><b>Plain</b><p class="note">Everyday content. Stays flat.</p></Panel>
-    <Panel variant="focal"><b>Focal</b><p class="note">Headers and the one thing a page is about. Ornament goes here later.</p></Panel>
+    <Panel variant="focal"><b>Focal</b><p class="note">The one thing a page is about. A metal rail and a bevel.</p></Panel>
+    <Panel variant="focal" title="Leaderboard" titleAlign="center" padding="sm" level={3}>{@render ladder()}</Panel>
     <Panel title="Weapon" padding="sm" level={3}><p class="note">With a title bar, like the gear guide.</p></Panel>
     <Panel title="Leaderboard" titleAlign="center" padding="sm" level={3}>{@render ladder()}</Panel>
   </div>
@@ -338,14 +367,17 @@
 {#snippet tip()}<p>Updated <Tooltip text="28 Nov 2026, 14:31">7 days ago</Tooltip>.</p>{/snippet}
 
 {#snippet barBrand()}<Brand href="#TopBar" name="Fat Ark" tagline="League Board" {logo} />{/snippet}
-{#snippet barNav()}
-  <NavBar label="TopBar example">
-  <NavLink href="#TopBar" current icon={homeI}>Home</NavLink>
-  <NavLink href="#TopBar" icon={heartI}>Wishlist</NavLink>
-  <NavMenu label="League" icon={leagueI} items={[{ href: '#TopBar', label: 'Leaderboard' }, { href: '#TopBar', label: 'Players' }, { href: '#TopBar', label: 'Builds' }]} />
-  <NavMenu label="Loot" icon={gemI} items={[{ href: '#TopBar', label: 'Showcase' }, { href: '#TopBar', label: 'Found uniques' }]} />
+{#snippet navLinks(at: string, label: string)}
+  <NavBar {label}>
+  <NavLink href="#TopBar" current={at === 'home'} icon={homeI}>Home</NavLink>
+  <NavLink href="#TopBar" current={at === 'wishlist'} icon={heartI}>Wishlist</NavLink>
+  <NavMenu label="League" icon={leagueI} items={[{ href: '#TopBar-leaderboard', label: 'Leaderboard' }, { href: '#TopBar-players', label: 'Players' }, { href: '#TopBar-builds', label: 'Builds' }]} />
+  <NavMenu label="Loot" icon={gemI} items={[{ href: '#TopBar-showcase', label: 'Showcase' }, { href: '#TopBar-found-uniques', label: 'Found uniques' }]} />
   </NavBar>
 {/snippet}
+{#snippet barNav()}{@render navLinks('home', 'TopBar example')}{/snippet}
+{#snippet sampleNav()}{@render navLinks('wishlist', 'Sample page')}{/snippet}
+{#snippet homeNav()}{@render navLinks('home', 'Sample home page')}{/snippet}
 {#snippet barEnd()}<StatusDot>Updated 7 days ago</StatusDot>{/snippet}
 {#snippet topbar()}
   <div class="bleed">
@@ -354,10 +386,69 @@
   </div>
 {/snippet}
 {#snippet brand()}<div class="row"><Brand href="#Brand" name="Fat Ark" tagline="League Board" {logo} /></div>{/snippet}
-{#snippet navbar()}<NavBar label="NavBar example"><NavLink href="#NavBar" current>Home</NavLink><NavLink href="#NavBar">Wishlist</NavLink><NavMenu label="League" items={[{ href: '#NavBar', label: 'Leaderboard' }, { href: '#NavBar', label: 'Players' }]} /></NavBar>{/snippet}
+{#snippet navbar()}<NavBar label="NavBar example"><NavLink href="#NavBar" current>Home</NavLink><NavLink href="#NavBar">Wishlist</NavLink><NavMenu label="League" items={[{ href: '#NavBar-leaderboard', label: 'Leaderboard' }, { href: '#NavBar-players', label: 'Players' }]} /></NavBar>{/snippet}
 {#snippet navlink()}<NavBar label="NavLink example"><NavLink href="#NavLink" current>Current</NavLink><NavLink href="#NavLink">Other</NavLink></NavBar>{/snippet}
-{#snippet navmenu()}<NavBar label="NavMenu example"><NavMenu label="League" items={[{ href: '#NavMenu', label: 'Leaderboard' }, { href: '#NavMenu', label: 'Players' }]} /><NavMenu label="Help" items={[{ href: '#NavMenu', label: 'New player', current: true }, { href: '#NavMenu', label: 'Resources' }]} /></NavBar>{/snippet}
+{#snippet navmenu()}<NavBar label="NavMenu example"><NavMenu label="League" items={[{ href: '#NavMenu-leaderboard', label: 'Leaderboard' }, { href: '#NavMenu-players', label: 'Players' }]} /><NavMenu label="Help" items={[{ href: '#NavMenu-new-player', label: 'New player', current: true }, { href: '#NavMenu-resources', label: 'Resources' }]} /></NavBar>{/snippet}
 {#snippet strip()}<div class="bleed"><Strip>1.0 launches in <span class="strip-value">6d 0h 54m 27s</span></Strip></div>{/snippet}
+
+{#snippet homepage()}
+  <div class="bleed">
+    <TopBar brand={barBrand} nav={homeNav} end={barEnd} />
+    <Strip>1.0 launches in <span class="strip-value">6d 0h 54m 27s</span></Strip>
+    <div class="sample home">
+      <div class="h-centre">
+        <PageHeader title="Quick start">{#snippet help()}Everything you need to play with Fat Ark.{/snippet}</PageHeader>
+        <div class="stack">
+          <Callout title="Join our Discord" text="Get set up in a couple of minutes." action={dialog} />
+          <Callout title="New to POE? Start with this" text="Beginner builds, what gear to keep and tips." action={guide} />
+        </div>
+        <SectionHeading text="Join the private league" />
+        <div class="stack sm">
+        <CopyField text="https://example.com/fat-ark-private-league" what="invite link" />
+        <StepList steps={[{ key: 'invite', text: 'Open the invite link and accept it.' }, { key: 'make', text: 'Make a new character.' }, { key: 'league', text: 'Choose the Fat Ark private league for that character.' }]} />
+        </div>
+        <SectionHeading text="Using the Discord bot" />
+        {@render tabs()}
+      </div>
+      <div class="h-left"><Panel variant="focal" title="Leaderboard" titleAlign="center" padding="sm">{@render ladder()}</Panel></div>
+      <div class="h-right">
+        <SectionHeading text="Recently found" level={3} />
+        <FeedList>
+          <FeedEntry name="Lavianga's Spirits" img={null} meta={'The Director \u{b7} 7 days ago'} onopen={() => {}} />
+          <FeedEntry name="Blood of the Warrior" img={null} meta={'The Director \u{b7} 7 days ago'} />
+          <FeedEntry name="The Unbreakable Will of the Ancestors" img={null} meta={'Bartholomew Longname-Smythe \u{b7} just now'} />
+        </FeedList>
+      </div>
+    </div>
+  </div>
+{/snippet}
+{#snippet wishlistpage()}
+  <div class="bleed">
+    <TopBar brand={barBrand} nav={sampleNav} end={barEnd} />
+    <div class="sample">
+      <PageHeader title="Wishlist">
+        {#snippet help()}Found one? Paste in <Code>#found-uniques</Code>.{/snippet}
+        {#snippet actions()}
+          <SegmentedControl label="Tier" items={[{ value: 'all', label: 'All' }, { value: 'core', label: 'Build-enabling' }, { value: 'nice', label: 'Nice to have' }]} value={tier} onchange={(v) => (tier = v)} />
+          <Select label="Slot" items={SLOTS} value={slot} onchange={(v) => (slot = v)} />
+        {/snippet}
+      </PageHeader>
+      <SectionHeading text="Build-enabling" count={4} tone="core" />
+      <SectionHeading text="Belt" level={3} />
+      <CardGrid>
+        <ItemCard name="Headhunter" base="Heavy Belt" img={null} showSlot={false} onopen={() => (drawerOpen = true)}><PlayerChip name="The Director" color={C.witch} /></ItemCard>
+        <ItemCard name="Mageblood" base="Utility Belt" img={null} showSlot={false} onopen={() => {}}><PlayerChip name="Lar Ping" color={C.mercenary} /><PlayerChip name="Bartholomew" color={C.monk} /></ItemCard>
+      </CardGrid>
+      <SectionHeading text="Body Armour" level={3} />
+      <CardGrid>
+        <ItemCard name="Temporalis" base="Silk Robe" img={null} showSlot={false} onopen={() => {}}><PlayerChip name="The Director" color={C.witch} /></ItemCard>
+        <ItemCard name="The Unbreakable Will of the Ancestors" base="Full Plate" img={null} showSlot={false} onopen={() => {}}><PlayerChip name="Lar Ping" color={C.mercenary} /></ItemCard>
+      </CardGrid>
+      <SectionHeading text="Nice to have" count={3} tone="nice" />
+      {@render table()}
+    </div>
+  </div>
+{/snippet}
 
 {#snippet dialog()}
   <Dialog title="Get set up" trigger="Get set up">
@@ -422,6 +513,7 @@
     {@render spec('Colour', 'Charcoal and black with antique gold. Crimson only for danger and life, cold blue only for mana.', colour)}
     {@render spec('Type', 'One small-caps serif for anything you scan, one plain serif for anything you read.', type)}
     {@render spec('Space', 'A 4px-based scale. Corners are square everywhere (--radius: 0).', space)}
+    {@render spec('Materials', 'Grain, see-through panels, metal gradients, bevels and frames. Components build their flair from these.', materials)}
   </section>
   <section id="actions">
     <h2 class="group">Actions</h2>
@@ -505,6 +597,11 @@
     {@render spec('Dialog', 'A popup over the page for a short task.', dialog)}
     {@render spec('Drawer', 'A panel from the side with an item\u{2019}s details.', drawer)}
   </section>
+  <section id="pages">
+    <h2 class="group">Sample pages</h2>
+    {@render spec('HomePage', 'The home page built from the components: leaderboard, quick start and recent finds.', homepage)}
+    {@render spec('WishlistPage', 'The Wishlist page built from the components, to judge them together.', wishlistpage)}
+  </section>
 {/snippet}
 
 <div class="ds">
@@ -552,9 +649,18 @@
   .narrow { max-width: 360px; margin-top: var(--s-3); }
   .narrow.wide { max-width: 520px; margin-top: 0; }
   .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; gap: var(--s-3); }
+  .roomy { gap: var(--s-6); padding: var(--s-3); }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-3); }
   .feed { display: grid; gap: var(--s-3); margin: 0; padding: 0; max-width: 320px; }
   .bleed { border: 1px solid var(--line); }
+  .sample { padding: var(--s-5) var(--s-5) var(--s-6); }
+  .home { display: grid; grid-template-columns: 230px minmax(0, 1fr) 260px; grid-template-areas: "left centre right"; align-items: start; gap: var(--s-5); }
+  .h-centre { grid-area: centre; min-width: 0; }
+  .h-left { grid-area: left; }
+  .h-right { grid-area: right; min-width: 0; }
+  .h-right :global(h3) { margin-top: 0; }
+  @media (max-width: 1100px) { .home { grid-template-columns: minmax(0, 1fr); grid-template-areas: "centre" "left" "right"; } }
+  @media (max-width: 767px) { .sample { padding: var(--s-4) var(--s-3) var(--s-5); } }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s-2); max-width: 680px; }
   .poster { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); text-align: left; }
   .poster span { flex: 1; min-width: 0; line-height: 1.25; }
@@ -571,6 +677,22 @@
   .spaces { display: grid; gap: var(--s-2); }
   .spc { display: grid; grid-template-columns: 70px auto; align-items: center; gap: var(--s-3); }
   .spc span { height: 10px; background: var(--bronze); }
+  .mats { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+  .mat { display: grid; gap: 4px; width: 150px; }
+  .mat > span { height: 90px; border: 1px solid var(--line-2); }
+  .mat.bar > span { height: 14px; border: 0; }
+  .mat code, .glassdemo code { color: var(--faint); font: var(--t-xs) var(--font-mono); }
+  .plate { background: var(--raised); }
+  .plate.sunk { background: var(--well); }
+  .glassdemo { position: relative; display: flex; gap: var(--s-3); padding: var(--s-4); max-width: 520px; }
+  .glassdemo i { position: absolute; inset: 0; background: linear-gradient(110deg, #3a2a16 0 30%, #5a1418 30% 55%, #1d2c44 55%); }
+  .glassdemo div { position: relative; flex: 1; padding: var(--s-4) var(--s-3); background: var(--grain), var(--glass); border: 1px solid var(--line); }
+  .glassdemo .solid { background: var(--panel); }
+  .frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s-5); max-width: 620px; padding: 4px; }
+  .fr { padding: var(--s-4) var(--s-5); background: var(--grain), var(--glass-2); border: var(--rail-width) solid; border-color: var(--rail-color); box-shadow: var(--rail-shadow), var(--bevel); }
+  .fr.bronze { border-color: #9a7a52 #7a5c3a #4e3a24 #7a5c3a; }
+  .fr b { color: var(--gold-hi); font: 400 var(--t-lg) var(--font-display); letter-spacing: var(--track); }
+  .fr p { margin: var(--s-1) 0 0; color: var(--fg); }
   @media (max-width: 860px) {
     .ds { grid-template-columns: minmax(0, 1fr); }
     .index { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }

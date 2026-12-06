@@ -137,10 +137,11 @@
 </div>
 
 <style>
-  .brow { padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-left: 2px solid var(--cc); background: var(--panel); }
+  /* A glass plate with a cast bar in the class colour down the left, as for PlayerRow. */
+  .brow { padding: var(--s-2) var(--s-3) var(--s-2) calc(var(--s-3) + 3px); border: 1px solid; border-color: #4e3a24 #3a2a18 #2a1f14 #050403; background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 70%, #fff), var(--cc) 35%, color-mix(in srgb, var(--cc) 55%, #000)) 0 0 / 3px 100% no-repeat, var(--grain), var(--glass); box-shadow: 0 0 0 1px #050403, var(--bevel); }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
   .what { display: grid; flex: 1 1 180px; min-width: 0; line-height: 1.35; }
-  .what b { color: var(--gold-hi); font: 400 var(--t-md)/1.3 var(--font-display); letter-spacing: var(--track); overflow-wrap: anywhere; }
+  .what b { color: var(--gold-hi); font: 400 var(--t-md)/1.3 var(--font-display); letter-spacing: var(--track); overflow-wrap: anywhere; text-shadow: 0 1px 0 #000; }
   .what small { color: var(--muted); font-size: var(--t-sm); }
   .asc { color: color-mix(in srgb, var(--cc) 40%, var(--muted)); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-left: auto; }

@@ -319,7 +319,7 @@ tests.
           "Site" landmarks).
     - Overruled: removing Drawer's beta.17 function binding (seen in a real browser, not in
       jsdom; keep it); building TextLink and Brand on Button for agents (plain links are fine).
-- [~] Fix round 2 plus upstream catch-up, by scoped subagents (same ownership as round 1). Me:
+- [x] Fix round 2 plus upstream catch-up, by scoped subagents (same ownership as round 1). Me:
       tokens.css header comment, setup.ts popover line, design page updates. BuildRow waits
       until CheckboxGroup, ConfirmInline and Badge land, since it's built from them.
   - [x] Round 2 child B (items and data + upstream cards): done and verified (12 test files,
@@ -470,25 +470,85 @@ Changes to existing components:
 No component change: auto-refresh every 30 s, the Discord box subtitle removal (Callout text is
 optional), two help lines removed from My page.
 
-## Phase 3: flair, one component at a time `[ ]`
+## Phase 3: flair, one component at a time `[x]`
+
+Spectral now comes from `design/fonts/` (latin woff2, OFL) instead of Google Fonts: the
+Google stylesheet stalled headless screenshots, and the live CSP (`font-src 'self'`) would block
+it anyway. Phase 4 has to ship Spectral the same way (inline in `app.css` or publish the files).
+Screenshots: `~/scratch/2026-12-05-grim-design/cdp-shot.mjs <url> <out> [selector] [scale]`
+waits for the element and fonts over CDP; the old `--screenshot` flag came out blank at random.
 
 For each component: propose the flair, show it on the design page (screenshot), get Eric's
 okay, then lock it in. Order, foundations first since others build on them:
 
-1. [ ] Tokens: panel translucency, grain texture (inline SVG noise), bevel shadows, metal
-       gradients.
-2. [ ] Panel (plain stays flat; focal gets the bevelled frame and crest)
-3. [ ] Button (metal frame, spaced caps; primary, secondary, ghost, danger)
-4. [ ] PageHeader (title plaque, flourish under the title)
-5. [ ] SectionHeading (rule after the label)
-6. [ ] Callout (focal frame, crest)
-7. [ ] TopBar, Brand, NavLink, NavMenu, Strip
-8. [ ] Inputs: TextField, Select, Combobox, SegmentedControl, Checkbox, Textarea, Slider
-9. [ ] Tabs, Dialog, Drawer, Tooltip
-10. [ ] Items: ItemCard, ItemThumb, ItemTooltip, FeedEntry, ItemName
-11. [ ] Players: Avatar, PlayerChip, PlayerRow, PlayerCard
-12. [ ] Data and feedback: DataTable, Meter, LinkTile, CopyField, StepList, Notice, EmptyState,
-        ErrorState, Spinner, StatusDot, Code, Kbd
+1. [x] Tokens: panel translucency, grain texture (inline SVG noise), bevel shadows, metal
+       gradients. Drafted in `tokens.css` (`--glass`, `--glass-2`, `--grain`, `--mottle`,
+       `--metal-gold`, `--metal-bronze`, `--rule-gold`, `--bevel`, `--bevel-sunk`, `--rail-*`)
+       plus the page backdrop on `html`; shown under Foundations > Materials. Eric kept the
+       default grain strength (2026-12-05).
+2. [x] Panel: plain stays flat (glass and grain); focal gets the metal rail and bevel, no
+       corner pieces (Eric rejected every corner ornament); centred title keeps the gold rule.
+3. [x] Button: a dark metal plate (`--bevel`, sunk on press) in a thin frame lit from above,
+       with a black hairline outside and engraved caps. Primary wears the gold rail; secondary
+       bronze, turning gold with a warm glow on hover; ghost frameless; danger a crimson frame on
+       a dark red plate. Eric picked this over cast metal, cut corners and a double rule
+       (2026-12-06; mockups in `~/scratch/2026-12-05-grim-design/mock-btn/`).
+4. [x] PageHeader: engraved title (the `--metal-gold` fill clipped to the letters, sized per
+       line, dark cut above and a faint lit edge below) over an engraved gold rule fading right.
+       Eric rejected the image-art bar and plaque (2026-12-06; kept in
+       `~/scratch/2026-12-05-grim-design/flair-backup/`) and approved this. Also fixed a phone
+       bug: in the stacked layout the title block's 280px flex basis became a 280px height.
+5. [x] SectionHeading: a cast-metal diamond (gold; smaller and bronze on h3), the label and
+       count, then an engraved rule fading right. Eric picked it over a plain rule, centred
+       rules and an underline, after seeing them on the sample Wishlist page (2026-12-06).
+   Added `Sample pages > WishlistPage` to the design page: the real Wishlist layout built from
+   the components, for judging later pieces in context.
+6. [x] Callout: lit from above. A gold rule along the top edge with a faint warm glow under
+       it, glass and grain in a quiet bronze frame, and an engraved title; no crest. Eric picked
+       it over the focal rail, a gold side bar and a title plate, on the sample Home page
+       (2026-12-06; `Sample pages > HomePage` was added for it). The gold rail stays with
+       focal panels, so a page has one gold-framed focal point.
+7. [x] TopBar, Brand, NavLink, NavMenu, Strip: an iron top bar with grain and an engraved
+       gold rule along its foot; the site name engraved in gold metal; the open page in gold
+       with a soft glow over a rule fading both ways, a cast-gold diamond at its centre (the
+       section headings' diamond); the dropdown lit from above like a Callout; the countdown
+       strip a sunk black channel with the value engraved. Eric picked this over an underline,
+       a tab plate and a heavier foot (2026-12-06). Also fixed the design page's sample menus,
+       which never opened: their links shared one href, and NavMenu keys links by href.
+8. [x] Inputs: sunk wells (`.ui-field` in tokens.css, Textarea, SegmentedControl): shadowed
+       top edge, lit bottom edge, a gold glow rising from the bottom in use; sides and bottom
+       stay at --edge or brighter for 3:1. Checkboxes sunk, ticked in lit gold; tiles are glass
+       plates; the slider a sunk channel with a cast-gold fill and diamond; dropdown lists a
+       grained plate with a plain bronze edge. Eric picked this over raised plates and an
+       underline (2026-12-06), but rejected the picked segment's raised plate with a gold lip
+       and the gold line atop dropdown lists; the picked segment is now gold text in a soft
+       glow. Eric kept it that way (no rule or diamond under it) and kept the nav dropdown's gold
+       top line, so only the nav menu has one.
+9. [x] Tabs, Dialog, Drawer, Tooltip: an open dialog wears the gold rail (it's the focal point
+       while open); the drawer has the rail down its inner edge. Both put the title on a dark
+       bevelled band over a gold rule, engraved gold (a unique's name keeps its rarity colour),
+       over a vignetted backdrop. Tabs: a glass panel with a sunk tab row, the open tab marked
+       like the nav's open page. Tooltips keep the dropdown list's look. Eric picked the title
+       band over a plain rule and a lit-from-above frame (2026-12-06). The sample pages now open
+       the real dialog (Get set up) and drawer (Headhunter), and show the bot-command tabs.
+10. [x] Items: the in-game tooltip, finished. Cards and tooltips get a rarity frame with a
+        black hairline outside and a header glowing faintly in the rarity colour from the top;
+        an open card lights up in its colour on hover; separators carry a small rarity diamond.
+        Picture wells are sunk with a faint light behind the item; row cards are glass plates;
+        item names glow faintly in their own colour (normal items stay plain). Eric picked this
+        over a bronze frame and a header plate (2026-12-06).
+11. [x] Players: square avatars (Eric's pick over round and diamond, 2026-12-06; this settles
+        the open avatar-shape question), sunk and ringed in the class colour. PlayerRow,
+        PlayerCard and BuildRow are glass plates with a cast class-colour bar down the left;
+        levels and card names engraved gold; leaderboard dividers engraved; top-three ranks
+        glow; chips are small class-tinted plates.
+12. [x] Data and feedback: a glass DataTable with engraved row lines and a sunk header
+        channel (group rows sunk too); meters as sunk channels with a cast-metal fill; LinkTile
+        glass plates with a sunk icon well; sunk CopyField and Code; raised metal Kbd caps; step
+        numbers on cast-gold diamonds; IconButton matching the secondary Button; lit badges;
+        glowing status marks and spinner; a sunk dashed EmptyState; ErrorState and
+        ConfirmInline framed like a danger Button; Notice lit from above (gold, or crimson for
+        danger). Eric picked this over a raised header band and side-bar notices (2026-12-06).
 
 Images from Codex (only what CSS can't draw): title-plaque crest, a figure or statue piece for
 the top bar, corner ornaments for focal frames, a stone or leather texture. Original artwork
@@ -507,11 +567,57 @@ only; nothing copied from a game. For each one:
    noise makes huge SVGs. Keep any raster under ~20 KB (WebP or PNG) and inline it.
 5. Inline it (see Constraints) and note its size here.
 
+Ornament log (2026-12-05):
+
+- `delegate_task` can't reach Codex: the delegate-policy hook reroutes every child to DeepSeek,
+  which has no image tool. Eric okayed running `codex exec` directly (prompts and outputs in
+  `~/scratch/2026-12-05-grim-design/gen-prompt.md`, `gen2-prompt.md`).
+- Round 1 (flat gold vector pieces, traced with vtracer + svgo to 6-16 KB SVGs): rejected by
+  Eric as clip-art. Asked for Path of Exile inspiration.
+- Round 2: brief described PoE's in-game UI style in words (sculpted cast and hammered metal,
+  blackened iron and bronze, worn gold edges, rivets, thorned Gothic forms, lit relief),
+  original designs only, on flat magenta for keying. Much closer. These stay raster: keyed
+  out with numpy (magenta distance to alpha, despill), cropped, WebP at 2x (corners 240px
+  ~6 KB, crests 400px ~10 KB, dividers 1200px ~10-14 KB). Trial on the design page
+  (`design/trial/`, Foundations > Ornaments). Eric rejected these too and asked for them to be
+  rebuilt in code instead of images.
+- Round 3: `src/ui/Ornament.svelte` draws them in inline SVG (`kind` corner, crest or
+  divider): gradient bronze, gold and iron bodies, a black drop shadow and rivets, ids from
+  `$props.id()`. Panel focal uses four corners (mirrored with transforms); a centred title
+  gets the crest between two thin rules. Focal panels need at least 16px around them for the
+  corners.
+- Round 4 ("make them better"; "don't like how they blend with the borders"): a `cast` SVG
+  filter (specular light from the top left, fine grit, hard drop shadow); a skull boss on the
+  corners and a skull on a Gothic shield with feathered wings for the crest. The focal frame
+  is now a ~6px metal rail (`--rail-width`, `--rail-color`, `--rail-shadow` in tokens,
+  replacing `--frame-shadow`), and corners are riveted brackets as wide as the rail ending in
+  a collar, so they sit on the rail instead of fading into a hairline. Rejected ("these suck").
+- Round 5 (Eric chose "Codex with references"): references are original Path of Exile
+  screenshots from interfaceingame.com (`~/scratch/.../refs/`). Lesson from them: the game
+  puts ornament on the header plaque (iron bar, end rosettes, medallion with acanthus
+  scrolls, gold-edged title plaque), not on panel corners; borders stay thin. Codex got four
+  crops via `codex exec -i` and a brief to match material and craft with its own designs:
+  crest, plaque (9-slice), endcap, wings, 2 variants each. Assembled in `design/trial/` as
+  a header (plaque stretches with `border-image`). WebP sizes: endcaps 6-7 KB, plaques
+  12-13 KB, crests 37-43 KB and wings 40-54 KB at 2x (to shrink before shipping).
+  Eric: a gap showed between crest and plaque; fixed by putting the crest in front with its
+  scrolls on the plaque's edge (a first try hid half the medallion; check zoomed shots).
+  Then "the crest is too much": picked option A, no crest: iron bar, end caps and the
+  plaque, with the plaque centred on the bar. Eric okayed set 1's plaque, on page titles only.
+- Built: `PageHeader` is now the iron bar with end caps and the title on the plaque (a
+  9-slice `border-image`), help and actions centred under it. Art lives in `src/ui/art/`
+  (`plaque.webp` 13 KB, `endcap.webp` 7 KB) and is imported with `?url&inline`, so it ships
+  as data URLs inside app.js (checked in dev: the `<img>` src is `data:image/webp`). On
+  phones the title drops to 15px so long names stay on two lines; more lines would stretch
+  the plaque's scrolled ends. The SVG `Ornament` component, the trial folder, the wings and
+  the crests are gone; Panel focal keeps the rail without corner pieces and a centred
+  title keeps the fading gold rule.
+
 Open questions for Eric (ask when the step comes up):
 
 - Avatars: round portraits, or square with a frame like everything else?
 - Anything else that mana blue should mark?
-- Grain strength.
+- Grain strength: settled, the default `--grain`.
 
 ## Phase 4: move the pages over `[ ]`
 

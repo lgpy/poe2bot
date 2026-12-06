@@ -15,6 +15,6 @@
 <style>
   .sd { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--muted); font-size: var(--t-sm); white-space: nowrap; }
   .sd::before { content: ""; width: 6px; height: 6px; flex: none; transform: rotate(45deg); background: var(--faint); }
-  .ok::before { background: var(--ok); }
-  .bad::before { background: var(--bad); }
+  .ok::before { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .bad::before { background: var(--bad); box-shadow: 0 0 6px var(--bad); }
 </style>

@@ -16,7 +16,7 @@
   :global(.ui-sp) { display: inline-flex; align-items: center; gap: var(--s-3); color: var(--muted); font: var(--t-sm) var(--font-display); letter-spacing: var(--track); }
   :global(.ui-sp-label) { color: inherit; font: inherit; letter-spacing: inherit; }
   :global(.ui-sp-track) { display: grid; flex: none; place-items: center; width: 10px; height: 10px; }
-  :global(.ui-sp-mark) { width: 100%; height: 100%; border: 1px solid var(--gold); transform: rotate(45deg); }
+  :global(.ui-sp-mark) { width: 100%; height: 100%; border: 1px solid var(--gold-hi); box-shadow: 0 0 6px rgba(220, 194, 138, .4), inset 0 0 4px rgba(220, 194, 138, .3); transform: rotate(45deg); }
   @media (prefers-reduced-motion: no-preference) {
     :global(.ui-sp-mark) { animation: turn 1.2s var(--ease) infinite; }
     @keyframes turn { to { transform: rotate(405deg); } }

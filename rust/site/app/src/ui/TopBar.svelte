@@ -16,7 +16,12 @@
 </header>
 
 <style>
-  .tb { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); padding: var(--s-3) var(--s-5); background: var(--bg); border-bottom: 1px solid var(--bronze); }
+  /* An iron plate with grain, an engraved gold rule along its foot (a black line under it). */
+  .tb {
+    position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); padding: var(--s-3) var(--s-5);
+    background: var(--grain), linear-gradient(180deg, #1c1915, #0e0d0c); border-bottom: 2px solid; border-image: var(--rule-gold) 1;
+    box-shadow: inset 0 1px 0 rgba(236, 217, 166, .06), 0 1px 0 #000, 0 6px 16px rgba(0, 0, 0, .5);
+  }
   .brand { display: flex; align-items: center; gap: var(--s-3); }
   .nav { display: flex; flex-wrap: wrap; align-items: center; flex: 1; min-width: 0; }
   .end { display: flex; align-items: center; gap: var(--s-3); }
