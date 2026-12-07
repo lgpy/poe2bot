@@ -39,7 +39,7 @@
       <tr class="item" onclick={(e) => pressRow(e, item)}>
         <td class="u"><span class="cell"><ItemThumb src={item.img} size="sm" /><ItemName name={item.item} onclick={() => app.openDetails(item.idx)} /></span></td>
         {#if !grouped}<td class="s muted">{slotLabel(item.slot)}</td>{/if}
-        <td class="w"><WanterNames wanters={item.wanters} /></td>
+        <td class="w"><WanterNames wanters={item.wanters} plain /></td>
       </tr>
     {/each}
   </DataTable>
@@ -49,6 +49,8 @@
   .ntable :global(tr.item) { cursor: pointer; }
   .ntable :global(tr.item:hover) { background: linear-gradient(90deg, rgba(220, 194, 138, .06), transparent 70%); }
 
+  .ntable :global(td.w) { color: var(--muted); font-size: var(--t-md); }
+
   /* On a phone the rows become tappable: picture, name, then "slot . wanted by", and a chevron. */
   @media (max-width: 767px) {
     .ntable :global(table), .ntable :global(tbody) { display: block; min-width: 0 !important; }
@@ -56,11 +58,14 @@
     .ntable :global(tr.item) { display: grid; grid-template-columns: 32px auto minmax(0, 1fr) 16px; grid-template-rows: auto auto; column-gap: var(--s-3); align-content: center; min-height: 58px; padding: var(--s-2) var(--s-3); border-bottom: 1px solid #2a1f14; }
     .ntable :global(tr.item:last-child) { border-bottom: 0; }
     .ntable :global(tr.item td) { display: block; padding: 0; border: 0; min-width: 0; box-shadow: none; }
-    .ntable :global(td.u), .ntable :global(.u .cell) { display: contents; }
-    .ntable :global(.u .ui-th) { grid-column: 1; grid-row: 1 / 3; align-self: center; }
-    .ntable :global(.u .ui-name) { grid-column: 2 / 4; grid-row: 1; }
+    /* The picture and name share the top line; the name spans the row. A td can't take
+       display: contents (Chrome keeps it a table cell), so the cell itself is the grid. */
+    .ntable :global(tr.item td.u) { display: grid; grid-column: 1 / -1; grid-row: 1; grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--s-3); align-items: center; }
+    .ntable :global(.u .cell) { display: contents; }
+    .ntable :global(.u .ui-th) { grid-column: 1; grid-row: 1; align-self: center; }
+    .ntable :global(.u .ui-name) { grid-column: 2; grid-row: 1; min-width: 0; }
     .ntable :global(td.s) { grid-column: 2; grid-row: 2; font-size: var(--t-xs); white-space: nowrap; }
-    .ntable :global(td.w) { grid-column: 3; grid-row: 2; margin-left: calc(-1 * var(--s-2)); color: var(--muted); font-size: var(--t-xs); overflow-wrap: anywhere; }
+    .ntable :global(td.w) { grid-column: 3; grid-row: 2; margin-left: calc(-1 * var(--s-2)); font-size: var(--t-sm); overflow-wrap: anywhere; }
     .ntable :global(td.w)::before { content: "\00B7  "; white-space: pre; }
     .ntable :global(tr.item)::after { content: "\203A"; grid-column: 4; grid-row: 1 / 3; align-self: center; color: var(--faint); font-size: 22px; line-height: 1; }
     .ntable :global(td a) { pointer-events: none; }
