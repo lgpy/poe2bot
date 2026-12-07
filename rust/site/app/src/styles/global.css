@@ -9,22 +9,21 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 /* A view's heading takes focus on arrival, so screen readers start there; it needs no ring. */
 h1:focus:not(:focus-visible), h2:focus:not(:focus-visible) { outline: none; }
 
-.shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "found"; grid-template-rows: auto 1fr; align-items: stretch; min-height: calc(100vh - var(--head, 67px)); }
+.shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "found" "footer"; grid-template-rows: auto 1fr auto; align-items: stretch; min-height: calc(100vh - var(--head, 67px)); }
 main { grid-area: main; min-width: 0; position: relative; padding: 28px 32px 48px; }
-body[data-page="home"] .shell { grid-template-areas: "main"; grid-template-rows: auto; }
+body[data-page="home"] .shell { grid-template-areas: "main" "footer"; grid-template-rows: 1fr auto; }
 body[data-page="home"] main { padding: 0 0 32px; }
-body[data-page="home"] footer.note { margin: 0 32px; }
 @media (min-width: 1100px) {
-  .shell { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main found"; grid-template-rows: auto; }
-  body[data-page="home"] .shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
+  .shell { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "main found" "footer found"; grid-template-rows: 1fr auto; }
+  body[data-page="home"] .shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "footer"; grid-template-rows: 1fr auto; }
 }
-footer.note { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--faint); font-size: var(--t-xs); }
+footer.note { grid-area: footer; margin: 0 32px; padding: 14px 0 24px; border-top: 1px solid var(--line); color: var(--faint); font-size: var(--t-xs); }
 footer.note a { color: var(--muted); }
 footer.note a:hover { color: var(--parchment); }
 @media (max-width: 767px) {
-  .shell { grid-template-rows: auto auto; min-height: 0; }
-  body[data-page="home"] footer.note { margin: 0 16px; }
+  .shell { grid-template-rows: auto auto auto; min-height: 0; }
   body:not([data-page="home"]) main { padding: 20px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px)); }
+  footer.note { margin: 0 16px; padding-bottom: 20px; }
 }
 
 /* Class colours (the same as CLASS_COLORS in src/ui/colors.ts): --cc is a row's class accent. */

@@ -88,7 +88,6 @@
 
 <div class="shell">
   <main bind:this={main}>
-    <Updated phone />
     {#if router.current.page === 'home'}
       <Home />
     {:else if router.current.page === 'guide'}
@@ -116,9 +115,9 @@
     {:else}
       <Resources />
     {/if}
-    <footer class="note">Data: <a href="https://www.poe2wiki.net" target="_blank" rel="noopener noreferrer">poe2wiki.net</a></footer>
   </main>
   <RecentlyFound />
+  <footer class="note">Data: <a href="https://www.poe2wiki.net" target="_blank" rel="noopener noreferrer">poe2wiki.net</a><Updated phone /></footer>
 </div>
 
 <ItemDrawer
