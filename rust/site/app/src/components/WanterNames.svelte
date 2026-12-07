@@ -8,8 +8,9 @@
 
   interface Props {
     wanters: Wanter[];
+    plain?: boolean;
   }
-  let { wanters }: Props = $props();
+  let { wanters, plain = false }: Props = $props();
 
   const app = useApp();
   const sorted = $derived(
@@ -20,9 +21,9 @@
   );
 </script>
 
-<!-- Each name is a chip in the colour of the class on their newest build; bronze without one. -->
-{#each sorted as { key, row }, i (key)}{i ? ' ' : ''}{@const cls = app.data ? classAt(app.data, row.id, null) : ''}<PlayerChip
+{#each sorted as { key, row }, i (key)}{i ? (plain ? ', ' : ' ') : ''}{@const cls = app.data ? classAt(app.data, row.id, null) : ''}<PlayerChip
     name="{row.p}{row.rem > 1 ? ` \u{d7}${row.rem}` : ''}"
+    {plain}
     color={classColor(cls)}
     href={playerHref(row.id) ?? undefined}
   />{/each}

@@ -65,13 +65,13 @@
     <EmptyState text="No matches." />
   {:else}
     <div class="ftable">
-      <DataTable heads={[{ key: 'unique', label: 'Unique' }, { key: 'who', label: 'Found by' }, { key: 'when', label: 'When' }]}>
+      <DataTable heads={[{ key: 'unique', label: 'Unique' }, { key: 'who', label: 'Found by' }, { key: 'when', label: 'When' }]} stack>
         {#each rows as { key, row } (key)}
           {@const cls = classAt(data, row.id, row.at)}
           <tr class={ccClass(cls)} title={cls || undefined}>
-            <td><span class="item"><ItemThumb src={row.img} size="sm" />{#if row.wiki}<ItemName name={row.name} href={row.wiki} />{:else}<ItemName name={row.name} />{/if}</span></td>
-            <td><span class="finder"><Avatar src={data.avatars.get(row.id) ?? null} name={nameOf(data, row.id)} size={26} color={classColor(cls)} decorative /><PlayerLink id={row.id} name={nameOf(data, row.id)} /></span></td>
-            <td>
+            <td class="title"><span class="item"><ItemThumb src={row.img} size="sm" />{#if row.wiki}<ItemName name={row.name} href={row.wiki} />{:else}<ItemName name={row.name} />{/if}</span></td>
+            <td class="sub"><span class="finder"><Avatar src={data.avatars.get(row.id) ?? null} name={nameOf(data, row.id)} size={26} color={classColor(cls)} decorative /><PlayerLink id={row.id} name={nameOf(data, row.id)} /></span></td>
+            <td class="sub">
               {#if row.at !== null}
                 <time datetime={new Date(row.at).toISOString()} title={new Date(row.at).toLocaleString()}>{when(row.at)}</time>
               {/if}
@@ -90,15 +90,9 @@
   .finder :global(a) { color: var(--fg); text-decoration: none; }
   .finder :global(a:hover) { color: var(--gold-hi); text-decoration: underline; text-underline-offset: 3px; }
   time { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  /* A row takes the colour of the class its finder was playing: a cast bar down its first cell. */
-  .ftable :global(tr[class*="cc-"] > td:first-child) {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 70%, #fff), var(--cc) 35%, color-mix(in srgb, var(--cc) 55%, #000)) 0 0 / 3px 100% no-repeat, radial-gradient(ellipse 50% 120% at 0% 50%, color-mix(in srgb, var(--cc) 14%, transparent), transparent 75%);
-  }
   @media (max-width: 767px) {
-    .finder { gap: 6px; }
-    .ftable :global(td) { padding: 4px 8px; height: 52px; }
-    .ftable :global(th) { padding-inline: 8px; }
-    .ftable :global(td a) { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
-    time { white-space: normal; font-size: var(--t-xs); }
+    .ftable :global(td.title .ui-name) { font-size: 17px; justify-self: start; }
+    .finder :global(.ui-av) { display: none; }
+    .finder :global(a) { color: var(--muted); }
   }
 </style>

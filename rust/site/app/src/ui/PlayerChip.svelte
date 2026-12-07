@@ -3,14 +3,15 @@
     name: string;
     color?: string;
     href?: string;
+    plain?: boolean;
   }
-  let { name, color, href }: Props = $props();
+  let { name, color, href, plain = false }: Props = $props();
 </script>
 
 {#if href}
-  <a class="pc" {href} style:--cc={color ?? 'var(--edge)'}>{name}</a>
+  <a class="pc" data-plain={plain ? '' : undefined} {href} style:--cc={color ?? 'var(--edge)'}>{name}</a>
 {:else}
-  <span class="pc" style:--cc={color ?? 'var(--edge)'}>{name}</span>
+  <span class="pc" data-plain={plain ? '' : undefined} style:--cc={color ?? 'var(--edge)'}>{name}</span>
 {/if}
 
 <style>
@@ -23,4 +24,18 @@
     color: color-mix(in srgb, var(--cc) 35%, var(--fg)); font-size: var(--t-sm); line-height: 1.5; text-decoration: none; white-space: nowrap; text-shadow: 0 1px 0 #000;
   }
   a.pc:hover { border-color: var(--cc); color: var(--fg); box-shadow: 0 0 0 1px #050403, 0 0 8px color-mix(in srgb, var(--cc) 35%, transparent); }
+  .pc[data-plain] {
+    display: inline;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: color-mix(in srgb, var(--cc) 55%, var(--fg));
+    font-size: inherit;
+    white-space: normal;
+  }
+  a.pc[data-plain]:hover, a.pc[data-plain]:focus-visible { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; border-color: transparent; box-shadow: none; }
+  /* Inline names keep no box of their own: the underline marks hover and focus. */
+  a.pc[data-plain]:focus-visible { outline: none; color: var(--gold-hi); text-decoration-thickness: 2px; }
 </style>

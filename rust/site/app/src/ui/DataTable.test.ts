@@ -59,3 +59,12 @@ test('a row has one link, inside a cell, and the row itself takes no focus', () 
   expect(links).toHaveLength(1);
   expect((links[0]!.closest('.cell'))!.parentElement!.tagName).toBe('TD');
 });
+
+test('a stacked table says so for the phone layout, and a plain one does not', () => {
+  const stacked = render(DataTable, { heads, stack: true, children: rows });
+  expect(stacked.container.querySelector('.tb')!.hasAttribute('data-stack')).toBe(true);
+  expect(stacked.container.querySelectorAll('thead th')).toHaveLength(3);
+  stacked.unmount();
+  const plain = render(DataTable, { heads, children: rows });
+  expect(plain.container.querySelector('.tb')!.hasAttribute('data-stack')).toBe(false);
+});

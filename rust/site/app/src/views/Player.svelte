@@ -62,12 +62,12 @@
     <SectionHeading text="Builds" count={info.builds.length} />
     {#if info.builds.length}
       <div class="ptable">
-        <DataTable heads={[{ key: 'build', label: 'Build' }, { key: 'asc', label: 'Ascendancy' }, { key: 'guide', label: 'Guide' }]}>
+        <DataTable heads={[{ key: 'build', label: 'Build' }, { key: 'asc', label: 'Ascendancy' }, { key: 'guide', label: 'Guide' }]} stack>
           {#each keyed(info.builds, (b) => b.name) as { key, row } (key)}
             <tr>
-              <td class="strong">{row.name}</td>
-              <td><ClassTag cls={row.cls} text={ascLabel(row)} icon={classIcon(data, row.cls)} /></td>
-              <td><BuildLink build={row} /></td>
+              <td class="strong title">{row.name}</td>
+              <td class="sub"><ClassTag cls={row.cls} text={ascLabel(row)} icon={classIcon(data, row.cls)} /></td>
+              <td class="trail"><BuildLink build={row} /></td>
             </tr>
           {/each}
         </DataTable>

@@ -53,7 +53,7 @@
   /* Engraved gold, except a unique's name, which keeps its rarity colour with a faint glow. */
   .hd :global([data-slot='drawer-title']) {
     margin: 0; color: var(--gold-hi); font: 400 var(--t-xl)/1.2 var(--font-display); letter-spacing: .08em; overflow-wrap: anywhere;
-    background: var(--metal-gold) 0 0 / 100% 1.2em; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    background: var(--metal-gold-text) 0 0 / 100% 1.2em; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
     filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, .9)) drop-shadow(0 1px 0 rgba(236, 217, 166, .18));
   }
   .hd :global([data-slot='drawer-title'][data-tone='unique']) { color: var(--unique); background: none; -webkit-text-fill-color: currentColor; filter: none; letter-spacing: .06em; text-shadow: 0 1px 0 #000, 0 0 14px rgba(200, 128, 60, .3); }

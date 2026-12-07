@@ -26,7 +26,7 @@
   ];
 </script>
 
-<section class="guide">
+<section class="guide" class:fill={shown === 'gear'}>
   <PageHeader title="New Player" />
 
   <Tabs label="Guide pages" tabs={GUIDE_PARTS.map((p) => ({ value: p, label: names[p] }))} value={shown} onchange={(next) => onpart(next as GuidePart)} {panel} />
@@ -116,11 +116,12 @@
 {/snippet}
 
 <style>
-  /* The guide's box fills the page: the full column, down to the foot of the window. */
+  /* The gear guide's box fills the page: the full column, down to the foot of the window.
+     A tab with only a line or two keeps its box at the content's height. */
   :global(body[data-page="guide"] main) { display: flex; flex-direction: column; }
   .guide { flex: 1; display: flex; flex-direction: column; }
-  .guide > :global(.ui-tabs) { flex: 1; display: flex; flex-direction: column; }
-  .guide > :global(.ui-tabs > [data-slot="tabs-panel"]) { flex: 1; display: flex; flex-direction: column; }
+  .guide.fill > :global(.ui-tabs) { flex: 1; display: flex; flex-direction: column; }
+  .guide.fill > :global(.ui-tabs > [data-slot="tabs-panel"]) { flex: 1; display: flex; flex-direction: column; }
   .about { margin: 0 0 var(--s-4); color: var(--muted); font-style: italic; }
   ul { list-style: none; margin: 0; padding: 0; }
   /* The tips are glass tiles lit from above in their topic's colour, as the key shows; a

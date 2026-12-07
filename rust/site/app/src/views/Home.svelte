@@ -73,9 +73,9 @@
 </section>
 
 <style>
-  .home { display: grid; grid-template-columns: 260px minmax(0, 1fr) 300px; grid-template-areas: "players centre finds"; align-items: stretch; min-height: calc(100vh - var(--head, 67px) - 100px); }
-  .centre { grid-area: centre; width: 100%; max-width: 860px; justify-self: center; padding: var(--s-6) var(--s-6) var(--s-7); min-width: 0; }
-  .callouts { display: grid; gap: var(--s-4); }
+  .home { display: grid; grid-template-columns: 340px minmax(0, 1fr) 360px; grid-template-areas: "players centre finds"; align-items: stretch; min-height: calc(100vh - var(--head, 67px) - 100px); }
+  .centre { grid-area: centre; width: 100%; max-width: 1120px; justify-self: center; padding: var(--s-6) var(--s-6) var(--s-7); min-width: 0; }
+  .callouts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); }
   .league { display: grid; gap: var(--s-3); }
 
   .rail { display: grid; align-content: start; justify-items: start; gap: var(--s-3); min-width: 0; padding: var(--s-6) var(--s-4); }
@@ -92,6 +92,7 @@
   @media (max-width: 767px) {
     .home { grid-template-columns: minmax(0, 1fr); grid-template-areas: "centre" "players" "finds"; }
     .centre { padding: var(--s-5) var(--s-4) var(--s-6); }
+    .callouts { grid-template-columns: minmax(0, 1fr); }
     .rail, .finds { padding: var(--s-5) var(--s-4); }
   }
 </style>

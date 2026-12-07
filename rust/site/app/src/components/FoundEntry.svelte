@@ -25,6 +25,8 @@
   .plink { color: var(--muted); }
   .plink:hover { color: var(--parchment); }
   @media (max-width: 767px) {
-    .plink { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+    /* A bigger tap area without making the name wider or the line taller. */
+    .plink { position: relative; }
+    .plink::after { content: ""; position: absolute; inset: -12px -10px; }
   }
 </style>

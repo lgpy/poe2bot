@@ -77,6 +77,8 @@
   --mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='480'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0 0 0 -.18'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
   /* Metal: a bright lip at the top, darker body, and a warm return at the bottom edge. */
   --metal-gold: linear-gradient(180deg, #ecd9a6 0%, #c4a364 30%, #8a6a3e 62%, #b39058 100%);
+  /* For engraved text under 24px: the same metal with every stop at 4.5:1 or better. */
+  --metal-gold-text: linear-gradient(180deg, #f1e0b2 0%, #d9bd82 35%, #c19f65 66%, #cfae72 100%);
   --metal-bronze: linear-gradient(180deg, #a5815a 0%, #7a5c3a 40%, #4e3a24 75%, #6e5434 100%);
   --rule-gold: linear-gradient(90deg, transparent, var(--gold) 20%, var(--gold-hi) 50%, var(--gold) 80%, transparent);
   /* Bevel: light catches the top inner edge, the bottom inner edge falls into shadow. */

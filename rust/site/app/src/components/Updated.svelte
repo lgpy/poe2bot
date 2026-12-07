@@ -35,9 +35,9 @@
   .upd :global([data-slot="tooltip-trigger"]) { min-height: 24px; text-decoration: none; cursor: help; }
   .upd-phone { display: none; }
   @media (max-width: 767px) {
-    .upd-phone { display: flex; justify-content: flex-end; margin: -21px 0 -7px; }
+    /* In the footer line, after the data credit: no row of its own above the title. */
+    .upd-phone { display: inline-flex; margin-left: var(--s-2); vertical-align: middle; }
     .upd-phone :global([data-slot="tooltip-trigger"]) { min-height: 44px; min-width: 44px; text-align: right; }
-    /* As tall as the button, so the negative margins fit these states too. */
-    .upd-phone .plain { display: flex; align-items: center; min-height: 44px; }
+    .upd-phone .plain { display: inline-flex; align-items: center; min-height: 44px; }
   }
 </style>

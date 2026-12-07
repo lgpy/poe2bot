@@ -60,5 +60,5 @@
   .who span { color: color-mix(in srgb, var(--cc) 40%, var(--muted)); font-size: var(--t-sm); }
   .lv { display: grid; justify-items: end; flex: none; line-height: 1.1; }
   .lv small { color: var(--muted); font: var(--t-xs) var(--font-display); letter-spacing: var(--track); }
-  .lv b { color: var(--gold-hi); font: 400 var(--t-lg) var(--font-display); background: var(--metal-gold) 0 0 / 100% 1.2em; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.2; filter: drop-shadow(0 1px 0 #000); }
+  .lv b { color: var(--gold-hi); font: 400 var(--t-lg) var(--font-display); background: var(--metal-gold-text) 0 0 / 100% 1.2em; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.2; filter: drop-shadow(0 1px 0 #000); }
 </style>

@@ -83,7 +83,8 @@
 </section>
 
 <style>
-  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: var(--s-3); align-items: start; }
+  /* Cards stretch to their row's height, so a short card leaves no hole under it. */
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: var(--s-3); }
   .none { grid-column: 1 / -1; }
   .find { display: flex; flex: 1 1 220px; }
   .find :global(.ui-field) { flex: 1; }

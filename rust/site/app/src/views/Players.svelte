@@ -3,6 +3,7 @@
   import { useApp } from '../lib/app-state.svelte';
   import { playerHref } from '../lib/data';
   import { playerInfo, statsOf } from '../lib/players';
+  import { classIcon } from '../lib/classes';
   import { classColor } from '../ui/colors';
   import EmptyState from '../ui/EmptyState.svelte';
   import PageHeader from '../ui/PageHeader.svelte';
@@ -41,6 +42,7 @@
         <PlayerCard
           name={info.name}
           subtitle={info.classes.length ? info.classes.join(', ') : 'No builds yet'}
+          icon={classIcon(data, info.mainClass)}
           {href}
           {avatar}
           color={classColor(info.mainClass)}

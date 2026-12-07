@@ -62,6 +62,8 @@
   .tooltip.normal { --rc: var(--normal); }
   .hd { padding: var(--s-2) var(--s-4); text-align: center; border-bottom: 1px solid color-mix(in srgb, var(--rc) 50%, #000); background: radial-gradient(ellipse 70% 120% at 50% 0%, color-mix(in srgb, var(--rc) 22%, transparent), transparent 75%), linear-gradient(180deg, color-mix(in srgb, var(--rc) 16%, #0a0908), color-mix(in srgb, var(--rc) 6%, #050505)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--rc) 30%, transparent), 0 1px 0 #000; }
   .hd .nm, .hd .base { display: block; }
+  /* A name that wraps keeps the header's centring (ItemName left-aligns by default). */
+  .hd .nm :global(.ui-name) { text-align: center; }
   .tooltip .bd { align-items: center; gap: var(--s-2); padding: var(--s-3) var(--s-4) var(--s-4); text-align: center; }
   .slot { color: var(--muted); font-size: var(--t-sm); }
   .art { display: grid; place-items: center; }

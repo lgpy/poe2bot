@@ -5,7 +5,7 @@ import { start, navTo } from '../test/start';
 import { CLASS_COLORS } from '../ui/colors';
 
 const main = () => screen.getByRole('main');
-const meterRows = () => [...main().querySelectorAll<HTMLElement>('.mrow')];
+const classCols = () => [...main().querySelectorAll<HTMLElement>('.chart .col')];
 const tableRows = () => [...main().querySelectorAll<HTMLElement>('tbody tr')];
 // What each cell says aloud: a picture's stand-in letter is hidden from screen readers.
 const spoken = (el: Element) => {
@@ -36,13 +36,12 @@ async function choose(user: Awaited<ReturnType<typeof start>>['user'], option: s
 
 test('class popularity: most played first, with ascendancies, counts and colours', async () => {
   await start('#builds', league);
-  expect(meterRows().map((r) => r.querySelector('b')!.textContent)).toEqual(['Witch', 'Unknown class', 'Warrior']);
-  const [witch, unknown] = meterRows();
-  expect(witch!.querySelector('.mname span')!.textContent).toBe('Lich, No ascendancy yet');
+  expect(classCols().map((r) => r.querySelector('b')!.textContent)).toEqual(['Witch', 'Unknown class', 'Warrior']);
+  const [witch, unknown] = classCols();
+  expect(witch!.querySelector('.sub')!.textContent).toBe('Lich, No ascendancy yet');
   expect(witch!.classList.contains('cc-witch')).toBe(true);
   expect(unknown!.className).not.toContain('cc-');
-  const meter = within(main()).getByRole('meter', { name: 'Witch' });
-  expect(meter.getAttribute('aria-valuetext')).toBe('2 builds');
+  expect(witch!.querySelector('.val')!.textContent).toBe('2 builds');
   expect(main().querySelector('.nobody')!.textContent).toBe(
     'Nobody yet: Druid, Duelist, Huntress, Mercenary, Monk, Ranger, Shadow, Sorceress',
   );
@@ -50,7 +49,7 @@ test('class popularity: most played first, with ascendancies, counts and colours
 
 test('each class has its picture, and a letter where there is none', async () => {
   await start('#builds', league);
-  const [witch, unknown] = meterRows();
+  const [witch, unknown] = classCols();
   expect(witch!.querySelector('.sigil img')!.getAttribute('src')).toBe('img/classes/witch.png');
   expect(witch!.querySelector('.sigil')!.textContent!.trim()).toBe('W');
   expect(unknown!.querySelector('.sigil img')).toBeNull();
@@ -76,7 +75,7 @@ test('the class filter narrows the table, not the popularity bars', async () => 
   const { user } = await start('#builds', league);
   await choose(user, 'Witch');
   expect(cells().map((c) => c[1])).toEqual(['Zap', 'Hex']);
-  expect(meterRows()).toHaveLength(3);
+  expect(classCols()).toHaveLength(3);
   expect(filter().textContent).toContain('Witch');
   await choose(user, 'All');
   expect(tableRows()).toHaveLength(4);
@@ -120,7 +119,7 @@ test('no builds at all says how to add one', async () => {
   await start('#builds', { ...fixture, builds: [] });
   expect(within(main()).getByText('None yet. Use /build add.')).toBeTruthy();
   expect(main().querySelector('.help')!.textContent).toContain('Add with');
-  expect(meterRows()).toHaveLength(0);
+  expect(classCols()).toHaveLength(0);
 });
 
 test('two builds with the same name both show', async () => {

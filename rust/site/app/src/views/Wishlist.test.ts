@@ -55,11 +55,19 @@ test('build-enabling cards sit above nice-to-have rows, with a section per slot 
 });
 
 test('wanters link to their pages', async () => {
-  await start('#wanted', league);
+  await start('#wanted', {
+    ...league,
+    items: league.items.map((item) => item.name === charm!.name
+      ? { ...item, wanters: [want(A, false, 2), want(B, false)] }
+      : item),
+  });
   const card = within(main()).getByRole('button', { name: 'Mageblood' }).closest('article')!;
   expect(text(card.querySelector('.who')!)).toBe('Wanted by Amy Zed \u{d7}2');
   expect(within(card).getByRole('link', { name: 'Amy' }).getAttribute('href')).toBe(`#player-${B}`);
   expect(card.getAttribute('role')).toBeNull();
+  const names = rows()[1]!.querySelector<HTMLElement>('.w')!;
+  expect(text(names)).toBe('Amy, Zed \u{d7}2');
+  expect(within(names).getByRole('link', { name: 'Amy' }).getAttribute('href')).toBe(`#player-${B}`);
 });
 
 test('the tier switch shows one tier or both', async () => {

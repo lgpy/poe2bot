@@ -22,7 +22,7 @@
   /* Engraved like the page title: gold metal clipped to the letters. */
   b {
     font: 400 var(--t-xl)/1.2 var(--font-display); letter-spacing: .08em;
-    color: var(--gold-hi); background: var(--metal-gold) 0 0 / 100% 1.2em; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    color: var(--gold-hi); background: var(--metal-gold-text) 0 0 / 100% 1.2em; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
     filter: drop-shadow(0 -1px 0 rgba(0, 0, 0, .9)) drop-shadow(0 1px 0 rgba(236, 217, 166, .18));
   }
   small { color: var(--muted); font: var(--t-sm) var(--font-display); letter-spacing: var(--track-wide); }
