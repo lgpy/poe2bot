@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FilterPanel from '../components/FilterPanel.svelte';
   import ItemGrid from '../components/ItemGrid.svelte';
   import ItemTable from '../components/ItemTable.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
@@ -32,6 +33,14 @@
     { value: '', label: 'All' },
     ...(data?.players ?? []).map((p) => ({ value: p.id, label: p.name })),
   ]);
+  const filterSummary = $derived.by(() => {
+    const parts = [
+      app.wishlistTier === 'all' ? '' : tiers.find((t) => t.value === app.wishlistTier)?.label,
+      app.wishlistSlot ? slotLabel(app.wishlistSlot) : '',
+      app.wishlistPlayer ? playerOptions.find((p) => p.value === app.wishlistPlayer)?.label : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(' \u{b7} ') : 'No filters';
+  });
 
   // The top bar's search, then the filters here.
   const matching = $derived.by(() => {
@@ -60,9 +69,11 @@
   <PageHeader title="Wishlist">
     {#snippet help()}Found one? Paste in <Code>#found-uniques</Code>.{/snippet}
     {#snippet actions()}
-      <SegmentedControl label="Tier" items={tiers} value={app.wishlistTier} disabled={!data} onchange={(v) => (app.wishlistTier = v ?? 'all')} />
-      <Select label="Slot" items={slotOptions} value={app.wishlistSlot} disabled={!data} onchange={(v) => (app.wishlistSlot = v ?? '')} />
-      <Combobox label="Player" items={playerOptions} value={app.wishlistPlayer} disabled={!data} empty="No player matches that." onchange={(v) => (app.wishlistPlayer = v ?? '')} />
+      <FilterPanel summary={filterSummary}>
+        <SegmentedControl label="Tier" items={tiers} value={app.wishlistTier} disabled={!data} onchange={(v) => (app.wishlistTier = v ?? 'all')} />
+        <Select label="Slot" items={slotOptions} value={app.wishlistSlot} disabled={!data} onchange={(v) => (app.wishlistSlot = v ?? '')} />
+        <Combobox label="Player" items={playerOptions} value={app.wishlistPlayer} disabled={!data} empty="No player matches that." onchange={(v) => (app.wishlistPlayer = v ?? '')} />
+      </FilterPanel>
     {/snippet}
   </PageHeader>
 

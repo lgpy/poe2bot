@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FilterPanel from '../components/FilterPanel.svelte';
   import ShowcaseCard from '../components/ShowcaseCard.svelte';
   import ViewStatus from '../components/ViewStatus.svelte';
   import Code from '../ui/Code.svelte';
@@ -41,6 +42,16 @@
     return [{ value: '', label: 'All' }, ...posters];
   });
 
+  const filterSummary = $derived.by(() => {
+    const parts = [
+      app.showcaseSource ? sources.find((s) => s.value === app.showcaseSource)?.label : '',
+      app.showcaseRarity ? rarities.find((r) => r.value === app.showcaseRarity)?.label : '',
+      app.showcaseSlot ? slotLabel(app.showcaseSlot) : '',
+      app.showcasePlayer ? playerOptions.find((p) => p.value === app.showcasePlayer)?.label : '',
+    ].filter(Boolean);
+    return parts.length ? parts.join(' \u{b7} ') : 'No filters';
+  });
+
   const shown = $derived.by(() => {
     if (!data) return [];
     const q = app.showcaseQuery.trim().toLowerCase();
@@ -62,10 +73,12 @@
     {#snippet help()}Paste items in <Code>#showcase</Code>.{/snippet}
     {#snippet actions()}
       <div class="find"><TextField type="search" label="Search" placeholder="Item or mod" value={app.showcaseQuery} disabled={!data} onchange={(v) => (app.showcaseQuery = v)} /></div>
-      <SegmentedControl label="How it was got" items={sources} value={app.showcaseSource} disabled={!data} onchange={(v) => (app.showcaseSource = v ?? '')} />
-      <SegmentedControl label="Rarity" items={rarities} value={app.showcaseRarity} disabled={!data} onchange={(v) => (app.showcaseRarity = v ?? '')} />
-      <Select label="Slot" items={slotOptions} value={app.showcaseSlot} disabled={!data} onchange={(v) => (app.showcaseSlot = v ?? '')} />
-      <Select label="Player" items={playerOptions} value={app.showcasePlayer} disabled={!data} onchange={(v) => (app.showcasePlayer = v ?? '')} />
+      <FilterPanel summary={filterSummary}>
+        <SegmentedControl label="How it was got" items={sources} value={app.showcaseSource} disabled={!data} onchange={(v) => (app.showcaseSource = v ?? '')} />
+        <SegmentedControl label="Rarity" items={rarities} value={app.showcaseRarity} disabled={!data} onchange={(v) => (app.showcaseRarity = v ?? '')} />
+        <Select label="Slot" items={slotOptions} value={app.showcaseSlot} disabled={!data} onchange={(v) => (app.showcaseSlot = v ?? '')} />
+        <Select label="Player" items={playerOptions} value={app.showcasePlayer} disabled={!data} onchange={(v) => (app.showcasePlayer = v ?? '')} />
+      </FilterPanel>
     {/snippet}
   </PageHeader>
 
